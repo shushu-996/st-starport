@@ -57,7 +57,7 @@
 }
 
 @media (max-width: 899px) {
-  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-resource-tabs[role="group"][aria-label="星轨工作台"] > button {
+  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-resource-tabs[role="tablist"][aria-label="星轨工作台"] > button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -70,7 +70,7 @@
 }
 
 @media (max-width: 377px) {
-  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-resource-tabs[role="group"][aria-label="星轨工作台"] > button {
+  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-resource-tabs[role="tablist"][aria-label="星轨工作台"] > button {
     gap: 4px;
     padding-inline: 9px;
   }

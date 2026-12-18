@@ -15,10 +15,10 @@
 }
 .stm-perf summary::-webkit-details-marker { display: none; }
 .stm-perf summary::after {
-  content: ''; width: 7px; height: 7px; margin: 0 6px 0 auto;
-  border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
+  content: '›'; font-size: 18px; margin: 0 6px 0 auto;
+  font-weight: 400;
 }
-.stm-perf details[open] > summary::after { transform: rotate(135deg); }
+.stm-perf details[open] > summary::after { transform: rotate(90deg); }
 .stm-perf summary small { color: var(--perf-ink); }
 .stm-perf p, .stm-perf .stn-check-text small {
   color: color-mix(in srgb, var(--t1, var(--stnd-text1)) 74%, transparent);
@@ -35,13 +35,13 @@
 .stm-perf .perf-actions button {
   flex: 1 1 auto; min-width: max-content; min-height: 40px; padding: 8px 12px;
   font: inherit; font-size: 13px; color: var(--perf-ink); cursor: pointer;
-  border: 0; border-radius: 10px; background: var(--g3, var(--stnd-bg3));
+
 }
-.stm-perf .perf-actions button[aria-pressed=true] { background: var(--stnd-accent); color: var(--stnd-on-accent, #fff); }
+.stm-perf .perf-actions button[aria-pressed=true] { background: var(--stn-ui-option-on); text-decoration: underline; text-underline-offset: 4px; }
 .stm-perf .perf-actions button.perf-danger { color: color-mix(in srgb, #e34656 76%, var(--t1, var(--stnd-text1))); }
 .stm-perf .perf-actions input {
   width: 68px; text-align: center; user-select: text !important; appearance: textfield;
-  background: var(--g1, var(--stnd-bg1)); color: inherit; border: 0; padding: 8px; border-radius: 8px;
+  color: inherit; padding: 8px;
 }
 @container (max-width: 340px) {
   .stm-perf .perf-actions button[aria-pressed] { flex-basis: 40%; }

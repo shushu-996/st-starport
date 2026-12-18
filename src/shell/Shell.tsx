@@ -1,5 +1,5 @@
 import { watchCompactViewport, compactViewport } from '../core/paperViewport';
-import { pet } from '../look/fufuPet';
+import { pet } from '../look/paperCompanion';
 import { paperLayout } from '../look/paperLayout';
 import { SideChoices } from '../ui/SideChoices';
 import { usePickerViewport } from '../ui/PickerSheet';
@@ -193,7 +193,7 @@ function PersonaButton() {
   const p = personaStatus();
   if (!p.avatar) return null;
   return (
-    <button
+    <button data-stn-part="icon"
       type="button"
       class="stn-icon-btn stn-nav-persona"
       title={`人设快切：${p.name}`}
@@ -240,7 +240,7 @@ function recentMenu(r: RecentChat, anchor: HTMLElement): void {
       await new Promise((ok) => setTimeout(ok, 300));
       trigger('#option_select_chat');
     } },
-    { label: '删除…', icon: 'fa-trash-can', danger: true, run: () => deleteRecentChat(r) },
+    { intent: 'delete' as const, label: '删除…', icon: 'fa-trash-can', danger: true, run: () => deleteRecentChat(r) },
   ]);
 }
 
@@ -616,7 +616,7 @@ function FootMore({ version }: { version: string }) {
       {open && (
         <Menu title="更多选项" cls="stn-foot-menu" anchor={ref} menuRef={menuRef} onClose={() => setOpen(false)}>
           {(['settings', 'backgrounds'] as const).map(key => (
-            <button key={key} type="button" role="menuitem" onClick={() => {
+            <button data-stn-part="menu-item" key={key} type="button" role="menuitem" onClick={() => {
               setOpen(false);
               if (compact.value) setNavOpen(false);
               if (nativeDrawersOn.value) openDrawer(key);
@@ -625,7 +625,7 @@ function FootMore({ version }: { version: string }) {
               <i class={`fa-solid ${key === 'settings' ? 'fa-user-gear' : 'fa-image'} fa-fw`} aria-hidden="true" /> {key === 'settings' ? '设置' : '背景'}
             </button>
           ))}
-          <button type="button" role="menuitem" onClick={() => {
+          <button data-stn-part="menu-item" type="button" role="menuitem" onClick={() => {
             setOpen(false);
             if (nativeDrawersOn.value) openDrawer('formatting');
             else openStarPortSettings('formatting');
@@ -652,7 +652,7 @@ function DrawerInput({ query, commit }: { query: string; commit: (value: string)
     setDraft(value);
     commit(value);
   };
-  return <input type="search" autoComplete="off" placeholder="搜索角色、对话、预设等…" aria-label="统一搜索"
+  return <input data-stn-part="search" type="search" autoComplete="off" placeholder="搜索角色、对话、预设等…" aria-label="统一搜索"
     value={draft} onCompositionStart={() => { composing.current = true; }}
     onCompositionEnd={e => finish(e.currentTarget.value)}
     onInput={e => {
@@ -711,15 +711,15 @@ function LeftColumn() {
           <Version />
         </div>
         <div class="stm-left-head-acts">
-          <button type="button" class="stn-icon-btn" title="导入角色卡、预设、世界书或插件" aria-label="导入文件" onClick={() => { void openImport(); }}>
+          <button data-stn-intent="import" data-stn-part="icon" type="button" class="stn-icon-btn" title="导入角色卡、预设、世界书或插件" aria-label="导入文件" onClick={() => { void openImport(); }}>
             <i class="fa-solid fa-plus" />
           </button>
           {phone ? (
-            <button type="button" class="stn-icon-btn" title="关闭侧栏" aria-label="关闭" onClick={() => setNavOpen(false)}>
+            <button data-stn-part="icon" type="button" class="stn-icon-btn" title="关闭侧栏" aria-label="关闭" onClick={() => setNavOpen(false)}>
               <i class="fa-solid fa-xmark" />
             </button>
           ) : (
-            <button type="button" class="stn-icon-btn" title="收起侧栏" aria-label="收起侧栏" onClick={() => setCollapsed(true)}>
+            <button data-stn-part="icon" type="button" class="stn-icon-btn" title="收起侧栏" aria-label="收起侧栏" onClick={() => setCollapsed(true)}>
               <i class="fa-solid fa-angles-left" />
             </button>
           )}
@@ -728,7 +728,7 @@ function LeftColumn() {
 
       <LeftBody>
         <div class="stm-left-search-wrap">
-          <label class="stn-search stm-left-search">
+          <label data-stn-part="search-box" class="stn-search stm-left-search">
             <i class="fa-solid fa-magnifying-glass" />
             <DrawerInput query={q} commit={setQ} />
           </label>
@@ -754,7 +754,7 @@ function LeftColumn() {
             {charTotal > 1 && (
               <button
                 type="button"
-                class="stm-gacha-chip"
+                data-stn-action="tool" class="stm-gacha-chip"
                 title="随机抽一张角色卡"
                 onClick={(e) => { e.stopPropagation(); openGacha(); if (phone) setNavOpen(false); }}
               >
@@ -768,9 +768,9 @@ function LeftColumn() {
         {/* 第一层级精选 2×4 无框总控（5 个核心顶栏面板 + 美化、正则和星航台） */}
         <TavernTopBarDock onAction={() => { if (phone) setNavOpen(false); }} />
 
-        <div class="stm-left-sec-head" role="tablist" aria-label="列表切换">
+        <div data-stn-part="tab-header" class="stm-left-sec-head" role="tablist" aria-label="列表切换">
           <span class="stm-left-sec-title">{leftMode.value === 'chats' ? '最近对话' : '新导入角色'}</span>
-          <div class="stm-left-mode-pills">
+          <div data-stn-part="segments" class="stm-left-mode-pills">
             <button type="button" role="tab" class={leftMode.value === 'chats' ? 'active' : ''} aria-selected={leftMode.value === 'chats'} onClick={() => setLeftMode('chats')}>对话</button>
             <button type="button" role="tab" class={leftMode.value === 'added' ? 'active' : ''} aria-selected={leftMode.value === 'added'} onClick={() => setLeftMode('added')}>新卡</button>
           </div>
@@ -780,7 +780,7 @@ function LeftColumn() {
         </>}
       </LeftBody>
 
-      <div class="stn-left-foot">
+      <div data-stn-part="command-rail" class="stn-left-foot">
         <button type="button" class="stn-foot-btn" title="和酒馆助手临时聊几句，不会保存" onClick={openTemporaryChat}>
           <i class="fa-solid fa-comment-dots fa-fw" /> 临时对话
         </button>
@@ -822,7 +822,7 @@ function NavBar() {
   if (compact.value) {
     return (
       <header class="stn-nav stn-nav-phone">
-        <button type="button" class="stn-icon-btn stn-nav-menu" title="星航工作区菜单" aria-label="导航菜单" onClick={() => setNavOpen(true)}>
+        <button data-stn-part="icon" type="button" class="stn-icon-btn stn-nav-menu" title="星航工作区菜单" aria-label="导航菜单" onClick={() => setNavOpen(true)}>
           <i class="fa-solid fa-bars" />
         </button>
         <div class="stn-nav-title">
@@ -849,13 +849,13 @@ function NavBar() {
         </div>
         <div class="stn-nav-actions">
           {home ? (
-            <button type="button" class="stm-nav-pill-btn" data-stn-action="secondary" title="导入角色卡、预设、世界书或 NAI 原图" onClick={() => { void openImport(); }}>
+            <button data-stn-intent="import" data-stn-part="artwork" type="button" class="stm-nav-pill-btn" data-stn-action="secondary" title="导入角色卡、预设、世界书或 NAI 原图" onClick={() => { void openImport(); }}>
               <i class="fa-solid fa-plus" aria-hidden="true" />
               <span>导入</span>
             </button>
           ) : (
             <>
-              <button type="button" class="stn-icon-btn" title="楼层剧情目录与书签" aria-label="楼层剧情目录" onClick={openFloorCatalog}>
+              <button data-stn-part="icon" type="button" class="stn-icon-btn" title="楼层剧情目录与书签" aria-label="楼层剧情目录" onClick={openFloorCatalog}>
                 <i class="fa-solid fa-book-bookmark" />
               </button>
               <PersonaButton />
@@ -871,7 +871,7 @@ function NavBar() {
   return (
     <header class={`stn-nav ${home ? 'stm-nav-home' : ''}`}>
       {leftCollapsed.value && (
-        <button type="button" class="stn-icon-btn" title="展开侧栏" onClick={() => setCollapsed(false)}>
+        <button data-stn-part="icon" type="button" class="stn-icon-btn" title="展开侧栏" onClick={() => setCollapsed(false)}>
           <i class="fa-solid fa-angles-right" />
         </button>
       )}
@@ -892,7 +892,7 @@ function NavBar() {
                 <i class="fa-solid fa-chevron-down stn-nav-save-chev" />
               </button>
             )}
-            <button type="button" class="stn-gbtn compact stn-nav-new" title={`给「${name}」开一个新存档`} onClick={newChat}>
+            <button data-stn-intent="create" type="button" class="stn-gbtn compact stn-nav-new" title={`给「${name}」开一个新存档`} onClick={newChat}>
               <i class="fa-solid fa-plus fa-fw" />
               <span>新对话</span>
             </button>
@@ -903,7 +903,7 @@ function NavBar() {
       <div class="stn-nav-actions">
         {!home && (
           <>
-            <button type="button" class="stn-icon-btn" title="楼层剧情目录与书签" aria-label="楼层剧情目录" onClick={openFloorCatalog}>
+            <button data-stn-part="icon" type="button" class="stn-icon-btn" title="楼层剧情目录与书签" aria-label="楼层剧情目录" onClick={openFloorCatalog}>
               <i class="fa-solid fa-book-bookmark" />
             </button>
             <ToolboxButton />
@@ -921,7 +921,7 @@ function WindowDropHint() {
   return drag !== null ? <DropHint count={drag} full /> : null;
 }
 function LeftScrim() {
-  return compact.value && navOpen.value ? <div class="stn-left-scrim" onClick={() => setNavOpen(false)} /> : null;
+  return compact.value && navOpen.value ? <div data-stn-part="overlay" class="stn-left-scrim" onClick={() => setNavOpen(false)} /> : null;
 }
 function Left() {
   return compact.value || !leftCollapsed.value ? <LeftColumn /> : null;

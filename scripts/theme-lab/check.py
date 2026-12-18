@@ -35,7 +35,7 @@ def source(path):
                 return path.read_bytes(),variant,entry['name']+' · '+variant['variant'],entry['id']
     raise ValueError('所选 .stheme 不在本地 catalog.json')
 
-def run(args):
+def offline_fixture(args):
     bundle = subprocess.check_output(['node',str(HERE/'bundle.cjs')],cwd=ROOT).decode()
     portraits = re.findall(r'data:image/webp;base64,[\w+/=]+',read(FIX/'avatars.ts'))
     if args.portraits:
@@ -58,16 +58,13 @@ def run(args):
         raise ValueError('DPR 需在 1 到 4 之间')
     if args.fufu:
         theme='fufu'
-    out=args.out
-    out.mkdir(parents=True,exist_ok=True)
-    results=[]
     world={'entries':{str(i):dict(uid=i,comment=name,key=[name],keysecondary=[],position=1,
         constant=i%3!=2,disable=i%7==5,order=100+i*10,content=('远处的灯塔在午后亮起。'*((8-i)*12)))
         for i,name in enumerate(['海边小镇','灯塔','图书馆','咖啡馆','邮局','山坡上的风车','小岛','一张旧照片'])}}
     def route(r):
         path=r.request.url
         if path=='https://preview.invalid/':
-            return r.fulfill(body='<!doctype html><html data-stm-surface="dark" style="--SmartThemeBodyColor:white;--SmartThemeBlurTintColor:#171717;--SmartThemeBorderColor:#353535;--stnd-bg1:#171717;--stnd-text1:#eee;--stnd-accent:orange;--shadowWidth:2"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style id="custom-style"></style></head><body class="stn-shell stn-shell-ready stn-ink-light no-timestamps no-tokenCount no-mesIDDisplay"><div id="stn-shell-root"></div></body></html>',content_type='text/html;charset=utf-8')
+            return r.fulfill(body='<!doctype html><html data-stm-surface="dark" style="height:100%;--SmartThemeBodyColor:white;--SmartThemeBlurTintColor:#171717;--SmartThemeBorderColor:#353535;--stnd-bg1:#171717;--stnd-text1:#eee;--stnd-accent:orange;--shadowWidth:2"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style id="custom-style"></style></head><body class="stn-shell stn-shell-ready stn-ink-light no-timestamps no-tokenCount no-mesIDDisplay"><div id="stn-shell-root"></div></body></html>',content_type='text/html;charset=utf-8')
         if args.icons_public and path.partition('?')[0]=='https://preview.invalid/webfonts/fa-solid-900.woff2':
             return r.fulfill(path=args.icons_public/'webfonts/fa-solid-900.woff2',content_type='font/woff2')
         if args.icons_public and path.partition('?')[0]=='https://preview.invalid/webfonts/fa-brands-400.woff2':
@@ -76,8 +73,6 @@ def run(args):
             return r.fulfill(body=data)
         if path=='https://preview.invalid/dist/style.css':
             return r.fulfill(body=css,content_type='text/css;charset=utf-8')
-        if path.partition('?')[0] in ('https://preview.invalid/fonts/FufuCloudASoft.woff2','https://preview.invalid/fonts/FufuCloudInk.woff2'):
-            return r.fulfill(path=ROOT/'fonts'/path.partition('?')[0].split('/')[-1],content_type='font/woff2')
         if path.startswith('https://preview.invalid/api/worldinfo/get'):
             return r.fulfill(json=world)
         if path.endswith('/characters/unavailable.png') or '/thumbnail?type=avatar&file=missing-thumb.png' in path:
@@ -91,6 +86,22 @@ def run(args):
             pic = portraits[int(index[1])%len(portraits) if index else 0]
             return r.fulfill(body=base64.b64decode(pic.split(',')[1]),content_type='image/webp')
         return r.fulfill(body='[]',content_type='application/json')
+    def mount(tab, page, label):
+        tab.goto('https://preview.invalid/')
+        tab.evaluate("""css=>{const el=document.createElement('style');el.textContent=css;document.head.prepend(el);
+          const l=document.createElement('link');l.rel='stylesheet';l.href='/dist/style.css';
+          return new Promise((ok,bad)=>{l.onload=()=>ok(true);l.onerror=bad;document.querySelector('#custom-style').before(l)})}""",host_css)
+        tab.evaluate(read(HERE/'host.js'),dict(pics=portraits,world=world,flavor=args.host,name=name if label!='native' else '原生',host=host_html if page in CHAT else ''))
+        tab.add_script_tag(content=bundle)
+        tab.evaluate("a=>lab.start(a)",dict(variant=variant if label!='native' else None,theme=label,ink=args.ink))
+    return theme, route, mount, luker
+
+
+def run(args):
+    theme, route, mount, luker = offline_fixture(args)
+    out=args.out
+    out.mkdir(parents=True,exist_ok=True)
+    results=[]
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel=args.channel)
         for size in args.sizes:
@@ -119,13 +130,7 @@ def run(args):
                         pending[path]=path.stat().st_mtime_ns if path.exists() else None
                         return path
                     try:
-                        tab.goto('https://preview.invalid/')
-                        tab.evaluate("""css=>{const el=document.createElement('style');el.textContent=css;document.head.prepend(el);
-                          const l=document.createElement('link');l.rel='stylesheet';l.href='/dist/style.css';
-                          return new Promise((ok,bad)=>{l.onload=()=>ok(true);l.onerror=bad;document.querySelector('#custom-style').before(l)})}""",host_css)
-                        tab.evaluate(read(HERE/'host.js'),dict(pics=portraits,world=world,flavor=args.host,name=name if label!='native' else '原生',host=host_html if page in CHAT else ''))
-                        tab.add_script_tag(content=bundle)
-                        tab.evaluate("a=>lab.start(a)",dict(variant=variant if label!='native' else None,theme=label,ink=args.ink))
+                        mount(tab,page,label)
                         compact=tab.evaluate("document.body.classList.contains('stn-compact')")
                         if label=='fufu':
                             tab.wait_for_function('lab.ready()')
@@ -177,6 +182,26 @@ def run(args):
                             if fufu or desk:
                                 assert not tab.locator('.stn-home-grid:not(.list) .stn-hcard[style*="--tint"]').count(), '芙芙纸面书架不应逐卡取色'
                         tab.evaluate('document.fonts.ready')
+                        # Use the control contract, even for themes that intentionally have no border.
+                        check_frames=getattr(args,'check_frames',False) or (
+                            paper and tab.evaluate("document.documentElement.dataset.stnControls==='shared'"))
+                        if getattr(args,'frame_map',False) or check_frames:
+                            frames=tab.evaluate(read(HERE/'frame-map.js'))
+                            entry['frameMap']=title+'-frames.json'
+                            (out/entry['frameMap']).write_text(json.dumps(frames,ensure_ascii=False),encoding='utf8')
+                            entry['frameIssues']=[(row['key'],row['issue'],row.get('join',row.get('gaps'))) for row in frames if row.get('issue')]
+                            if check_frames:
+                                if page=='shop-native':
+                                    assert not tab.locator('body.stn-shell').count(), '原生商店不应套用星港纸张'
+                                    entry['frameScope']='host'
+                                else:
+                                    assert tab.evaluate("document.body.matches('.stn-shell:is(.stn-compact,.stn-paper-desktop)') && document.documentElement.dataset.stnControls==='shared' && document.documentElement.dataset.stnFrames==='shared'"),'未启用公共外框'
+                                    entry['frameScope']='shared'
+                                assert not entry['frameIssues'], '外框检查失败 '+repr(entry['frameIssues'][:4])
+                        if getattr(args,'control_map',False):
+                            control_map=tab.evaluate(read(HERE/'control-map.js'))
+                            entry['controlMap']=title+'-controls.json'
+                            (out/entry['controlMap']).write_text(json.dumps(control_map,ensure_ascii=False),encoding='utf8')
                         entry['edgeFields']=tab.evaluate(read(HERE/'field-edges.js'))
                         if page in ('world-entry','paint-connect','paint-director','illust','paint-model','voice-model') and paper:
                             assert not entry['edgeFields'], '控件贴边 '+repr(entry['edgeFields'])
@@ -187,6 +212,11 @@ def run(args):
                                                + ('' if compact else ', .stn-sheet-body button.stn-linkbtn:not([role=tab],[role=switch],.stn-navrow):visible'))
                         entry['longCommands'] = commands.evaluate_all('''(els, compact)=>els.filter(e=>{
                             const em = parseFloat(getComputedStyle(e).fontSize);
+                            // Launch illustrations and full-row directory links use their own bounds.
+                            if(compact && e.parentElement.matches('.stm-xz-launch-actions')){
+                              const max=e.dataset.stnIntent==='create'?18*em:e.parentElement.clientWidth;
+                              return e.offsetWidth>max+2 || e.scrollWidth>e.clientWidth+2 || e.offsetWidth>e.parentElement.clientWidth+2;
+                            }
                             return e.offsetWidth > (compact ? Math.min(200,12*em) : Math.min(240,13*em))+2;
                         }).map(e=>[e.className,e.offsetWidth])''', compact)
                         assert not entry['longCommands'], '操作按钮过宽 '+repr(entry['longCommands'])
@@ -349,7 +379,12 @@ def run(args):
                             if page=='chat':
                                 fields=tab.locator('.stn-mes-meta [data-paper-field]:visible')
                                 if tab.evaluate('lab.stats()'):
-                                    assert fields.count()==3, '楼层、Token 或时间缺失'
+                                    if tab.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--stn-reply-footer').trim()==='on'"):
+                                        assert fields.count()==2 and fields.evaluate_all("els=>els.map(e=>e.dataset.paperField).sort().join()")== 'number,timestamp'
+                                        stats=tab.locator('#chat .stn-reply-stats:visible')
+                                        assert stats.count()==1 and '18 Token' in stats.inner_text(), '正文下方缺少本楼统计'
+                                    else:
+                                        assert fields.count()==3, '楼层、Token 或时间缺失'
                                     if compact and args.transitions and not args.mouse:
                                         check_transitions(tab,w,h)
                                 else:
@@ -462,7 +497,7 @@ def run(args):
                             check_preset_copy(tab,not args.mouse,photo)
                     except Exception as ex:
                         frame=traceback.extract_tb(ex.__traceback__)[-1]
-                        errors.append(str(ex)[:360] or f'{frame.name} 第 {frame.lineno} 行检查失败')
+                        errors.append(f'{frame.name} L{frame.lineno} '+str(ex)[:360])
                         try:
                             tab.screenshot(path=photo('-failure'),timeout=1800)
                         except Exception:
@@ -491,6 +526,9 @@ if __name__=='__main__':
     ap.add_argument('--luker-public',type=Path,help='在 toast-deck 中使用指定本地 Luker public 的通知脚本和样式')
     ap.add_argument('--host',choices=['luker','trt'],default='luker')
     ap.add_argument('--ink',choices='seasalt sage sakura twilight dark warm peach light pomegranate frost moonmist lilac'.split(),default='sakura')
+    ap.add_argument('--check-frames',action='store_true',help='检查公共外框的变量联动、遗漏、重复套框与分段错位，并输出外框清单')
+    ap.add_argument('--frame-map',action='store_true',help='记录实际外框、普通描边及边缘相贴的嵌套容器')
+    ap.add_argument('--control-map', action='store_true', help='记录控件、圆底、阴影、伪元素和实际生效的主题变量')
     ap.add_argument('--compare',action='store_true')
     ap.add_argument('--require-paper',action='store_true',help='校验候选主题在预期的触屏和窄屏断点已接入纸张模板')
     pointer=ap.add_mutually_exclusive_group()

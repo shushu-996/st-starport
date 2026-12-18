@@ -226,22 +226,64 @@ export function escHtml(v: unknown): string {
   return String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
 }
 
-/** ST's confirm popup with plain-text title and body (escaped). Resolves to whether the user confirmed. */
-/** 确认框：标题、一句说明、一行灰色小字；按钮是酒馆自己的「取消」（跟着酒馆的语言）和 ok（比如「确认更新」），确认在右边。 */
+// 公共弹窗只在此处与酒馆对接。优先用上下文，兼容仅提供 callGenericPopup 或模块的宿主。
+// 调用后即使抛错也不再弹第二次，不把关闭、未知返回值或接口故障当成许可。
+async function tavernPopup(
+  kind: 'confirm' | 'input', title: string, html: string,
+  options: { okButton: string; cancelButton: string | boolean; leftAlign?: boolean; placeholder?: string; rows?: number },
+  value = '', host?: Any,
+): Promise<unknown> {
+  try {
+    const c = host ?? ctx();
+    const api = typeof c.Popup?.show?.[kind] === 'function' || typeof c.callGenericPopup === 'function'
+      ? c : await stModule('/scripts/popup.js');
+    const heading = escHtml(title);
+    if (typeof api?.Popup?.show?.[kind] === 'function') {
+      return kind === 'input'
+        ? await api.Popup.show.input(heading, html, value, options)
+        : await api.Popup.show.confirm(heading, html, options);
+    }
+    if (typeof api?.callGenericPopup === 'function') {
+      const type = kind === 'input' ? (api.POPUP_TYPE?.INPUT ?? 3) : (api.POPUP_TYPE?.CONFIRM ?? 2);
+      return await api.callGenericPopup(heading ? `<h3>${heading}</h3>${html}` : html, type, value, options);
+    }
+    throw new Error('Popup unavailable');
+  } catch (error) {
+    console.warn('[StarMap] 无法打开酒馆弹窗', error);
+    if (typeof window !== 'undefined') toast('warning', '酒馆弹窗暂时不可用，已取消本次操作。');
+    return null;
+  }
+}
+
+function popupChoice(value: unknown): boolean | null {
+  if (value === 1 || value === true) return true;
+  if (value === 0 || value === false) return false;
+  return null;
+}
+
+/** 只有明确按下第二个按钮才返回 false。关闭、Esc 和失败返回 null。 */
+export async function chooseText(title: string, text: string, ok: string, cancel: string, host?: Any): Promise<boolean | null> {
+  const html = text ? `<span class="stm-confirm-message">${escHtml(text)}</span>` : '';
+  return popupChoice(await tavernPopup('confirm', title, html, { okButton: ok, cancelButton: cancel }, '', host));
+}
+
 export async function confirmBox(title: string, text: string, note: string, ok: string): Promise<boolean> {
   const html = `<div class="stn-confirm"><p>${escHtml(text)}</p><small>${escHtml(note)}</small></div>`;
-  return !!(await ctx().Popup?.show?.confirm?.(escHtml(title), html, { okButton: ok, cancelButton: true, leftAlign: true }));
+  return popupChoice(await tavernPopup('confirm', title, html, { okButton: ok, cancelButton: true, leftAlign: true })) === true;
 }
 
-/** 按钮写会发生什么（「删除」「更新」），不用酒馆默认的「是 / 否」。 */
+/** 按钮写会发生什么（「删除」「更新」），只有明确同意才继续。 */
 export async function confirmText(title: string, text: string, ok: string, cancel = '取消'): Promise<boolean> {
-  return !!(await ctx().Popup?.show?.confirm?.(escHtml(title), `<span class="stm-confirm-message">${escHtml(text)}</span>`, { okButton: ok, cancelButton: cancel }));
+  return (await chooseText(title, text, ok, cancel)) === true;
 }
 
-/** 让玩家填一行字（用酒馆自己的输入框弹窗）。取消返回 null，填的字去掉首尾空格。 */
-export async function askText(title: string, value: string, ok: string): Promise<string | null> {
-  const r = await ctx().Popup?.show?.input?.(escHtml(title), '', value, { okButton: ok, cancelButton: '取消' });
-  return typeof r === 'string' ? r.trim() : null;
+/** 取消返回 null。衣柜需要保留原始文本，由各调用方决定是否去掉空格。 */
+export async function askText(
+  title: string, value: string, ok: string,
+  { subtitle = '', placeholder = '', trim = true } = {},
+): Promise<string | null> {
+  const r = await tavernPopup('input', title, escHtml(subtitle), { okButton: ok, cancelButton: '取消', placeholder, rows: 1 }, value);
+  return typeof r === 'string' ? (trim ? r.trim() : r) : null;
 }
 
 /**

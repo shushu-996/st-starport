@@ -323,7 +323,7 @@ export function GeneralSettingsPage({
                   </div>
                 )}
                 {thinkOn && editingTags && (
-                  <div class="stm-studio-editor-box" style={{ marginTop: '6px' }}>
+                  <div data-stn-part="subsection" class="stm-studio-editor-box" style={{ marginTop: '6px' }}>
                     <label class="stn-field">
                       <span class="stn-field-label">思考标签名（逗号分隔，仅匹配回复开头）</span>
                       <input
@@ -334,8 +334,8 @@ export function GeneralSettingsPage({
                       />
                     </label>
                     <div class="stm-greet-foot">
-                      <button type="button" class="stm-ghost-pill" onClick={() => applyThinkTags(undefined)}>恢复默认</button>
-                      <button
+                      <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={() => applyThinkTags(undefined)}>恢复默认</button>
+                      <button data-stn-intent="save"
                         type="button"
                         class="stn-btn stn-btn-small stn-btn-primary"
                         onClick={() => {

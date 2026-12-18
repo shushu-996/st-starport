@@ -25,6 +25,7 @@ export function openPreviewBatch(themes: readonly StTheme[], selected: boolean) 
     task.remove();
   }
   const host=document.createElement('div');
+  host.dataset.stnPart='notice';
   task=host;
   document.body.append(host);
   const close=()=>{
@@ -168,7 +169,7 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
   }[phase];
   const { total, done, generated, partial, skipped, failed } = progress;
   if (mini) return (
-    <button id="stm-preview-progress" type="button" data-finished={String(!busy)}
+    <button data-stn-part="notice-row" id="stm-preview-progress" type="button" data-finished={String(!busy)}
       data-edge={dock.left?'left':'right'} style={{top:`clamp(calc(48px + env(safe-area-inset-top)), ${dock.y*100}dvh, calc(100dvh - 108px - env(safe-area-inset-bottom)))`}}
       aria-label={busy ? `查看预览生成进度，已处理 ${done} / ${total}` : '查看预览生成结果'}
       title="点击查看，拖动贴边"
@@ -211,7 +212,7 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
     </button>
   );
   return (
-    <dialog ref={dialog} data-stn-theme-preview="batch" id="stm-preview-batch" data-running={busy ? "true" : "false"} aria-labelledby="stm-pb-title" aria-describedby="stm-pb-note"
+    <dialog data-stn-part="dialog" data-stn-frame="viewport" ref={dialog} data-stn-theme-preview="batch" id="stm-preview-batch" data-running={busy ? "true" : "false"} aria-labelledby="stm-pb-title" aria-describedby="stm-pb-note"
       onCancel={e => { e.preventDefault(); if (busy) minimize(true); else dismiss(); }}>
       <div class="pb-title">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg>
@@ -223,7 +224,7 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
           : '还没有可处理的第三方主题。'}</p>
         {selected && !!themes.length && (
           <details class="pb-hosts"><summary>查看所选主题（{themes.length} 套）</summary>
-            <div tabIndex={0}>{themes.map(t => <div key={t.name}>{t.name}</div>)}</div>
+            <div data-stn-part="subsection" tabIndex={0}>{themes.map(t => <div key={t.name}>{t.name}</div>)}</div>
           </details>
         )}
         {!!themes.length && <>
@@ -244,17 +245,17 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
         {phase === 'error' && <p>已停止处理，请重新打开主题库后再试。</p>}
         {!busy && !!progress.problems?.length &&
           <details class="pb-hosts"><summary>查看待重试的主题</summary>
-            <div tabIndex={0}>{progress.problems.map(({index,name})=><div key={index}>{name}</div>)}</div>
+            <div data-stn-part="subsection" tabIndex={0}>{progress.problems.map(({index,name})=><div key={index}>{name}</div>)}</div>
           </details>}
       </>}
-      <div class="pb-actions">
-        <button type="button" autoFocus disabled={phase === 'stopping'} onClick={dismiss}>
+      <div data-stn-part="tools" class="pb-actions">
+        <button type="button" data-stn-action="tool" data-stn-intent={busy ? 'stop' : undefined} autoFocus disabled={phase === 'stopping'} onClick={dismiss}>
           {phase === 'ready' && themes.length ? '取消' : busy ? '停止生成' : '知道了'}
         </button>
-        {busy && <button type="button" onClick={()=>minimize(true)}>收起</button>}
-        {phase === 'stopped' && done<total && <button type="button" onClick={() => void start()}>继续剩余</button>}
-        {phase === 'done' && !!progress.problems?.length && <button type="button" onClick={() => void start()}>重试 {progress.problems.length} 套</button>}
-        {phase === 'ready' && !!themes.length && <button type="button" disabled={!hosts} onClick={() => void start()}>{hosts ? '后台生成' : '准备中…'}</button>}
+        {busy && <button data-stn-action="tool" type="button" onClick={()=>minimize(true)}>收起</button>}
+        {phase === 'stopped' && done<total && <button data-stn-action="primary" type="button" onClick={() => void start()}>继续剩余</button>}
+        {phase === 'done' && !!progress.problems?.length && <button data-stn-intent="retry" type="button" onClick={() => void start()}>重试 {progress.problems.length} 套</button>}
+        {phase === 'ready' && !!themes.length && <button data-stn-action="primary" type="button" disabled={!hosts} onClick={() => void start()}>{hosts ? '后台生成' : '准备中…'}</button>}
       </div>
     </dialog>);
 }

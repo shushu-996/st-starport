@@ -25,7 +25,9 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
     const live=c.themes?.getActive?.();
     if(live&&(live.name!==name||live.source==='builtin'))throw changed();
     const raw=c.powerUserSettings?.custom_css;
-    if(raw&&raw!==expected&&raw!==css)throw Error('酒馆编辑器里还有其他 CSS，请先保存并重新载入主题。');
+    const editor=document.querySelector<HTMLTextAreaElement>('#custom_css, #customCSS');
+    if ((raw && raw!==expected && raw!==css) || (editor && editor.value!==expected && editor.value!==css && (editor.value || editor.matches(':focus'))))
+      throw Error('酒馆编辑器里还有其他 CSS，请先保存并重新载入主题。');
    }
   };
   async function read(){
@@ -53,8 +55,9 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
   if(old.custom_css!==expected)throw changed();
   if(backup){
    if(!backup.key||backup.key!==await backupKey(name))throw changed();
-   const saved=await shopSnapshot(backup.key,{css:expected,at:Date.now(),target:backup.target});
-   if(saved?.css!==expected)throw Error('未能保留上一版，更新已暂停');
+   const saved=await shopSnapshot(backup.key,{css:expected,at:Date.now(),target:backup.target})
+    .catch(()=>{throw Error('备份失败，未更新主题。请检查本机存储空间和浏览器权限。')});
+   if(saved?.css!==expected||saved.target!==backup.target)throw Error('未能保留上一版，更新已暂停');
    old=await read();
    if(old.custom_css!==expected)throw changed();
   }

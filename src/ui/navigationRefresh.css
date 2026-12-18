@@ -704,18 +704,20 @@ html.stn-look.stn-look-light .stn-bgshade {
   }
 
   /* 整理/多选/待刷新/详情页时自动隐藏悬浮二级胶囊，交由底部操作栏独占 */
-  .stn-sheet-body:has(.stm-org-page, .stm-rsp-batch-dock, .stm-rsp-apply-bar,
+  .stn-sheet-body:has(.st-pw-bulk-mode, .stm-org-page, .stm-rsp-batch-dock, .stm-rsp-apply-bar,
     .st-ps-flat-dock, .stm-api-v5-selection, [data-stn-detail])
     + .stm-sheet-dock-host > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg),
   .stn-sheet-body .stn-page:is(
     .stm-org-page,
+    :has(.st-pw-bulk-mode),
     :has(.stm-rsp-batch-dock),
     :has(.stm-rsp-apply-bar),
     :has(.st-ps-flat-dock),
     :has(.stm-api-v5-batch),
     :has([data-stn-detail])
   ) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
-    display: none;
+    /* The command bar owns this space even if a theme supplies display:flex. */
+    display: none !important;
   }
 
   /* 底部安全留白：直接加在内容页 .stn-page 上（避免 flex 滚动容器折叠 padding-bottom，同时盖过 style.css:4888） */

@@ -92,7 +92,7 @@ function Bars({ bars, lines, detail, selected, onSelect, agg }: {
         <div class="stn-chart-pages">
           {range
             ? <><button type="button" class="stn-linkbtn" onClick={() => { setZoom(null); setMode('all'); onSelect(null); }}>‹ 全部</button><span>第 {shown[0].floor}–{shown[shown.length - 1].floor} 楼</span></>
-            : <span class="stn-seg2" role="tablist">
+            : <span data-stn-part="segments" class="stn-seg2" role="tablist">
               <button type="button" role="tab" aria-selected={mode === 'recent'} class={mode === 'recent' ? 'on' : ''} onClick={() => { setMode('recent'); onSelect(null); }}>最近 {PAGE} 楼</button>
               <button type="button" role="tab" aria-selected={mode === 'all'} class={mode === 'all' ? 'on' : ''} onClick={() => { setMode('all'); onSelect(null); }}>全部</button>
             </span>}

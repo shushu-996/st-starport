@@ -726,6 +726,7 @@ export function installParagraphQuickEdit(): void {
   const ensurePill = (): HTMLDivElement => {
     if (pillEl && document.body.contains(pillEl)) return pillEl;
     pillEl = document.createElement('div');
+    pillEl.dataset.stnPart = 'float-tools';
     pillEl.className = 'stm-sel-pill stn-scope';
     pillEl.setAttribute('role', 'toolbar');
     pillEl.setAttribute('aria-label', '选区快捷操作');
@@ -1034,6 +1035,7 @@ export function installParagraphQuickEdit(): void {
 
     if (!multiBarEl || !document.body.contains(multiBarEl)) {
       multiBarEl = document.createElement('div');
+      multiBarEl.dataset.stnPart = 'action-dock';
       multiBarEl.className = 'stm-multisel-bar stn-scope';
       multiBarEl.setAttribute('role', 'region');
       multiBarEl.setAttribute('aria-label', '同楼多段划线生图篮');

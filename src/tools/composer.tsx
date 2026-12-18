@@ -182,7 +182,7 @@ function Composer({ initial }: { initial: Tab }) {
           <div class="stn-composer-line">{p.keys.filter(k => !k.hidden).map(k =>
             <button class={btn} title={k.shortcut} onClick={() => { close(); insert(k); }}>{k.label}</button>)}</div>
         </Section>
-        {edit === null ? <Section title="按键管理" actions={<button class={btn} onClick={() => startEdit(-1)}>新增短语</button>}>
+        {edit === null ? <Section title="按键管理" actions={<button data-stn-intent="create" class={btn} onClick={() => startEdit(-1)}>新增短语</button>}>
           {p.keys.map((k, i) => <div class="stn-composer-row" draggable
             onDragStart={e => e.dataTransfer!.setData('application/x-stn-key', String(i))}
             onDragOver={e => e.preventDefault()} onDrop={e => {
@@ -207,14 +207,14 @@ function Composer({ initial }: { initial: Tab }) {
             }} /></label>
           {error && <p role="alert">{error}</p>}
           <div class="stn-composer-line">
-            <button class={btn + ' stn-btn-primary'} onClick={() => {
+            <button data-stn-intent="save" class={btn + ' stn-btn-primary'} onClick={() => {
               if (!draft.label.trim() || !(draft.before || draft.after)) return setError('请填写名称和插入内容');
               if (draft.shortcut && p.keys.some((k,i) => i !== edit && k.shortcut === draft.shortcut)) return setError('这个快捷键已被占用');
               p.keys[edit < 0 ? p.keys.length : edit] = draft;
               setEdit(null); save();
             }}>保存</button>
             <button class={btn} onClick={() => setEdit(null)}>取消</button>
-            {draft.custom && edit >= 0 && <button class={btn + ' stn-btn-danger danger'} onClick={() => { p.keys.splice(edit, 1); setEdit(null); save(); }}>删除</button>}
+            {draft.custom && edit >= 0 && <button data-stn-intent="delete" class={btn + ' stn-btn-danger danger'} onClick={() => { p.keys.splice(edit, 1); setEdit(null); save(); }}>删除</button>}
           </div>
         </Section>}
       </>}

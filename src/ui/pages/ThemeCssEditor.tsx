@@ -47,22 +47,22 @@ export function ThemeCssEditor({id,name,tab}:{id:string;name:string;tab:string})
         saveExtra(id,saved.css,!saved.enabled);
         setMessage(saved.enabled?'已暂停':'已启用已保存的样式');
       }}>{saved.enabled?'暂停':'启用'}</button>}
-      <button type="button" class="stn-btn" disabled={!dirty} onClick={()=>{setDraft(saved.css);setMessage('')}}>撤销修改</button>
-      <button type="button" class="stn-btn stn-btn-primary" disabled={!dirty} onClick={commit}>保存并应用</button>
+      <button data-stn-intent="undo" type="button" class="stn-btn" disabled={!dirty} onClick={()=>{setDraft(saved.css);setMessage('')}}>撤销修改</button>
+      <button data-stn-intent="save" type="button" class="stn-btn stn-btn-primary" disabled={!dirty} onClick={commit}>保存并应用</button>
     </div>
     <small role="status">{message}</small>
-    <dialog ref={dialog} class="stm-css-full" aria-label="全屏编辑自定义 CSS" onClose={()=>setPicker(false)}>
+    <dialog data-stn-part="dialog" data-stn-frame="viewport" ref={dialog} class="stn-scope stm-css-full" aria-label="全屏编辑自定义 CSS" onClose={()=>setPicker(false)}>
       <header>
         <button type="button" class="stn-btn" onClick={()=>dialog.current!.close()}>返回</button>
         <button type="button" class="stn-btn" aria-expanded={picker} onClick={togglePicker}>取色</button>
-        <button type="button" class="stn-btn stn-btn-primary" disabled={!dirty} onClick={commit}>保存并应用</button>
+        <button data-stn-intent="save" type="button" class="stn-btn stn-btn-primary" disabled={!dirty} onClick={commit}>保存并应用</button>
       </header>
       <small role="status">{message || name + ' · 选中色号后点取色，返回保留草稿'}</small>
       <textarea ref={editor} class="text_pole" value={draft} spellcheck={false} autoCapitalize="off"
         aria-label="全屏样式源码" onInput={e=>{setDraft(e.currentTarget.value);setMessage('');}} />
       {picker && <section>
         <ColorCodeField label="颜色" value={hex} onChange={setHex} />
-        <label>不透明度 {alpha}% <input type="range" min="0" max="100" value={alpha}
+        <label>不透明度 {alpha}% <input data-stn-part="range" type="range" min="0" max="100" value={alpha}
           onInput={e=>setAlpha(e.currentTarget.valueAsNumber)} /></label>
         <header><span style={{borderLeft:'24px solid '+color,paddingLeft:8}}>rgb({rgb})</span>
           <button type="button" class="stn-btn" onClick={()=>{

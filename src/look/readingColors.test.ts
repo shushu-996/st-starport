@@ -2,11 +2,10 @@ import { it, expect, vi } from 'vitest';
 import { readingInks } from '../core/readingPalette';
 import { contrast } from '../core/quote';
 import { LOOKS, lookOn } from './look';
-import { papers } from './fufuPalette';
 import { readingOverrides, scopedTypography, watchPaletteContext } from './readingColors';
 import { DEFAULT_TYPOGRAPHY } from '../core/themeCssScan';
 
-it('keeps all three inks readable and separated on both sets of twelve surfaces', () => {
+it('keeps all three inks readable and separated on the twelve built-in surfaces', () => {
   expect(Object.keys(readingInks)).toEqual(LOOKS.map(l => l.id));
   expect(LOOKS.map(l => readingInks[l.id].em)).toEqual([
     '#234a78', '#68401e', '#733b2b', '#74203d', '#285337', '#732b4e',
@@ -16,9 +15,7 @@ it('keeps all three inks readable and separated on both sets of twelve surfaces'
   expect(readingInks.twilight).toEqual({body:'#e1dee4', em:'#cec6d6', quote:'#f2eff4'});
   for (const look of LOOKS) {
     const colors = Object.values(readingInks[look.id]);
-    for (const bg of [look.preview.canvas, papers[look.id].paper]) {
-      for (const c of colors) expect(contrast(c,bg),look.id + c).toBeGreaterThanOrEqual(4.5);
-    }
+    for (const c of colors) expect(contrast(c,look.preview.canvas),look.id + c).toBeGreaterThanOrEqual(4.5);
     expect(new Set(colors).size).toBe(3);
     const { body, em } = readingInks[look.id];
     expect(contrast(em,look.preview.canvas),look.id).toBeGreaterThanOrEqual(8);

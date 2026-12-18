@@ -174,8 +174,8 @@ export function SheetHost() {
 
   return (
     <>
-      <div class="stn-sheet-backdrop" onMouseDown={() => closeSheet()} />
-      <section ref={sheetRef} data-stn-part="panel" class={`stn-sheet stn-scope ${standalone ? 'stm-sheet-standalone' : ''} ${wardrobeResize ? 'stn-wardrobe-resizable' : ''} ${cardsSurface ? 'stn-ct-stable' : ''}`} role="dialog" aria-label={ariaTitle}>
+      <div data-stn-part="overlay" class="stn-sheet-backdrop" onMouseDown={() => closeSheet()} />
+      <section ref={sheetRef} data-stn-part="panel" data-stn-frame="viewport" class={`stn-sheet stn-scope ${standalone ? 'stm-sheet-standalone' : ''} ${wardrobeResize ? 'stn-wardrobe-resizable' : ''} ${cardsSurface ? 'stn-ct-stable' : ''}`} role="dialog" aria-label={ariaTitle}>
         {wardrobeResize && <>
           <WardrobeResizeEdge axis="width" sheet={sheetRef} />
           <WardrobeResizeEdge axis="height" sheet={sheetRef} />

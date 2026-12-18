@@ -1,6 +1,6 @@
 import { shellActive } from '../ui/views';
-import { fufuActive } from './storePolicy';
-import { paperId } from './fufuPalette';
+import { paperProfile, paperTone } from './paperLayout';
+import { paperColorKey } from './legacyPaper';
 /**
  * StarMap 美化的开关和强调色（样式在 look.css）。
  * 开着时 <html> 上有 stn-look 这个 class；强调色写在 <html> 的 --stnd-accent 上，
@@ -446,7 +446,7 @@ export function setLook(on: boolean): void {
 
 export function activePaletteKey(): string {
   if (lookShown()) return 'look:' + effectiveLookId() + (hasWallpaper.value ? ':photo' : '');
-  if (fufuActive.value) return 'paper:' + paperId.value;
+  if (paperProfile.value.reading) return paperColorKey(paperProfile.value.id || paperProfile.value.name, paperTone.value);
   return 'theme:' + currentStTheme();
 }
 

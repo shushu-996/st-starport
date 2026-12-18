@@ -1,5 +1,5 @@
 // Disposable fixtures. Never attach this script to a real account.
-({pics,name,host,world,flavor}) => {
+({pics,name,host,world,flavor,chatHost}) => {
   window.fakeGlob=()=>({});
   localStorage.setItem('stn-left-mode','added');
   const noop=()=>{};
@@ -48,8 +48,9 @@
   window.SillyTavern={getContext:()=>c};
   window.toastr={warning:noop,info:noop,error:noop,success:noop};
   window.TavernHelper={getScriptTrees:({type})=>type==='global'?[{id:'1',name:'阅读助手',type:'script',enabled:true,content:''}]:[]};
-  if (host) {
-    const doc=new DOMParser().parseFromString(host,'text/html');
+  const mountChat=markup=>{
+    if(document.getElementById('sheld'))return;
+    const doc=new DOMParser().parseFromString(markup,'text/html');
     const shell=doc.querySelector('#sheld');
     shell.querySelectorAll('#chat > .mes:not([mesid="0"])').forEach(n=>n.remove());
     const floor=shell.querySelector('#chat > .mes');
@@ -69,6 +70,8 @@
       document.body.prepend(holder);
     };
   }
+  if(host)mountChat(host);
+  if(chatHost)window.mountLabChat=()=>mountChat(chatHost);
   // Host snapshots omit transient portals. Reproduce their boundary and
   // positioning here. Content, colour and hover styles come from the cascade.
   window.hostPortal=which=>{

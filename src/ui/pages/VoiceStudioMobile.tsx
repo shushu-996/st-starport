@@ -40,28 +40,28 @@ export function MobileVoiceControls({ cfg }: { cfg: TtsConfig }) {
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
   };
-  return <div class="sp-v-card sp-v-status" data-stn-bookmark="current">
+  return <div data-stn-part="card" class="sp-v-card sp-v-status" data-stn-bookmark="current">
     <div class="sp-v-between">
-      <button type="button" role="switch" aria-checked={cfg.enabled} class="sp-v-switch"
+      <button data-stn-part="switch" type="button" role="switch" aria-checked={cfg.enabled} class="sp-v-switch"
         onClick={() => updateTtsConfig({ enabled: !cfg.enabled })}>
-        <span aria-hidden="true" /><strong>剧情配音</strong>
+        <span data-stn-part="switch-track" aria-hidden="true" /><strong>剧情配音</strong>
       </button>
-      <button type="button" role="switch" aria-checked={cfg.autoPlay} class="sp-v-switch"
+      <button data-stn-part="switch" type="button" role="switch" aria-checked={cfg.autoPlay} class="sp-v-switch"
         onClick={() => updateTtsConfig({ autoPlay: !cfg.autoPlay })}>
-        自动播报<span aria-hidden="true" />
+        自动播报<span data-stn-part="switch-track" aria-hidden="true" />
       </button>
     </div>
     <div ref={control} onKeyDown={e => {
       if (open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     }}>
-      <button type="button" ref={trigger} class="sp-v-between sp-v-summary" aria-expanded={open} aria-controls={id}
+      <button type="button" ref={trigger} data-stn-part="fold-trigger" class="sp-v-between sp-v-summary" aria-expanded={open} aria-controls={id}
         onClick={() => setOpen(!open)}>
         <b>朗读范围</b>
         <span>{READ_MODE_OPTIONS.find(m => m.id === cfg.readMode)?.label}<Chevron /></span>
       </button>
-      {open && <div class="sp-v-options" id={id} role="group" aria-label="选择朗读范围">
+      {open && <div data-stn-part="options" data-stn-flow="inline" class="sp-v-options" id={id} role="group" aria-label="选择朗读范围">
         {READ_MODE_OPTIONS.map(m =>
-          <button type="button" key={m.id} aria-pressed={cfg.readMode === m.id}
+          <button data-stn-part="option" data-stn-indicator="radio" type="button" key={m.id} aria-pressed={cfg.readMode === m.id}
             onClick={() => {
               if (cfg.readMode !== m.id) updateTtsConfig({ readMode: m.id });
               close();
@@ -83,7 +83,7 @@ export function AuditionButton({ cfg, voice, onMissing }: { cfg: TtsConfig; voic
   if (!voice) return null;
   const status = auditionStatus(voice.id);
   const active = status === 'loading' || status === 'playing' || status === 'paused';
-  return <button type="button" class="sp-v-listen" title={voice.name} onClick={() => {
+  return <button data-stn-intent={active ? 'stop' : undefined} type="button" class="sp-v-listen" title={voice.name} onClick={() => {
     if (active) { stopTtsPlayback(); return; }
     if (onMissing && cfg.provider === 'openai' && !cfg.apiUrl.trim()) { onMissing(); return; }
     void auditionTtsVoice(voice.id);
@@ -132,13 +132,13 @@ export function MobileVoiceConnection({ catalog, onNew, onHideKey, children }: {
     requestAnimationFrame(() => trigger.current?.scrollIntoView({ block: 'nearest' }));
   };
   return <>
-    <div class="sp-v-card">
+    <div data-stn-part="card" class="sp-v-card">
       <div class="sp-v-between"><strong>语音合成方式</strong>
-        <span role="status" class={`sp-v-badge ${(system ? catalog.supported : configured) ? '' : 'warn'}`}>
+        <span data-stn-part="badge" role="status" class={`sp-v-badge ${(system ? catalog.supported : configured) ? '' : 'warn'}`}>
           {system ? (catalog.supported ? '系统语音已选' : '设备不支持') : (configured ? '接口已选' : '待配接口')}
         </span>
       </div>
-      <div class="sp-v-seg" role="group" aria-label="语音合成方式">
+      <div data-stn-part="segments" class="sp-v-seg" role="group" aria-label="语音合成方式">
         <button type="button" aria-pressed={!system} onClick={() => select('openai')}>OpenAI 兼容接口</button>
         <button type="button" aria-pressed={system} onClick={() => select('browser')}>系统内置语音（免费）</button>
       </div>
@@ -148,7 +148,7 @@ export function MobileVoiceConnection({ catalog, onNew, onHideKey, children }: {
           : configured ? '按所选模型和音色合成。切换到系统语音后，已填的接口设置会保留。' : '请展开下方「接口设置」填写地址，或选择免费的系统内置语音。')}
       </div>
     </div>
-    <div class="sp-v-card">
+    <div data-stn-part="card" class="sp-v-card">
       <div class="sp-v-between">
         <strong>默认角色音色</strong>
         <button type="button" class="sp-v-link" onClick={() => { voiceStudioTab.value = 'voices'; }}>切换音色<Chevron right /></button>
@@ -168,12 +168,12 @@ export function MobileVoiceConnection({ catalog, onNew, onHideKey, children }: {
       <div class="sp-v-between sp-v-foot">
         <small>语速 {(voice?.speed ?? cfg.speed).toFixed(2)}× · 音量 {Math.round(cfg.volume * 100)}%</small>
         {system ? <small>设备声线 {voices.length} 条</small>
-          : <button type="button" class="sp-v-link" onClick={onNew}>＋ 新建音色</button>}
+          : <button data-stn-intent="create" type="button" class="sp-v-link" onClick={onNew}>＋ 新建音色</button>}
       </div>
     </div>
     <TtsMiniPlayer />
-    <div class="sp-v-card sp-v-connection">
-      <button type="button" ref={trigger} class="sp-v-between sp-v-summary" aria-expanded={open} aria-controls={id}
+    <div data-stn-part="card" class="sp-v-card sp-v-connection">
+      <button type="button" ref={trigger} data-stn-part="fold-trigger" class="sp-v-between sp-v-summary" aria-expanded={open} aria-controls={id}
         onClick={() => { if (open) onHideKey(); setOpen(!open); }}>
         <b>接口设置</b>
         <span><small>{system ? '暂不使用' : !configured ? '填写地址与密钥' : `${cfg.model} · ${cfg.responseFormat.toUpperCase()}`}</small><Chevron /></span>

@@ -78,12 +78,12 @@ function BonusSheet({ title, onClose, full, bodyRef, blocked, children, footer }
   children: ComponentChildren;
   footer: ComponentChildren;
 }) {
-  return <div class="sp-bb" inert={blocked} aria-hidden={blocked || undefined}
+  return <div data-stn-part="overlay" class="sp-bb" inert={blocked} aria-hidden={blocked || undefined}
     onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div class={full ? 'bb-sheet bb-full' : 'bb-sheet'} role="dialog" aria-modal="true" aria-label={title}>
+    <div data-stn-part="dialog" data-stn-frame={full ? 'viewport' : undefined} class={full ? 'bb-sheet bb-full' : 'bb-sheet'} role="dialog" aria-modal="true" aria-label={title}>
       <div class="bb-head">
         <b>{title}</b>
-        <button type="button" aria-label="关闭" onClick={onClose}>✕</button>
+        <button data-stn-action="tool" data-stn-part="icon" type="button" aria-label="关闭" onClick={onClose}>✕</button>
       </div>
       <div class="bb-body" ref={bodyRef}>{children}</div>
       <div class="bb-foot">{footer}</div>
@@ -96,7 +96,7 @@ function BonusSwitch({ label, checked, onChange }: {
 }) {
   return <div class="bb-between">
     <span>{label}</span>
-    <button type="button" class="bb-switch" role="switch" aria-label={label}
+    <button data-stn-part="switch-track" type="button" class="bb-switch" role="switch" aria-label={label}
       aria-checked={checked} onClick={() => onChange(!checked)} />
   </div>;
 }
@@ -705,7 +705,7 @@ export default function BonusBoxDialog() {
   );
 
   const foldAllButton = (
-    <button type="button" class={mobile ? undefined : 'stn-btn stn-btn-ghost stn-btn-small'}
+    <button data-stn-action="tool" type="button" class={mobile ? undefined : 'stn-btn stn-btn-ghost stn-btn-small'}
       disabled={!filteredCategoryGroups.length}
       onClick={() => {
         const shown = new Set(filteredCategoryGroups.map(g => g.cat.id));
@@ -733,11 +733,11 @@ export default function BonusBoxDialog() {
   );
 
   const stepper = (
-    <div class="stm-bonus-stepper">
-      <button type="button" aria-label="减少连抽张数" disabled={drawCount<=1} onClick={()=>changeDrawCount(drawCount-1)}>−</button>
+    <div data-stn-part="tools" data-stn-frame="none" class="stm-bonus-stepper">
+      <button data-stn-action="tool" type="button" aria-label="减少连抽张数" disabled={drawCount<=1} onClick={()=>changeDrawCount(drawCount-1)}>−</button>
       <StudioNumber type="number" min={1} max={20} step={1} value={drawCount}
         aria-label="一次连抽张数" class="text_pole" onInput={event=>changeDrawCount(event.currentTarget.valueAsNumber)} />
-      <button type="button" aria-label="增加连抽张数" disabled={drawCount>=20} onClick={()=>changeDrawCount(drawCount+1)}>+</button>
+      <button data-stn-action="tool" type="button" aria-label="增加连抽张数" disabled={drawCount>=20} onClick={()=>changeDrawCount(drawCount+1)}>+</button>
     </div>
   );
 
@@ -767,7 +767,7 @@ export default function BonusBoxDialog() {
       setTab(next);
       scrollLibToTop();
     };
-    const drawFooter = <button class="bb-primary bb-fill" disabled={!cfg.enabled || targetFloor < 0}
+    const drawFooter = <button data-stn-action="primary" class="bb-primary bb-fill" disabled={!cfg.enabled || targetFloor < 0}
       onClick={() => handleDrawNow()}>
       {pickMode === 'manual' ? `抽取所选特典 (${manualThemeIds.length})` : `手动抽取 ${drawCount} 张番外盲盒`}
     </button>;
@@ -776,38 +776,38 @@ export default function BonusBoxDialog() {
       <BonusSheet title="番外特典盲盒工坊" full onClose={closeBonusBoxDialog} bodyRef={libBodyRef}
         blocked={!!(editingTheme || catPanel || addingGuest || mobileResult || backupReq)}
         footer={<>
-          <button onClick={closeBonusBoxDialog}>关闭</button>
+          <button data-stn-action="tool" onClick={closeBonusBoxDialog}>关闭</button>
           {tab === 'draw' ? drawFooter : <small>共 {resolvedThemes.length} 套 · 当前生效 {activePoolCount} 套</small>}
         </>}>
         {quickImportInput}
-        <div class="bb-seg bb-tabs">
+        <div data-stn-part="segments" class="bb-seg bb-tabs">
           <button aria-pressed={tab === 'draw'} onClick={() => changeTab('draw')}>抽取与开关</button>
           <button aria-pressed={tab === 'library'} onClick={() => changeTab('library')}>特典词库 ({activePoolCount}/{resolvedThemes.length})</button>
         </div>
-        {!cfg.enabled && <div class="bb-card bb-warn">星绘总开关已关闭，请先在星绘顶部开启。</div>}
+        {!cfg.enabled && <div data-stn-part="card" class="bb-card bb-warn">星绘总开关已关闭，请先在星绘顶部开启。</div>}
         {tab === 'draw' ? <>
-          <div class="bb-card">
+          <div data-stn-part="card" class="bb-card">
             <div class="bb-between">
               <b>自动随楼掉落</b>
-              <button class="bb-link" aria-expanded={showAdvSettings} onClick={() => setShowAdvSettings(v => !v)}>
+              <button data-stn-action="tool" class="bb-link" aria-expanded={showAdvSettings} onClick={() => setShowAdvSettings(v => !v)}>
                 API / 皮肤音效 {showAdvSettings ? '▴' : '▾'}
               </button>
             </div>
-            <div class="bb-seg" aria-label="番外自动掉落模式">
+            <div data-stn-part="segments" class="bb-seg" aria-label="番外自动掉落模式">
               {([['off', '关闭'], ['random', `随机 ${bonus.dropChance}%`], ['always', '每楼必掉']] as const).map(([mode, label]) =>
                 <button key={mode} aria-pressed={bonus.triggerMode === mode} onClick={() => setTriggerModeClean(mode)}>{label}</button>)}
             </div>
             {bonus.triggerMode === 'random' && <label class="bb-row">
               <small>掉落概率 {bonus.dropChance}%</small>
-              <input type="range" min={5} max={100} step={5} value={bonus.dropChance}
+              <input data-stn-part="range" type="range" min={5} max={100} step={5} value={bonus.dropChance}
                 onInput={e => updateBonusSettings({ dropChance: e.currentTarget.valueAsNumber })} />
             </label>}
-            {showAdvSettings && <div class="bb-inset">
+            {showAdvSettings && <div data-stn-part="subsection" class="bb-inset">
               <BonusSwitch label="双轨独立 API 抽盒" checked={bonus.apiMode === 'separate_round'}
                 onChange={on => updateBonusSettings({ apiMode: on ? 'separate_round' : 'same_round' })} />
               <div class="bb-between">
                 <span>3D 卡包皮肤</span>
-                <div class="bb-seg bb-skins">
+                <div data-stn-part="segments" class="bb-seg bb-skins">
                   {([['random', '随机'], ['starlight', '白金'], ['capsule', '绯红'], ['envelope', '星夜']] as const).map(([id, label]) =>
                     <button key={id} title={BONUS_BOX_STYLE_LABELS[id]} aria-pressed={bonus.boxTheme === id}
                       onClick={() => updateBonusSettings({ boxTheme: id })}>{label}</button>)}
@@ -818,78 +818,78 @@ export default function BonusBoxDialog() {
                 onChange={defaultSealed => updateBonusSettings({ defaultSealed })} />
               <span>独立 / 手动抽盒专用副 API</span>
               <TextChannelPicker options={subApiOptions} value={bonus.channelId} follow onPick={channelId => updateBonusSettings({ channelId })} />
-              <details class="bb-extras" open={pickMode === 'manual' || !!catFilter || !!customNote}>
+              <details data-stn-part="subsection" class="bb-extras" open={pickMode === 'manual' || !!catFilter || !!customNote}>
                 <summary>指定主题、限定系列与附加心愿</summary>
                 <div class="bb-stack">
-                  <div class="bb-seg">
+                  <div data-stn-part="segments" class="bb-seg">
                     <button aria-pressed={pickMode === 'random'} onClick={() => setPickMode('random')}>随机抽签</button>
                     <button aria-pressed={pickMode === 'manual'} onClick={() => setPickMode('manual')}>指定主题 ({manualThemeIds.length}/3)</button>
                   </div>
-                  {pickMode === 'random' ? <select aria-label="限定盲盒系列范围" value={catFilter} onChange={e => setCatFilter(e.currentTarget.value)}>
+                  {pickMode === 'random' ? <select data-stn-part="filter" aria-label="限定盲盒系列范围" value={catFilter} onChange={e => setCatFilter(e.currentTarget.value)}>
                     <option value="">全部已启用分类（惊喜混抽）</option>
                     {categories.map(c => <option key={c.id} value={c.id}>{c.name}{c.isNsfw ? '（私密）' : ''}</option>)}
                   </select> : <>
                     <SearchField type="search" placeholder="搜索特典名称或提示词…" value={manualSearch} onSearch={setManualSearch} />
                     {manualThemeIds.length > 0 && <div class="bb-wrap">{manualThemeIds.map((id, index) => {
                       const hit = resolvedThemes.find(t => t.id === id);
-                      return hit && <button class="bb-chip" key={id} onClick={() => toggleManualTheme(id)}>#{index+1} {hit.name} ×</button>;
+                      return hit && <button data-stn-action="choice" class="bb-chip" key={id} onClick={() => toggleManualTheme(id)}>#{index+1} {hit.name} ×</button>;
                     })}</div>}
                     {pickCategoryGroups.map(({ cat, items, pickedCount }) => {
                       const open = !!manualSearch.trim() || expandedPickCats.has(cat.id);
                       return <div key={cat.id} class="bb-stack">
-                        <button class="bb-link" aria-expanded={open} disabled={!!manualSearch.trim()}
+                        <button data-stn-action="tool" class="bb-link" aria-expanded={open} disabled={!!manualSearch.trim()}
                           onClick={() => setExpandedPickCats(prev => toggleSet(prev, cat.id))}>
                           {open ? '▾' : '▸'} {cat.name}{cat.isNsfw ? '（私密）' : ''} ({pickedCount}/{items.length})
                         </button>
-                        {open && <div class="bb-wrap">{items.map(t => <button key={t.id} class="bb-chip" title={t.prompt}
+                        {open && <div class="bb-wrap">{items.map(t => <button key={t.id} data-stn-action="choice" class="bb-chip" title={t.prompt}
                           aria-pressed={manualThemeIds.includes(t.id)} onClick={() => toggleManualTheme(t.id)}>{t.name}</button>)}</div>}
                       </div>;
                     })}
                   </>}
-                  <input type="text" placeholder="附加小心愿（可选）" value={customNote} onInput={e => setCustomNote(e.currentTarget.value)} />
+                  <input data-stn-part="field" type="text" placeholder="附加小心愿（可选）" value={customNote} onInput={e => setCustomNote(e.currentTarget.value)} />
                 </div>
               </details>
             </div>}
-            <label class="bb-check"><input type="checkbox" checked={bonus.showFloorBtn}
+            <label class="bb-check"><input data-stn-part="check" type="checkbox" checked={bonus.showFloorBtn}
               onChange={e => updateBonusSettings({ showFloorBtn: e.currentTarget.checked })} />聊天消息栏显示手动抽盒图标</label>
-            <label class="bb-check"><input type="checkbox" checked={bonus.allowNsfwInRandom}
+            <label class="bb-check"><input data-stn-part="check" type="checkbox" checked={bonus.allowNsfwInRandom}
               onChange={e => updateBonusSettings({ allowNsfwInRandom: e.currentTarget.checked })} />允许全池随机抽中「私密限定」</label>
           </div>
-          <div class="bb-card">
+          <div data-stn-part="card" class="bb-card">
             <b>① 挂载楼层</b>
-            <select aria-label="挂载楼层" value={String(targetFloor)} onChange={e => setTargetFloor(Number(e.currentTarget.value))}>
+            <select data-stn-part="field" aria-label="挂载楼层" value={String(targetFloor)} onChange={e => setTargetFloor(Number(e.currentTarget.value))}>
               {!storyFloors.length && <option value="-1">当前暂无对话楼层</option>}
               {storyFloors.map(f => <option key={f.id} value={String(f.id)}>{f.label}</option>)}
             </select>
-            <label class="bb-check bb-quiet"><input type="checkbox" checked={useStoryMood}
+            <label class="bb-check bb-quiet"><input data-stn-part="check" type="checkbox" checked={useStoryMood}
               onChange={e => setUseStoryMood(e.currentTarget.checked)} />结合本楼剧情情绪余韵（不勾则纯拍独立平行大片）</label>
           </div>
-          <div class="bb-card">
+          <div data-stn-part="card" class="bb-card">
             <div class="bb-between">
               <b title={castFromMem ? '已沿用本聊天上次选择' : undefined}>② 出镜参演人物</b>
               <div class="bb-row bb-cast">
-                <button class="bb-link" onClick={() => {
+                <button data-stn-action="tool" class="bb-link" onClick={() => {
                   matchFloorCast();
                   setMutedGuests(new Set(guestCast.filter(g => !targetFloorText.includes(g.name)).map(g => g.name)));
                 }}>匹配本楼</button>
-                <button class="bb-link" onClick={() => {
+                <button data-stn-action="tool" class="bb-link" onClick={() => {
                   setCastFromMem(false); setSelectedCast(availableCastNames); setMutedGuests(new Set());
                 }}>全选</button>
-                <button class="bb-link bb-quiet" onClick={() => {
+                <button data-stn-action="tool" class="bb-link bb-quiet" onClick={() => {
                   setCastFromMem(false); setSelectedCast([]); setMutedGuests(new Set(guestCast.map(g => g.name)));
                 }}>空镜</button>
               </div>
             </div>
             <div class="bb-wrap">
-              {availableCastNames.map(name => <button class="bb-chip" key={name} aria-pressed={selectedCast.includes(name)}
+              {availableCastNames.map(name => <button data-stn-action="choice" class="bb-chip" key={name} aria-pressed={selectedCast.includes(name)}
                 onClick={() => toggleCastMember(name)}><span>{selectedCast.includes(name) ? '✓ ' : ''}{name}</span></button>)}
-              {guestCast.map((g, index) => <button key={index} class="bb-chip" aria-pressed={!mutedGuests.has(g.name)}
+              {guestCast.map((g, index) => <button key={index} data-stn-action="choice" class="bb-chip" aria-pressed={!mutedGuests.has(g.name)}
                 onClick={() => { setCastFromMem(false); setMutedGuests(prev => toggleSet(prev, g.name)); }}>
                 <span>{mutedGuests.has(g.name) ? '' : '✓ '}{g.name}</span></button>)}
-              <button class="bb-chip bb-tint" onClick={() => setAddingGuest(true)}>+ 临时加入</button>
+              <button data-stn-intent="add" class="bb-chip bb-tint" onClick={() => setAddingGuest(true)}>+ 临时加入</button>
             </div>
           </div>
-          <div class="bb-card">
+          <div data-stn-part="card" class="bb-card">
             <div class="bb-between">
               <div class="bb-info"><b>③ 一次连抽张数</b>
                 <small>{pickMode === 'random' ? '支持直接输入 1 ~ 20 张' : '按所选主题数量出图，最多 3 张'}</small>
@@ -898,56 +898,56 @@ export default function BonusBoxDialog() {
             </div>
           </div>
         </> : <>
-          <div class="bb-card bb-tools">
+          <div data-stn-part="card" class="bb-card bb-tools">
             <SearchField type="search" placeholder="搜索特典名称或提示词…" value={libQuery}
               onSearch={changeLibQuery} />
-            <div class="bb-seg bb-filter">
+            <div data-stn-part="segments" class="bb-seg bb-filter">
               {([['all','全部'], ['enabled','已启用'], ['disabled','已停用'], ['custom','自建']] as const).map(([id, label]) =>
                 <button key={id} aria-pressed={libFilter === id} title={id === 'custom' ? '自建或已修改的词条' : label}
                   onClick={() => changeLibFilter(id)}>{label}</button>)}
             </div>
-            <div class="bb-actions">
-              <button class="bb-primary" onClick={() => openTheme()}>+ 新建特典</button>
-              <button aria-expanded={showCats} onClick={() => setShowCats(v => !v)}>子分类 ({categories.length})</button>
-              <button aria-pressed={batchMode} onClick={() => {
+            <div data-stn-part="tools" class="bb-actions">
+              <button data-stn-intent="create" data-stn-action="primary" class="bb-primary" onClick={() => openTheme()}>+ 新建特典</button>
+              <button data-stn-action="choice" aria-expanded={showCats} onClick={() => setShowCats(v => !v)}>子分类 ({categories.length})</button>
+              <button data-stn-action="choice" aria-pressed={batchMode} onClick={() => {
                 setBatchMode(v => !v); setBatchSelectedIds(new Set()); setBatchMoveCat(categories[0]?.id ?? 'daily');
               }}>{batchMode ? '退出批量' : '批量'}</button>
               {foldAllButton}
-              <button class="bb-more" aria-label="词库操作" aria-expanded={showLibMenu} onClick={() => setShowLibMenu(v => !v)}>···</button>
+              <button data-stn-action="tool" class="bb-more" aria-label="词库操作" aria-expanded={showLibMenu} onClick={() => setShowLibMenu(v => !v)}>···</button>
             </div>
-            {showCats && <div class="bb-wrap bb-options">
-              {categories.map(c => <button class="bb-chip" key={c.id} aria-expanded={isExpanded(c.id)}
+            {showCats && <div data-stn-part="tools" data-stn-frame="none" class="bb-wrap bb-options">
+              {categories.map(c => <button data-stn-action="choice" class="bb-chip" key={c.id} aria-expanded={isExpanded(c.id)}
                 onClick={() => toggleCatExpandWithGuard(c.id)}><span>{isExpanded(c.id) ? '▾ ' : '▸ '}{c.name}</span></button>)}
-              <button class="bb-tint" onClick={() => openCategory()}>+ 子分类 ({bonus.customCategories.length}/{MAX_CUSTOM_BONUS_CATEGORIES})</button>
+              <button data-stn-action="tool" class="bb-tint" onClick={() => openCategory()}>+ 子分类 ({bonus.customCategories.length}/{MAX_CUSTOM_BONUS_CATEGORIES})</button>
             </div>}
-            {showLibMenu && <div class="bb-wrap bb-options" onClick={() => setShowLibMenu(false)}>
-              <button onClick={triggerQuickFileImport}>导入文件</button>
-              <button onClick={() => setBackupReq({ kind:'bonus', action:'import', initialPasteOpen:true })}>粘贴导入</button>
-              <button onClick={() => setBackupReq({ kind:'bonus', action:'export' })}>导出</button>
-              <button class="bb-danger" onClick={() => void handleResetEntireLibrary()}>还原出厂</button>
+            {showLibMenu && <div data-stn-part="tools" data-stn-frame="none" class="bb-wrap bb-options" onClick={() => setShowLibMenu(false)}>
+              <button data-stn-intent="import" onClick={triggerQuickFileImport}>导入文件</button>
+              <button data-stn-intent="import" onClick={() => setBackupReq({ kind:'bonus', action:'import', initialPasteOpen:true })}>粘贴导入</button>
+              <button data-stn-intent="export" onClick={() => setBackupReq({ kind:'bonus', action:'export' })}>导出</button>
+              <button data-stn-intent="reset" data-stn-action="danger" class="bb-danger" onClick={() => void handleResetEntireLibrary()}>还原出厂</button>
             </div>}
-            {batchMode && <div class="bb-stack bb-batch">
+            {batchMode && <div data-stn-part="tools" data-stn-frame="none" class="bb-stack bb-batch">
               <div class="bb-between">
                 <span>已选 {batchSelectedIds.size} 条</span>
-                <div class="bb-actions">
-                  <button class="bb-primary" disabled={!batchSelectedIds.size} onClick={() => setBatchEnabled(true)}>批量启用</button>
-                  <button disabled={!batchSelectedIds.size} onClick={() => setBatchEnabled(false)}>批量停用</button>
+                <div data-stn-part="tools" class="bb-actions">
+                  <button data-stn-action="primary" class="bb-primary" disabled={!batchSelectedIds.size} onClick={() => setBatchEnabled(true)}>批量启用</button>
+                  <button data-stn-action="tool" disabled={!batchSelectedIds.size} onClick={() => setBatchEnabled(false)}>批量停用</button>
                 </div>
               </div>
               <div class="bb-wrap">
-                <button onClick={() => setBatchSelectedIds(new Set(allVisibleIds))}>全选当前</button>
-                <button onClick={() => setBatchSelectedIds(new Set())}>清空选择</button>
-                {selectedCustomCount > 0 && <button class="bb-danger" onClick={() => {
+                <button data-stn-action="tool" onClick={() => setBatchSelectedIds(new Set(allVisibleIds))}>全选当前</button>
+                <button data-stn-action="tool" onClick={() => setBatchSelectedIds(new Set())}>清空选择</button>
+                {selectedCustomCount > 0 && <button data-stn-intent="delete" data-stn-action="danger" class="bb-danger" onClick={() => {
                   const res = batchDeleteCustomBonusThemes(bonus, batchSelectedIds);
                   updateBonusSettings(res.next); setBatchSelectedIds(new Set());
                   toast('info', `已删除 ${res.deleted} 套自建特典（内置特典自动保留）`);
                 }}>删自建 ({selectedCustomCount})</button>}
               </div>
               <div class="bb-row">
-                <select aria-label="移动至分类" value={batchMoveCat} onChange={e => setBatchMoveCat(e.currentTarget.value)}>
+                <select data-stn-part="field" aria-label="移动至分类" value={batchMoveCat} onChange={e => setBatchMoveCat(e.currentTarget.value)}>
                   {categories.map(c => <option key={c.id} value={c.id}>移至：{c.name}</option>)}
                 </select>
-                <button disabled={!batchSelectedIds.size} onClick={() => {
+                <button data-stn-intent="move" disabled={!batchSelectedIds.size} onClick={() => {
                   const res = batchMoveBonusThemesToCategory(bonus, batchSelectedIds, batchMoveCat);
                   updateBonusSettings(res.next); setBatchSelectedIds(new Set());
                   toast('success', `已移动 ${res.moved} 套特典`);
@@ -955,37 +955,37 @@ export default function BonusBoxDialog() {
               </div>
             </div>}
           </div>
-          {!filteredCategoryGroups.length && <div class="bb-card">没有匹配的特典词条</div>}
+          {!filteredCategoryGroups.length && <div data-stn-part="card" class="bb-card">没有匹配的特典词条</div>}
           {filteredCategoryGroups.map(({ cat, items }) => {
             const open = isExpanded(cat.id);
             const menuOpen = openMenuCatId === cat.id;
             const allSelected = items.length > 0 && items.every(t => batchSelectedIds.has(t.id));
-            return <section key={cat.id} class="bb-card bb-category" data-bonus-cat={cat.id}>
+            return <section key={cat.id} data-stn-part="card" class="bb-card bb-category" data-bonus-cat={cat.id}>
               <div class="bb-row bb-category-head">
-                {batchMode && <input type="checkbox" aria-label={`全选${cat.name}`} checked={allSelected}
+                {batchMode && <input data-stn-part="check" type="checkbox" aria-label={`全选${cat.name}`} checked={allSelected}
                   onChange={() => setBatchSelectedIds(prev => {
                     const next = new Set(prev);
                     items.forEach(t => allSelected ? next.delete(t.id) : next.add(t.id));
                     return next;
                   })} />}
-                <button class="bb-fold" aria-expanded={open} onClick={() => toggleCatExpandWithGuard(cat.id)}>
+                <button data-stn-part="fold-trigger" class="bb-fold" aria-expanded={open} onClick={() => toggleCatExpandWithGuard(cat.id)}>
                   <span>{open ? '▾' : '▸'}</span><b>{cat.name}</b>
-                  {cat.isNsfw && <span class="bb-tag bb-warn">私密</span>}
-                  {!cat.enabled && <span class="bb-tag">已暂停</span>}
+                  {cat.isNsfw && <span data-stn-part="badge" class="bb-tag bb-warn">私密</span>}
+                  {!cat.enabled && <span data-stn-part="badge" class="bb-tag">已暂停</span>}
                   <small>{cat.enabled ? items.filter(t => t.enabled).length : 0}/{items.length}</small>
                 </button>
-                <button class="bb-link" aria-expanded={menuOpen} aria-label={`${cat.name}分类操作`}
+                <button data-stn-action="tool" class="bb-link" aria-expanded={menuOpen} aria-label={`${cat.name}分类操作`}
                   onClick={() => setOpenMenuCatId(menuOpen ? null : cat.id)}>···</button>
               </div>
-              {menuOpen && <div class="bb-wrap bb-options">
-                <button onClick={() => updateBonusSettings(toggleBonusCategoryPoolEnabled(bonus, cat.id))}>{cat.enabled ? '暂停此类' : '恢复此类'}</button>
-                {[true,false].map(on => <button key={String(on)} onClick={() => {
+              {menuOpen && <div data-stn-part="tools" data-stn-frame="none" class="bb-wrap bb-options">
+                <button data-stn-action="tool" onClick={() => updateBonusSettings(toggleBonusCategoryPoolEnabled(bonus, cat.id))}>{cat.enabled ? '暂停此类' : '恢复此类'}</button>
+                {[true,false].map(on => <button data-stn-action="tool" key={String(on)} onClick={() => {
                   updateBonusSettings(setCategoryAllBonusThemesEnabled(bonus, cat.id, on)); setOpenMenuCatId(null);
                 }}>{on ? '本类全启用' : '本类全停用'}</button>)}
                 {!cat.builtin && <>
-                  <button onClick={() => openCategory(cat.id)}>重命名</button>
-                  <button onClick={() => setCatPanel({ mode: 'merge', sourceId: cat.id, sourceName: cat.name, targetId: cat.baseCategory })}>合并至…</button>
-                  <button class="bb-danger" onClick={() => handleDeleteCustomCategory(cat.id, cat.baseCategory)}>删除子分类</button>
+                  <button data-stn-intent="rename" onClick={() => openCategory(cat.id)}>重命名</button>
+                  <button data-stn-action="tool" onClick={() => setCatPanel({ mode: 'merge', sourceId: cat.id, sourceName: cat.name, targetId: cat.baseCategory })}>合并至…</button>
+                  <button data-stn-intent="delete" data-stn-action="danger" class="bb-danger" onClick={() => handleDeleteCustomCategory(cat.id, cat.baseCategory)}>删除子分类</button>
                 </>}
               </div>}
               {open && <div class="bb-list">
@@ -995,17 +995,17 @@ export default function BonusBoxDialog() {
                   const toggleRow = () => batchMode
                     ? setBatchSelectedIds(prev => toggleSet(prev, t.id))
                     : updateBonusSettings(setSingleBonusThemeEnabled(bonus, t, !checked));
-                  return <div class="bb-item" key={t.id} onClick={batchMode ? toggleRow : undefined}>
-                    <input type="checkbox" aria-label={t.name} checked={checked} onClick={e => e.stopPropagation()} onChange={toggleRow} />
+                  return <div data-stn-part="subsection" class="bb-item" key={t.id} onClick={batchMode ? toggleRow : undefined}>
+                    <input data-stn-part="check" type="checkbox" aria-label={t.name} checked={checked} onClick={e => e.stopPropagation()} onChange={toggleRow} />
                     <div class="bb-info">
                       <div class="bb-row"><strong title={t.name}>{t.name}</strong>
-                        <span class="bb-tag">{t.restyleOutfit ? '换装/AU' : '保留原装'}</span>
+                        <span data-stn-part="badge" class="bb-tag">{t.restyleOutfit ? '换装/AU' : '保留原装'}</span>
                       </div>
                       <small title={t.prompt}>{t.prompt}</small>
                     </div>
-                    <div class="bb-actions" onClick={e => e.stopPropagation()}>
-                      <button class="bb-tint" disabled={!cfg.enabled || targetFloor < 0} onClick={() => handleDrawNow([t])}>直抽</button>
-                      <button title="编辑特典词条" onClick={() => openTheme(t)}>改</button>
+                    <div data-stn-part="tools" class="bb-actions" onClick={e => e.stopPropagation()}>
+                      <button data-stn-action="tool" class="bb-tint" disabled={!cfg.enabled || targetFloor < 0} onClick={() => handleDrawNow([t])}>直抽</button>
+                      <button data-stn-action="tool" title="编辑特典词条" onClick={() => openTheme(t)}>改</button>
                     </div>
                   </div>;
                 })}
@@ -1016,14 +1016,14 @@ export default function BonusBoxDialog() {
       </BonusSheet>
 
       {addingGuest && <BonusSheet title="临时加入出镜人物" onClose={closeGuest}
-        footer={<><button onClick={closeGuest}>取消</button><button class="bb-primary" onClick={addGuestMember}>加入</button></>}>
-        <div class="bb-card">
+        footer={<><button data-stn-action="tool" onClick={closeGuest}>取消</button><button data-stn-intent="add" data-stn-action="primary" class="bb-primary" onClick={addGuestMember}>加入</button></>}>
+        <div data-stn-part="card" class="bb-card">
           <label class="bb-field">人物名称
-            <input type="text" placeholder="例如：路人甲 / 神秘猫猫" value={guestName}
+            <input data-stn-part="field" type="text" placeholder="例如：路人甲 / 神秘猫猫" value={guestName}
               onInput={e => setGuestName(e.currentTarget.value)} />
           </label>
-          <details class="bb-extras"><summary>外貌描述（可选）</summary>
-            <input type="text" placeholder="简要外貌 Tag 或中文描述" value={guestTags}
+          <details data-stn-part="subsection" class="bb-extras"><summary>外貌描述（可选）</summary>
+            <input data-stn-part="field" type="text" placeholder="简要外貌 Tag 或中文描述" value={guestTags}
               onInput={e => setGuestTags(e.currentTarget.value)} />
           </details>
         </div>
@@ -1032,37 +1032,37 @@ export default function BonusBoxDialog() {
       {editingTheme && <BonusSheet title={editingTheme.isNew ? '新建特典词条' : '编辑特典词条'} onClose={closeTheme}
         footer={<>
           {editingTheme.builtin && isBuiltinBonusEdited(bonus, editingTheme.id)
-            ? <button onClick={() => handleResetBuiltinTheme(editingTheme.id)}>恢复内置默认</button>
+            ? <button data-stn-intent="reset" onClick={() => handleResetBuiltinTheme(editingTheme.id)}>恢复内置默认</button>
             : !editingTheme.builtin && !editingTheme.isNew
-              ? <button class="bb-danger" onClick={() => handleDeleteCustomTheme(editingTheme.id)}>删除</button>
-              : <button onClick={closeTheme}>取消</button>}
-          <button class="bb-primary" onClick={handleSaveEditedTheme}>保存特典</button>
+              ? <button data-stn-intent="delete" data-stn-action="danger" class="bb-danger" onClick={() => handleDeleteCustomTheme(editingTheme.id)}>删除</button>
+              : <button data-stn-action="tool" onClick={closeTheme}>取消</button>}
+          <button data-stn-intent="save" data-stn-action="primary" class="bb-primary" onClick={handleSaveEditedTheme}>保存特典</button>
         </>}>
-        <div class="bb-card">
+        <div data-stn-part="card" class="bb-card">
           <label class="bb-field">特典名称
-            <input type="text" value={editingTheme.name} placeholder="例如：冬夜雪景·围巾"
+            <input data-stn-part="field" type="text" value={editingTheme.name} placeholder="例如：冬夜雪景·围巾"
               onInput={e => setEditingTheme({ ...editingTheme, name: e.currentTarget.value })} />
           </label>
           <div class="bb-grid">
             <label class="bb-field">所属分类
-              <select value={editingTheme.category} onChange={e => setEditingTheme({ ...editingTheme, category: e.currentTarget.value })}>
+              <select data-stn-part="field" value={editingTheme.category} onChange={e => setEditingTheme({ ...editingTheme, category: e.currentTarget.value })}>
                 {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
             <label class="bb-field">服装模式
-              <select value={editingTheme.restyleOutfit ? 'restyle' : 'keep'}
+              <select data-stn-part="field" value={editingTheme.restyleOutfit ? 'restyle' : 'keep'}
                 onChange={e => setEditingTheme({ ...editingTheme, restyleOutfit: e.currentTarget.value === 'restyle' })}>
                 <option value="restyle">换装/AU</option><option value="keep">保留原装</option>
               </select>
             </label>
           </div>
           <label class="bb-field">特典导演提示词
-            <textarea placeholder="描述画面构图与氛围…" value={editingTheme.prompt}
+            <textarea data-stn-part="writing" placeholder="描述画面构图与氛围…" value={editingTheme.prompt}
               onInput={e => setEditingTheme({ ...editingTheme, prompt: e.currentTarget.value })} />
           </label>
-          <details class="bb-extras">
+          <details data-stn-part="subsection" class="bb-extras">
             <summary>推荐画幅方向 · {({auto:'自动', portrait:'竖幅', landscape:'横幅'})[editingTheme.orientation]}</summary>
-            <select aria-label="推荐画幅方向" value={editingTheme.orientation} onChange={e => setEditingTheme({
+            <select data-stn-part="field" aria-label="推荐画幅方向" value={editingTheme.orientation} onChange={e => setEditingTheme({
               ...editingTheme, orientation: e.currentTarget.value as BonusThemePreset['orientation'],
             })}>
               <option value="auto">自动按画面构图决定</option>
@@ -1075,28 +1075,28 @@ export default function BonusBoxDialog() {
 
       {catPanel && <BonusSheet title={({ create:'新建子分类', rename:'编辑子分类', merge:'合并子分类' })[catPanel.mode]}
         onClose={closeCategory} footer={<>
-          <button onClick={closeCategory}>取消</button>
-          <button class="bb-primary" onClick={handleSubmitCatPanel}>
+          <button data-stn-action="tool" onClick={closeCategory}>取消</button>
+          <button data-stn-intent={catPanel.mode === 'merge' ? undefined : catPanel.mode === 'create' ? 'create' : 'save'} data-stn-action="primary" class="bb-primary" onClick={handleSubmitCatPanel}>
             {({ create:'创建', rename:'保存', merge:'确认合并' })[catPanel.mode]}
           </button>
         </>}>
-        <div class="bb-card">
+        <div data-stn-part="card" class="bb-card">
           {catPanel.mode === 'merge' ? <label class="bb-field">移除「{catPanel.sourceName}」并将词条合并至
-            <select value={catPanel.targetId} onChange={e => setCatPanel({ ...catPanel, targetId: e.currentTarget.value })}>
+            <select data-stn-part="field" value={catPanel.targetId} onChange={e => setCatPanel({ ...catPanel, targetId: e.currentTarget.value })}>
               {categories.filter(c => c.id !== catPanel.sourceId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label> : <>
             <label class="bb-field">子分类名称
-              <input type="text" value={catPanel.name} maxLength={20} placeholder="例如：节日特辑"
+              <input data-stn-part="field" type="text" value={catPanel.name} maxLength={20} placeholder="例如：节日特辑"
                 onInput={e => setCatPanel({ ...catPanel, name: e.currentTarget.value })} />
             </label>
             <label class="bb-field">归属基础大类
-              <select value={catPanel.baseCategory}
+              <select data-stn-part="field" value={catPanel.baseCategory}
                 onChange={e => setCatPanel({ ...catPanel, baseCategory: e.currentTarget.value as BonusBuiltinCategoryId })}>
                 {BONUS_BUILTIN_CATEGORY_IDS.map(id => <option key={id} value={id}>{BONUS_BUILTIN_CATEGORY_LABELS[id]}</option>)}
               </select>
             </label>
-            <label class="bb-check"><input type="checkbox" checked={catPanel.isNsfw}
+            <label class="bb-check"><input data-stn-part="check" type="checkbox" checked={catPanel.isNsfw}
               onChange={e => setCatPanel({ ...catPanel, isNsfw: e.currentTarget.checked })} />私密保护</label>
           </>}
         </div>
@@ -1106,11 +1106,11 @@ export default function BonusBoxDialog() {
         ? mobileResult.cards.length === 0 ? '番外盲盒' : `番外盲盒开盒结果 (${mobileResult.cards.length}/${mobileResult.requested} 张)`
         : `正在绘制番外盲盒 (${mobileResult.requested} 张)`} onClose={() => setMobileResult(null)}
         footer={mobileResult.cards?.length === 0
-          ? <button class="bb-primary bb-fill" onClick={() => setMobileResult(null)}>返回工坊</button>
-          : <button class="bb-primary bb-fill" onClick={closeBonusBoxDialog}>
+          ? <button data-stn-action="primary" class="bb-primary bb-fill" onClick={() => setMobileResult(null)}>返回工坊</button>
+          : <button data-stn-action="primary" class="bb-primary bb-fill" onClick={closeBonusBoxDialog}>
             {mobileResult.cards ? '收下' : '后台绘制，关闭工坊'}
           </button>}>
-        <div class="bb-card" aria-live="polite">
+        <div data-stn-part="card" class="bb-card" aria-live="polite">
           <small>{mobileResult.floor} · 出镜：{mobileResult.cast}</small>
           {mobileResult.summary && mobileResult.cards && mobileResult.cards.length < mobileResult.requested &&
             <small>{mobileResult.summary}</small>}
@@ -1118,12 +1118,12 @@ export default function BonusBoxDialog() {
             : !mobileResult.cards.length ? (mobileResult.summary ? null : <small>本次没有生成新卡，请检查生图提示。</small>)
             : <div class="bb-list">
               {mobileResult.cards.map((card, index) =>
-                <div class="bb-item" key={index}>
+                <div data-stn-part="subsection" class="bb-item" key={index}>
                   <div class="bb-info">
                     <strong>#{index + 1} · {card.themeName}</strong>
                     <small>皮肤：{BONUS_BOX_STYLE_LABELS[card.boxStyle]} · 已写入画廊</small>
                   </div>
-                  <span class="bb-tag bb-ok">已出卡</span>
+                  <span data-stn-part="badge" class="bb-tag bb-ok">已出卡</span>
                 </div>)}
             </div>}
         </div>
@@ -1135,7 +1135,7 @@ export default function BonusBoxDialog() {
 
   return (
     <>
-      <div
+      <div data-stn-part="overlay"
         class="stm-style-editor-backdrop stn-scope"
         role="dialog"
         aria-modal="true"
@@ -1144,7 +1144,7 @@ export default function BonusBoxDialog() {
           if (e.target === e.currentTarget) closeBonusBoxDialog();
         }}
       >
-        <div class="stm-bonus-modal" onClick={(e) => e.stopPropagation()}>
+        <div data-stn-part="dialog" class="stm-bonus-modal" onClick={(e) => e.stopPropagation()}>
           <TitleBar
             icon="fa-gift"
             title="星绘 · 番外特典盲盒工坊"
@@ -1152,17 +1152,17 @@ export default function BonusBoxDialog() {
           />
           {quickImportInput}
 
-          <div class="stm-bonus-top-tabs">
+          <div data-stn-part="segments" class="stm-bonus-top-tabs">
             <button
               type="button"
-              class={tab === 'draw' ? 'active' : ''}
+              aria-pressed={tab === 'draw'} class={tab === 'draw' ? 'active' : ''}
               onClick={() => setTab('draw')}
             >
               <i class="fa-solid fa-gift" /> 抽取与开关
             </button>
             <button
               type="button"
-              class={tab === 'library' ? 'active' : ''}
+              aria-pressed={tab === 'library'} class={tab === 'library' ? 'active' : ''}
               onClick={() => setTab('library')}
             >
               <i class="fa-solid fa-swatchbook" /> 特典词库 ({activePoolCount}/{resolvedThemes.length})
@@ -1172,11 +1172,11 @@ export default function BonusBoxDialog() {
           {tab === 'draw' ? (
             <div class="stm-single-scroll-body stm-bonus-draw-body">
               {/* 0. 顶部醒目总开关卡片：一眼看清开没开，点一下即关/开 */}
-              <div class={`stm-bonus-card stm-bonus-master-card ${bonus.triggerMode !== 'off' ? 'is-auto-on' : ''}`}>
+              <div data-stn-part="card" class={`stm-bonus-card stm-bonus-master-card ${bonus.triggerMode !== 'off' ? 'is-auto-on' : ''}`}>
                 <div class="stm-bonus-sec-head">
                   <div>
                     <b>⚡ 番外盲盒自动随楼掉落开关</b>
-                    <span class={`stm-lib-badge ${bonus.triggerMode !== 'off' ? 'is-custom' : ''}`} style={{ marginLeft: '6px' }}>
+                    <span data-stn-part="badge" class={`stm-lib-badge ${bonus.triggerMode !== 'off' ? 'is-custom' : ''}`} style={{ marginLeft: '6px' }}>
                       {bonus.triggerMode === 'off'
                         ? '当前已关闭（仅手动抽，不耗额外额度）'
                         : bonus.triggerMode === 'always'
@@ -1186,14 +1186,14 @@ export default function BonusBoxDialog() {
                   </div>
                   <button
                     type="button"
-                    class="stn-btn stn-btn-ghost stn-btn-small"
+                    data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                     onClick={() => setShowAdvSettings((v) => !v)}
                   >
                     <i class="fa-solid fa-sliders" /> {showAdvSettings ? '收起高级设置' : '双轨 API / 皮肤音效'}
                   </button>
                 </div>
 
-                <div class="stm-bonus-trigger-seg" role="radiogroup" aria-label="番外自动掉落模式">
+                <div data-stn-part="segments" class="stm-bonus-trigger-seg" role="group" aria-label="番外自动掉落模式">
                   {(
                     [
                       ['off', '关闭'],
@@ -1204,7 +1204,7 @@ export default function BonusBoxDialog() {
                     <button
                       key={mode}
                       type="button"
-                      class={bonus.triggerMode === mode ? 'active' : ''}
+                      aria-pressed={bonus.triggerMode === mode} class={bonus.triggerMode === mode ? 'active' : ''}
                       onClick={() => setTriggerModeClean(mode)}
                     >
                       {label}
@@ -1215,7 +1215,7 @@ export default function BonusBoxDialog() {
                 {bonus.triggerMode === 'random' && (
                   <label class="stn-field">
                     <span>每楼惊喜掉落概率：<b>{bonus.dropChance}%</b></span>
-                    <input
+                    <input data-stn-part="range"
                       type="range"
                       min={5}
                       max={100}
@@ -1232,7 +1232,7 @@ export default function BonusBoxDialog() {
 
                 <div class="stm-bonus-checks">
                   <label class="stm-check-chip">
-                    <input
+                    <input data-stn-part="check"
                       type="checkbox"
                       checked={bonus.showFloorBtn}
                       onChange={(e) =>
@@ -1244,7 +1244,7 @@ export default function BonusBoxDialog() {
                     <span>聊天消息栏显示 🎁 手动抽盒图标</span>
                   </label>
                   <label class="stm-check-chip">
-                    <input
+                    <input data-stn-part="check"
                       type="checkbox"
                       checked={bonus.allowNsfwInRandom}
                       onChange={(e) =>
@@ -1262,7 +1262,7 @@ export default function BonusBoxDialog() {
                     <div class="stm-bonus-row-2col">
                       <label class="stn-field">
                         <span>自动掉落时副 API 调度方式</span>
-                        <select
+                        <select data-stn-part="field"
                           class="text_pole stn-select"
                           value={bonus.apiMode}
                           onChange={(e) =>
@@ -1287,7 +1287,7 @@ export default function BonusBoxDialog() {
                     <div class="stm-bonus-row-2col">
                       <label class="stn-field">
                         <span>楼层 3D 盲盒外观皮肤</span>
-                        <select
+                        <select data-stn-part="field"
                           class="text_pole stn-select"
                           value={bonus.boxTheme}
                           onChange={(e) =>
@@ -1305,7 +1305,7 @@ export default function BonusBoxDialog() {
                       </label>
                       <div class="stm-bonus-checks" style={{ alignSelf: 'end', paddingBottom: '4px' }}>
                         <label class="stm-check-chip">
-                          <input
+                          <input data-stn-part="check"
                             type="checkbox"
                             checked={bonus.defaultSealed}
                             onChange={(e) =>
@@ -1317,7 +1317,7 @@ export default function BonusBoxDialog() {
                           <span>出图后先保持 3D 密封待拆</span>
                         </label>
                         <label class="stm-check-chip">
-                          <input
+                          <input data-stn-part="check"
                             type="checkbox"
                             checked={bonus.boxSfx}
                             onChange={(e) =>
@@ -1335,13 +1335,13 @@ export default function BonusBoxDialog() {
               </div>
 
               {/* 1. 挂载目标楼层与剧情余韵 */}
-              <div class="stm-bonus-card">
+              <div data-stn-part="card" class="stm-bonus-card">
                 <div class="stm-bonus-sec-head">
                   <b>① 本次手动抽盒挂载楼层</b>
                 </div>
                 <label class="stn-field">
                   <span>挂载到哪一层聊天消息底部</span>
-                  <select
+                  <select data-stn-part="field"
                     class="text_pole stn-select"
                     aria-label="挂载楼层"
                     value={String(targetFloor)}
@@ -1359,7 +1359,7 @@ export default function BonusBoxDialog() {
                   </select>
                 </label>
                 <label class="stm-check-chip">
-                  <input
+                  <input data-stn-part="check"
                     type="checkbox"
                     checked={useStoryMood}
                     onChange={(e) => setUseStoryMood((e.currentTarget as HTMLInputElement).checked)}
@@ -1369,16 +1369,16 @@ export default function BonusBoxDialog() {
               </div>
 
               {/* 2. 参演人物（按当前聊天自动记忆） */}
-              <div class="stm-bonus-card">
+              <div data-stn-part="card" class="stm-bonus-card">
                 <div class="stm-bonus-sec-head">
                   <div>
                     <b>② 出镜参演人物</b>
-                    {castFromMem && <span class="stm-lib-badge" style={{ marginLeft: '6px' }}>已沿用本聊天上次选择</span>}
+                    {castFromMem && <span data-stn-part="badge" class="stm-lib-badge" style={{ marginLeft: '6px' }}>已沿用本聊天上次选择</span>}
                   </div>
                   <div class="stm-lib-bulk-btns sp-cast-tools">
                     <button
                       type="button"
-                      class="stn-btn stn-btn-ghost stn-btn-small"
+                      data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                       onClick={matchFloorCast}
                       title="按当前所选楼层正文中提及的人物自动勾选"
                     >
@@ -1386,7 +1386,7 @@ export default function BonusBoxDialog() {
                     </button>
                     <button
                       type="button"
-                      class="stn-btn stn-btn-ghost stn-btn-small"
+                      data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                       onClick={() => {
                         setCastFromMem(false);
                         setSelectedCast([...availableCastNames]);
@@ -1396,7 +1396,7 @@ export default function BonusBoxDialog() {
                     </button>
                     <button
                       type="button"
-                      class="stn-btn stn-btn-ghost stn-btn-small"
+                      data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                       onClick={() => {
                         setCastFromMem(false);
                         setSelectedCast([]);
@@ -1408,7 +1408,7 @@ export default function BonusBoxDialog() {
                     </button>
                     <button
                       type="button"
-                      class="stn-btn stn-btn-ghost stn-btn-small"
+                      data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                       onClick={() => setAddingGuest((v) => !v)}
                     >
                       <i class="fa-solid fa-user-plus" /> 临时加人
@@ -1422,7 +1422,7 @@ export default function BonusBoxDialog() {
                       <button
                         key={name}
                         type="button"
-                        class={`stm-cast-chip ${on ? 'is-on' : ''}`}
+                        data-stn-action="choice" aria-pressed={on} class={`stm-cast-chip ${on ? 'is-on' : ''}`}
                         onClick={() => toggleCastMember(name)}
                       >
                         <i class={`fa-solid ${on ? 'fa-circle-check' : 'fa-circle-plus'}`} /> {name}
@@ -1430,9 +1430,9 @@ export default function BonusBoxDialog() {
                     );
                   })}
                   {guestCast.map((g, idx) => (
-                    <span key={`${g.name}_${idx}`} class="stm-cast-chip is-on is-guest">
+                    <span key={`${g.name}_${idx}`} data-stn-part="badge" class="stm-cast-chip is-on is-guest">
                       <i class="fa-solid fa-wand-magic-sparkles" /> {g.name}
-                      <button
+                      <button data-stn-intent="remove" data-stn-part="icon"
                         type="button"
                         title="移除临时客串"
                         onClick={() => {
@@ -1451,21 +1451,21 @@ export default function BonusBoxDialog() {
 
                 {addingGuest && (
                   <div class="stm-bonus-guest-box">
-                    <input
+                    <input data-stn-part="field"
                       type="text"
                       class="text_pole stn-input"
                       placeholder="临时客串角色名（如：白猫 / 童年版男主）"
                       value={guestName}
                       onInput={(e) => setGuestName((e.currentTarget as HTMLInputElement).value)}
                     />
-                    <input
+                    <input data-stn-part="field"
                       type="text"
                       class="text_pole stn-input"
                       placeholder="简要外貌 Tag 或中文描述（如：silver hair, golden eyes）"
                       value={guestTags}
                       onInput={(e) => setGuestTags((e.currentTarget as HTMLInputElement).value)}
                     />
-                    <button type="button" class="stn-btn stn-btn-primary stn-btn-small" onClick={addGuestMember}>
+                    <button data-stn-intent="add" type="button" class="stn-btn stn-btn-primary stn-btn-small" onClick={addGuestMember}>
                       添加
                     </button>
                   </div>
@@ -1473,11 +1473,11 @@ export default function BonusBoxDialog() {
               </div>
 
               {/* 3. 特典主题抽取方式 */}
-              <div class="stm-bonus-card">
+              <div data-stn-part="card" class="stm-bonus-card">
                 <div class="stm-bonus-sec-head" style={{ flexWrap: 'wrap', gap: '6px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     <b>③ 特典企划抽取方式</b>
-                    <button
+                    <button data-stn-intent="import"
                       type="button"
                       class="stn-btn stn-btn-ghost stn-btn-small"
                       title="一键导入你自己或群友分享的番外特典词库 .json（兼容星绘与冬雪版备份）"
@@ -1485,7 +1485,7 @@ export default function BonusBoxDialog() {
                     >
                       <i class="fa-solid fa-file-import" /> 导入番外
                     </button>
-                    <button
+                    <button data-stn-intent="import"
                       type="button"
                       class="stn-btn stn-btn-ghost stn-btn-small"
                       title="直接粘贴复制来的番外 JSON 文本导入"
@@ -1494,17 +1494,17 @@ export default function BonusBoxDialog() {
                       <i class="fa-solid fa-paste" /> 粘贴导入
                     </button>
                   </div>
-                  <div class="stm-style-view-seg">
+                  <div data-stn-part="segments" class="stm-style-view-seg">
                     <button
                       type="button"
-                      class={pickMode === 'random' ? 'active' : ''}
+                      aria-pressed={pickMode === 'random'} class={pickMode === 'random' ? 'active' : ''}
                       onClick={() => setPickMode('random')}
                     >
                       🎲 随机抽签
                     </button>
                     <button
                       type="button"
-                      class={pickMode === 'manual' ? 'active' : ''}
+                      aria-pressed={pickMode === 'manual'} class={pickMode === 'manual' ? 'active' : ''}
                       onClick={() => setPickMode('manual')}
                     >
                       🎯 指定主题 ({manualThemeIds.length}/3)
@@ -1516,7 +1516,7 @@ export default function BonusBoxDialog() {
                   <div class="stm-bonus-row-2col">
                     <label class="stn-field">
                       <span>限定盲盒系列范围</span>
-                      <select
+                      <select data-stn-part="filter"
                         class="text_pole stn-select"
                         value={catFilter}
                         onChange={(e) => setCatFilter((e.currentTarget as HTMLSelectElement).value)}
@@ -1548,7 +1548,7 @@ export default function BonusBoxDialog() {
                           const hit = resolvedThemes.find((t) => t.id === id);
                           if (!hit) return null;
                           return (
-                            <span key={id} class="stm-cast-chip is-on is-guest">
+                            <span key={id} data-stn-part="badge" class="stm-cast-chip is-on is-guest">
                               <b>#{idx + 1}</b> {hit.name}
                               <button type="button" onClick={() => toggleManualTheme(id)} title="取消选择">
                                 ×
@@ -1562,10 +1562,10 @@ export default function BonusBoxDialog() {
                       {pickCategoryGroups.map(({ cat, items, pickedCount }) => {
                         const open = Boolean(manualSearch.trim()) || expandedPickCats.has(cat.id);
                         return (
-                          <div key={cat.id} class={`stm-bonus-pick-cat ${open ? 'is-open' : ''}`}>
+                          <div key={cat.id} data-stn-part="subsection" class={`stm-bonus-pick-cat ${open ? 'is-open' : ''}`}>
                             <button
                               type="button"
-                              class="stm-bonus-pick-cat-head"
+                              data-stn-part="fold-trigger" aria-expanded={open} class="stm-bonus-pick-cat-head"
                               onClick={() => {
                                 if (manualSearch.trim()) return;
                                 setExpandedPickCats((prev) => {
@@ -1578,9 +1578,9 @@ export default function BonusBoxDialog() {
                             >
                               <i class={`fa-solid fa-chevron-${open ? 'down' : 'right'}`} />
                               <b>{cat.name}</b>
-                              {cat.isNsfw && <span class="stm-lib-badge is-warn">私密</span>}
-                              {pickedCount > 0 && <span class="stm-lib-badge is-custom">已选 {pickedCount}</span>}
-                              <span class="stm-sticky-cat-count">{items.length}</span>
+                              {cat.isNsfw && <span data-stn-part="badge" class="stm-lib-badge is-warn">私密</span>}
+                              {pickedCount > 0 && <span data-stn-part="badge" class="stm-lib-badge is-custom">已选 {pickedCount}</span>}
+                              <span data-stn-part="badge" class="stm-sticky-cat-count">{items.length}</span>
                             </button>
                             {open && (
                               <div class="stm-bonus-pick-grid">
@@ -1590,7 +1590,7 @@ export default function BonusBoxDialog() {
                                     <button
                                       key={t.id}
                                       type="button"
-                                      class={`stm-cast-chip ${picked ? 'is-on' : ''}`}
+                                      data-stn-action="choice" aria-pressed={picked} class={`stm-cast-chip ${picked ? 'is-on' : ''}`}
                                       onClick={() => toggleManualTheme(t.id)}
                                       title={t.prompt}
                                     >
@@ -1611,7 +1611,7 @@ export default function BonusBoxDialog() {
 
                 <label class="stn-field" style={{ marginTop: '6px' }}>
                   <span>附加小心愿（可选，交给导演融入本次番外）</span>
-                  <input
+                  <input data-stn-part="field"
                     type="text"
                     class="text_pole stn-input"
                     placeholder="例如：想要他在雪地里帮我系围巾、眼神宠溺一点…"
@@ -1624,14 +1624,14 @@ export default function BonusBoxDialog() {
           ) : (
             /* ==================== Tab 2: 特典词库管理（块级单层滚动 + 分类吸顶 + 批量操作） ==================== */
             <>
-              <div class="stm-lib-toolbar stm-bonus-lib-toolbar">
+              <div data-stn-part="tools" class="stm-lib-toolbar stm-bonus-lib-toolbar">
                 <SearchField type="search"
                   class="text_pole stn-input"
                   placeholder={`搜索 ${resolvedThemes.length} 套特典名称或提示词…`}
                   value={libQuery}
                   onSearch={changeLibQuery}
                 />
-                <div class="stm-style-view-seg">
+                <div data-stn-part="segments" class="stm-style-view-seg">
                   {(
                     [
                       ['all', '全部'],
@@ -1643,7 +1643,7 @@ export default function BonusBoxDialog() {
                     <button
                       key={k}
                       type="button"
-                      class={libFilter === k ? 'active' : ''}
+                      aria-pressed={libFilter === k} class={libFilter === k ? 'active' : ''}
                       onClick={() => changeLibFilter(k)}
                     >
                       {label}
@@ -1652,8 +1652,8 @@ export default function BonusBoxDialog() {
                 </div>
               </div>
 
-              <div class="stm-bonus-lib-actions">
-                <button
+              <div data-stn-part="tools" class="stm-bonus-lib-actions">
+                <button data-stn-intent="create"
                   type="button"
                   class="stn-btn stn-btn-primary stn-btn-small"
                   onClick={() => {
@@ -1675,7 +1675,7 @@ export default function BonusBoxDialog() {
                 </button>
                 <button
                   type="button"
-                  class="stn-btn stn-btn-ghost stn-btn-small"
+                  data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                   onClick={() => {
                     setCatPanel((prev) =>
                       prev?.mode === 'create'
@@ -1689,7 +1689,7 @@ export default function BonusBoxDialog() {
                 </button>
                 <button
                   type="button"
-                  class={`stn-btn stn-btn-small ${batchMode ? 'stn-btn-primary' : 'stn-btn-ghost'}`}
+                  data-stn-action="choice" aria-pressed={batchMode} class={`stn-btn stn-btn-small ${batchMode ? 'stn-btn-primary' : 'stn-btn-ghost'}`}
                   onClick={() => {
                     setBatchMode((v) => !v);
                     setBatchSelectedIds(new Set());
@@ -1700,33 +1700,33 @@ export default function BonusBoxDialog() {
                 </button>
                 {foldAllButton}
                 <MoreMenu title="词库操作" items={[
-                  {icon:'fa-file-import',text:'导入文件',onClick:triggerQuickFileImport},
-                  {icon:'fa-paste',text:'粘贴导入',onClick:()=>setBackupReq({kind:'bonus',action:'import',initialPasteOpen:true})},
-                  {icon:'fa-download',text:'导出',onClick:()=>setBackupReq({kind:'bonus',action:'export'})},
-                  {icon:'fa-rotate-left',text:'还原出厂',danger:true,onClick:()=>void handleResetEntireLibrary()},
+                  {icon:'fa-file-import',intent:'import',text:'导入文件',onClick:triggerQuickFileImport},
+                  {icon:'fa-paste',intent:'import',text:'粘贴导入',onClick:()=>setBackupReq({kind:'bonus',action:'import',initialPasteOpen:true})},
+                  {icon:'fa-download',intent:'export',text:'导出',onClick:()=>setBackupReq({kind:'bonus',action:'export'})},
+                  {icon:'fa-rotate-left',intent:'reset',text:'还原出厂',danger:true,onClick:()=>void handleResetEntireLibrary()},
                 ]}/>
               </div>
 
               {batchMode && (
-                <div class="stm-bonus-batch-bar">
+                <div data-stn-part="tools" data-stn-frame="none" class="stm-bonus-batch-bar">
                   <span>已选 <b>{batchSelectedIds.size}</b> 项</span>
                   <button
                     type="button"
-                    class="stn-btn stn-btn-ghost stn-btn-small"
+                    data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                     onClick={() => setBatchSelectedIds(new Set(allVisibleIds))}
                   >
                     全选当前
                   </button>
                   <button
                     type="button"
-                    class="stn-btn stn-btn-ghost stn-btn-small"
+                    data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                     onClick={() => setBatchSelectedIds(new Set())}
                   >
                     清空选择
                   </button>
                   <button
                     type="button"
-                    class="stn-btn stn-btn-ghost stn-btn-small"
+                    data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                     disabled={batchSelectedIds.size === 0}
                     onClick={() => {
                       updateBonusSettings(batchSetBonusThemesEnabled(bonus, batchSelectedIds, true));
@@ -1737,7 +1737,7 @@ export default function BonusBoxDialog() {
                   </button>
                   <button
                     type="button"
-                    class="stn-btn stn-btn-ghost stn-btn-small"
+                    data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                     disabled={batchSelectedIds.size === 0}
                     onClick={() => {
                       updateBonusSettings(batchSetBonusThemesEnabled(bonus, batchSelectedIds, false));
@@ -1746,7 +1746,7 @@ export default function BonusBoxDialog() {
                   >
                     停用
                   </button>
-                  <select
+                  <select data-stn-part="field"
                     class="text_pole stn-select"
                     style={{ width: 'auto', minWidth: '110px' }}
                     value={batchMoveCat}
@@ -1758,7 +1758,7 @@ export default function BonusBoxDialog() {
                       </option>
                     ))}
                   </select>
-                  <button
+                  <button data-stn-intent="move"
                     type="button"
                     class="stn-btn stn-btn-ghost stn-btn-small"
                     disabled={batchSelectedIds.size === 0}
@@ -1772,7 +1772,7 @@ export default function BonusBoxDialog() {
                     确认移动
                   </button>
                   {selectedCustomCount > 0 && (
-                    <button
+                    <button data-stn-intent="delete"
                       type="button"
                       class="stn-btn stn-btn-danger stn-btn-small"
                       onClick={() => {
@@ -1791,11 +1791,11 @@ export default function BonusBoxDialog() {
               {/* 核心块级单层滚动词库容器（表单与分类列表同在滚动流内，绝不挤压截断，手机丝滑可划） */}
               <div ref={libBodyRef} class="stm-single-scroll-body">
                 {catPanel && (
-                  <div class="stm-bonus-newcat-bar">
+                  <div data-stn-part="subsection" class="stm-bonus-newcat-bar">
                     {catPanel.mode === 'merge' ? (
                       <>
                         <span>将「<b>{catPanel.sourceName}</b>」合并并移除，词条迁入：</span>
-                        <select
+                        <select data-stn-part="field"
                           class="text_pole stn-select"
                           value={catPanel.targetId}
                           onChange={(e) =>
@@ -1810,16 +1810,16 @@ export default function BonusBoxDialog() {
                               </option>
                             ))}
                         </select>
-                        <button type="button" class="stn-btn stn-btn-primary stn-btn-small" onClick={handleSubmitCatPanel}>
+                        <button type="button" data-stn-action="primary" class="stn-btn stn-btn-primary stn-btn-small" onClick={handleSubmitCatPanel}>
                           确认合并
                         </button>
-                        <button type="button" class="stn-btn stn-btn-ghost stn-btn-small" onClick={() => setCatPanel(null)}>
+                        <button type="button" data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small" onClick={() => setCatPanel(null)}>
                           取消
                         </button>
                       </>
                     ) : (
                       <>
-                        <input
+                        <input data-stn-part="field"
                           type="text"
                           class="text_pole stn-input"
                           placeholder="子分类名称（如：古风企划 / 节日特辑）"
@@ -1828,7 +1828,7 @@ export default function BonusBoxDialog() {
                             setCatPanel({ ...catPanel, name: (e.currentTarget as HTMLInputElement).value })
                           }
                         />
-                        <select
+                        <select data-stn-part="field"
                           class="text_pole stn-select"
                           value={catPanel.baseCategory}
                           onChange={(e) =>
@@ -1846,7 +1846,7 @@ export default function BonusBoxDialog() {
                           ))}
                         </select>
                         <label class="stm-check-chip">
-                          <input
+                          <input data-stn-part="check"
                             type="checkbox"
                             checked={catPanel.isNsfw}
                             onChange={(e) =>
@@ -1855,10 +1855,10 @@ export default function BonusBoxDialog() {
                           />
                           <span>私密保护</span>
                         </label>
-                        <button type="button" class="stn-btn stn-btn-primary stn-btn-small" onClick={handleSubmitCatPanel}>
+                        <button data-stn-intent={catPanel.mode === 'create' ? 'create' : 'save'} type="button" class="stn-btn stn-btn-primary stn-btn-small" onClick={handleSubmitCatPanel}>
                           {catPanel.mode === 'create' ? '创建' : '保存'}
                         </button>
-                        <button type="button" class="stn-btn stn-btn-ghost stn-btn-small" onClick={() => setCatPanel(null)}>
+                        <button type="button" data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small" onClick={() => setCatPanel(null)}>
                           取消
                         </button>
                       </>
@@ -1867,12 +1867,12 @@ export default function BonusBoxDialog() {
                 )}
 
                 {editingTheme && (
-                  <div class="stm-bonus-editor-box">
+                  <div data-stn-part="subsection" class="stm-bonus-editor-box">
                     <div class="stm-bonus-sec-head">
                       <b>{editingTheme.isNew ? '✨ 新建自建特典主题' : `✏️ 编辑特典 · ${editingTheme.name}`}</b>
                       <div class="stm-lib-bulk-btns">
                         {editingTheme.builtin && isBuiltinBonusEdited(bonus, editingTheme.id) && (
-                          <button
+                          <button data-stn-intent="reset"
                             type="button"
                             class="stn-btn stn-btn-ghost stn-btn-small"
                             onClick={() => handleResetBuiltinTheme(editingTheme.id)}
@@ -1881,7 +1881,7 @@ export default function BonusBoxDialog() {
                           </button>
                         )}
                         {!editingTheme.builtin && !editingTheme.isNew && (
-                          <button
+                          <button data-stn-intent="delete"
                             type="button"
                             class="stn-btn stn-btn-danger stn-btn-small"
                             onClick={() => handleDeleteCustomTheme(editingTheme.id)}
@@ -1894,7 +1894,7 @@ export default function BonusBoxDialog() {
                     <div class="stm-bonus-row-2col">
                       <label class="stn-field">
                         <span>特典主题名称</span>
-                        <input
+                        <input data-stn-part="field"
                           type="text"
                           class="text_pole stn-input"
                           value={editingTheme.name}
@@ -1906,7 +1906,7 @@ export default function BonusBoxDialog() {
                       </label>
                       <label class="stn-field">
                         <span>所属分类</span>
-                        <select
+                        <select data-stn-part="field"
                           class="text_pole stn-select"
                           value={editingTheme.category}
                           onChange={(e) =>
@@ -1924,7 +1924,7 @@ export default function BonusBoxDialog() {
                     <div class="stm-bonus-row-2col">
                       <label class="stn-field">
                         <span>穿搭策略</span>
-                        <select
+                        <select data-stn-part="field"
                           class="text_pole stn-select"
                           value={editingTheme.restyleOutfit ? 'restyle' : 'keep'}
                           onChange={(e) =>
@@ -1940,7 +1940,7 @@ export default function BonusBoxDialog() {
                       </label>
                       <label class="stn-field">
                         <span>推荐画幅方向</span>
-                        <select
+                        <select data-stn-part="field"
                           class="text_pole stn-select"
                           value={editingTheme.orientation}
                           onChange={(e) =>
@@ -1958,7 +1958,7 @@ export default function BonusBoxDialog() {
                     </div>
                     <label class="stn-field">
                       <span>视觉构图、材质、光影与企划指引（中英文或 NAI 权重 Tag 均可，交给副 API 导演融合）</span>
-                      <textarea
+                      <textarea data-stn-part="field"
                         rows={4}
                         class="text_pole stn-textarea"
                         value={editingTheme.prompt}
@@ -1969,10 +1969,10 @@ export default function BonusBoxDialog() {
                       />
                     </label>
                     <div class="stm-lib-foot-actions" style={{ justifyContent: 'flex-end' }}>
-                      <button type="button" class="stn-btn stn-btn-ghost stn-btn-small" onClick={() => setEditingTheme(null)}>
+                      <button type="button" data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small" onClick={() => setEditingTheme(null)}>
                         取消
                       </button>
-                      <button type="button" class="stn-btn stn-btn-primary stn-btn-small" onClick={handleSaveEditedTheme}>
+                      <button data-stn-intent="save" type="button" class="stn-btn stn-btn-primary stn-btn-small" onClick={handleSaveEditedTheme}>
                         保存主题
                       </button>
                     </div>
@@ -1990,10 +1990,10 @@ export default function BonusBoxDialog() {
                       <section
                         key={cat.id}
                         data-bonus-cat={cat.id}
-                        class={`stm-sticky-cat ${isOpen ? 'is-open' : ''} ${!cat.enabled ? 'is-paused' : ''}`}
+                        data-stn-part="card" class={`stm-sticky-cat ${isOpen ? 'is-open' : ''} ${!cat.enabled ? 'is-paused' : ''}`}
                       >
-                        <div class="stm-sticky-cat-head">
-                          <input
+                        <div data-stn-part="float-tools" class="stm-sticky-cat-head">
+                          <input data-stn-part="check"
                             type="checkbox"
                             checked={batchMode ? batchAllInCat : cat.enabled && (allCount === 0 || enabledInAll > 0)}
                             title={
@@ -2020,22 +2020,22 @@ export default function BonusBoxDialog() {
                           />
                           <button
                             type="button"
-                            class="stm-sticky-cat-toggle"
+                            data-stn-part="fold-trigger" class="stm-sticky-cat-toggle"
                             aria-expanded={isOpen}
                             onClick={() => toggleCatExpandWithGuard(cat.id)}
                           >
                             <i class={`fa-solid fa-chevron-${isOpen ? 'down' : 'right'}`} />
                             <b>{cat.name}</b>
-                            {cat.isNsfw && <span class="stm-lib-badge is-warn">私密</span>}
-                            {!cat.builtin && <span class="stm-lib-badge">自建类</span>}
-                            {!cat.enabled && <span class="stm-lib-badge">已暂停</span>}
-                            <span class="stm-sticky-cat-count">
+                            {cat.isNsfw && <span data-stn-part="badge" class="stm-lib-badge is-warn">私密</span>}
+                            {!cat.builtin && <span data-stn-part="badge" class="stm-lib-badge">自建类</span>}
+                            {!cat.enabled && <span data-stn-part="badge" class="stm-lib-badge">已暂停</span>}
+                            <span data-stn-part="badge" class="stm-sticky-cat-count">
                               {cat.enabled ? enabledInAll : 0}/{allCount}
                             </span>
                           </button>
                           <button
                             type="button"
-                            class="stn-btn stn-btn-ghost stn-btn-small"
+                            data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                             title="展开本分类快捷操作（全开/全关/改名/合并/删除）"
                             onClick={() => setOpenMenuCatId(menuOpen ? null : cat.id)}
                           >
@@ -2044,10 +2044,10 @@ export default function BonusBoxDialog() {
                         </div>
 
                         {menuOpen && (
-                          <div class="stm-sticky-cat-quickbar">
+                          <div data-stn-part="tools" data-stn-frame="none" class="stm-sticky-cat-quickbar">
                             <button
                               type="button"
-                              class="stn-btn stn-btn-ghost stn-btn-small"
+                              data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                               onClick={() => {
                                 updateBonusSettings(setCategoryAllBonusThemesEnabled(bonus, cat.id, true));
                                 setOpenMenuCatId(null);
@@ -2057,7 +2057,7 @@ export default function BonusBoxDialog() {
                             </button>
                             <button
                               type="button"
-                              class="stn-btn stn-btn-ghost stn-btn-small"
+                              data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                               onClick={() => {
                                 updateBonusSettings(setCategoryAllBonusThemesEnabled(bonus, cat.id, false));
                                 setOpenMenuCatId(null);
@@ -2067,7 +2067,7 @@ export default function BonusBoxDialog() {
                             </button>
                             {!cat.builtin && (
                               <>
-                                <button
+                                <button data-stn-intent="rename"
                                   type="button"
                                   class="stn-btn stn-btn-ghost stn-btn-small"
                                   onClick={() => {
@@ -2086,7 +2086,7 @@ export default function BonusBoxDialog() {
                                 </button>
                                 <button
                                   type="button"
-                                  class="stn-btn stn-btn-ghost stn-btn-small"
+                                  data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                                   onClick={() => {
                                     setCatPanel({
                                       mode: 'merge',
@@ -2100,7 +2100,7 @@ export default function BonusBoxDialog() {
                                 >
                                   合并至…
                                 </button>
-                                <button
+                                <button data-stn-intent="delete"
                                   type="button"
                                   class="stn-btn stn-btn-danger stn-btn-small"
                                   onClick={() => handleDeleteCustomCategory(cat.id, cat.baseCategory)}
@@ -2125,7 +2125,7 @@ export default function BonusBoxDialog() {
                                 return (
                                   <li
                                     key={t.id}
-                                    class={`stm-lib-item-row ${rowChecked ? 'is-checked' : ''}`}
+                                    data-stn-part="subsection" data-selected={rowChecked} class={`stm-lib-item-row ${rowChecked ? 'is-checked' : ''}`}
                                     onClick={() => {
                                       if (batchMode) {
                                         setBatchSelectedIds((prev) => {
@@ -2137,7 +2137,7 @@ export default function BonusBoxDialog() {
                                       }
                                     }}
                                   >
-                                    <input
+                                    <input data-stn-part="check"
                                       type="checkbox"
                                       checked={rowChecked}
                                       onClick={(e) => e.stopPropagation()}
@@ -2159,23 +2159,23 @@ export default function BonusBoxDialog() {
                                     <div class="stm-lib-item-main">
                                       <div class="stm-lib-item-head">
                                         <b>{t.name}</b>
-                                        <span class="stm-lib-badge">
+                                        <span data-stn-part="badge" class="stm-lib-badge">
                                           {t.restyleOutfit ? '换装/AU' : '保留原装'}
                                         </span>
                                         {t.orientation !== 'auto' && (
-                                          <span class="stm-lib-badge">
+                                          <span data-stn-part="badge" class="stm-lib-badge">
                                             {t.orientation === 'portrait' ? '竖幅' : '横幅'}
                                           </span>
                                         )}
-                                        {!t.builtin && <span class="stm-lib-badge is-custom">自建</span>}
-                                        {editedBuiltin && <span class="stm-lib-badge is-custom">已改</span>}
+                                        {!t.builtin && <span data-stn-part="badge" class="stm-lib-badge is-custom">自建</span>}
+                                        {editedBuiltin && <span data-stn-part="badge" class="stm-lib-badge is-custom">已改</span>}
                                       </div>
                                       <small>{t.prompt}</small>
                                     </div>
                                     <div class="stm-lib-row-acts" onClick={(e) => e.stopPropagation()}>
                                       <button
                                         type="button"
-                                        class="stn-btn stn-btn-ghost stn-btn-small"
+                                        data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                                         title="立即用此主题给当前目标楼层抽一盒"
                                         onClick={() => handleDrawNow([t])}
                                       >
@@ -2183,7 +2183,7 @@ export default function BonusBoxDialog() {
                                       </button>
                                       <button
                                         type="button"
-                                        class="stn-btn stn-btn-ghost stn-btn-small"
+                                        data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                                         title="编辑微调此主题"
                                         onClick={() => {
                                           setEditingTheme({
@@ -2230,13 +2230,13 @@ export default function BonusBoxDialog() {
                   : `词库共 ${resolvedThemes.length} 套（当前生效 ${activePoolCount} 套）`}
             </span>
             <div class="stm-lib-foot-actions">
-              <button type="button" class="stn-btn stn-btn-ghost" onClick={closeBonusBoxDialog}>
+              <button type="button" data-stn-action="tool" class="stn-btn stn-btn-ghost" onClick={closeBonusBoxDialog}>
                 关闭
               </button>
               {tab === 'draw' && (
                 <button
                   type="button"
-                  class="stn-btn stn-btn-primary"
+                  data-stn-action="primary" class="stn-btn stn-btn-primary"
                   disabled={!cfg.enabled || targetFloor < 0}
                   onClick={() => handleDrawNow()}
                 >

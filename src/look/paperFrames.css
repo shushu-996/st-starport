@@ -1,0 +1,115 @@
+/* A frame belongs to a surface, never to a theme name. Existing card / group /
+   menu / dialog components work without another attribute. Explicit owners
+   cover independent scroll boxes, paired pieces and layout-only elements.
+   The layer takes precedence over the old workbenches' unlayered !important
+   borders. Do not paint backgrounds here on opaque portals or artwork. */
+@layer stn-frames {
+ html[data-stn-template=paper][data-stn-controls=shared] body.stn-shell:is(.stn-compact,.stn-paper-desktop) {
+  & :not(:where([data-stn-native],[data-stn-native] *,.mes_text,.mes_text *,.stm-plugin-slot,.stm-plugin-slot *,
+      [data-stn-part=viewer],[data-stn-part=viewer] *,[data-stn-part=artwork],[role=alert],.is-dragging,.is-drop-into,.is-drop-before,.is-drop-after)) {
+   /* A normal card and an independent portal read the same edge by default.
+      Edge-to-edge sheets and embedded workbench hosts own the viewport only. */
+   &:where([data-stn-frame=card],[data-stn-frame=focus],
+       [data-stn-part=card],[data-stn-part=group],
+       [data-stn-part=menu]:not([role=listbox]),
+       [data-stn-part=dialog]:not([data-stn-frame=viewport]),
+       .st-pw-persona-list.is-view-grid .st-pw-persona-item) {
+     border:var(--stn-ui-card-border,0)!important;
+     border-image:var(--stn-ui-card-frame,var(--page-outline))!important;
+     border-radius:var(--page-ui-radius)!important;
+     box-shadow:var(--stn-ui-card-shadow,none)!important;
+     &:where([data-stn-frame=focus],[aria-pressed=true],[aria-current=true],.is-current,.is-selected,
+         .is-checked,.is-active,.is-now,.is-active-user,.active,.on){
+       border-image:var(--stn-ui-focus-frame,var(--stn-ui-card-frame,var(--page-outline)))!important
+     }
+   }
+   &:where([data-stn-frame=section],.stn-page-group>section.stn-card-section){
+     border-radius:var(--page-ui-radius)!important;box-shadow:none!important;
+     border:var(--stn-ui-section-border,var(--stn-ui-card-border,0))!important;
+     border-image:var(--stn-ui-section-frame,var(--stn-ui-card-frame,var(--page-outline)))!important
+   }
+
+   /* The same border image is sliced at the join. A CSS-only border, a single
+      gradient edge and no border are equally valid. Neither half paints a seam. */
+   &:where([data-stn-frame=head],[data-stn-frame=body]){
+     /* A unitless image width scales with the theme's CSS stroke. Reserve
+        a transparent baseline for image-only themes without a border token. */
+     border:var(--stn-ui-list-border,var(--stn-ui-card-border,1px solid transparent))!important;
+     border-image:var(--stn-ui-list-frame,var(--stn-ui-card-frame,var(--page-outline)))!important;
+     box-shadow:none!important;
+     box-sizing:border-box;
+   }
+   &:where([data-stn-frame=head]){
+     border-bottom-width:0!important;
+     border-image-width:var(--stn-ui-list-head-width,1 1 0)!important;
+     border-radius:var(--stn-ui-list-head-radius,0)!important
+   }
+   &:where([data-stn-frame=body]){
+     border-top-width:0!important;
+     border-image-width:var(--stn-ui-list-body-width,0 1 1)!important;
+     border-radius:var(--stn-ui-list-body-radius,0)!important
+   }
+
+   /* Some independently usable sections are embedded as plain rows. */
+   &:where([data-stn-frame=none],[data-stn-part=subsection],[data-stn-part=facts]>div,
+       [data-stn-part=group]>[data-stn-part=card]:not([data-stn-frame]),
+       .st-ps-async-dialog:has(>.st-ps-dialog-card:not(.st-ps-preset-content-card)),
+       .stm-rsp-card .stm-rsp-sec-bar,.stm-rsp-card .stm-rsp-master,
+       .stn-card-section .stm-slim-action-row,.stn-card-section details.stm-fold,
+       .stm-mem-root .mem-scene .stm-mem-form,.stm-mem-root .mem-wizard.mem-options,
+       .st-ps-ed-card>.st-ps-wb-adv-block){
+     border:0!important;border-image:none!important;box-shadow:none!important;
+     background:none!important;border-radius:0!important;
+   }
+   &:where([data-stn-part=subsection]:has(~ [data-stn-part=subsection]),
+       [data-stn-part=group]>[data-stn-part=card]:not([data-stn-frame]),
+       .stm-rsp-card .stm-rsp-sec-bar,.stn-card-section .stm-slim-action-row,
+       .st-ps-ed-group-overview-list>.st-ps-ed-overview-item):not(:last-child){
+     border-bottom:var(--stn-ui-inner-divider,1px dashed var(--page-rule))!important
+   }
+   &:where([data-stn-part=subsection]:is([data-selected=true],[aria-current=true],.is-checked,.is-selected,.is-active)){
+     background:var(--stn-ui-row-highlight,var(--page-field))!important;
+   }
+   &:where([data-stn-part=notice-row],[data-stn-part=float-tools]):not([data-stn-frame]){
+     border:var(--stn-ui-toolbar-border,0)!important;box-shadow:var(--stn-ui-shadow,none)!important;
+     border-radius:var(--page-ui-radius)!important;
+     background:var(--stn-ui-float,var(--page-paper))!important;
+     &:where([data-stn-part=notice-row]){background:var(--stn-ui-notice,var(--page-paper))!important}
+   }
+   &:where(.st-pw-list-prefs-bar,.stn-ct-mobile-tools)[data-stn-frame=head]{
+     position:relative;
+     background:none!important;
+     &::after{content:"";position:absolute;inset:auto 3px 0;
+       border-bottom:var(--stn-ui-list-divider,1px dashed var(--page-rule));pointer-events:none}
+   }
+
+   /* Component geometry. Keep scrolling, focus, drag feedback and keyboard
+      handling on the original elements. Only the outer sheet owns its edge. */
+   &:where(.stn-paper-desktop .stn-sheet>.stn-sheet-main){border:0!important;border-image:none!important}
+   &:where(.stn-paper-desktop .stn-sheet[role=dialog][data-stn-frame=viewport]){
+     border:var(--stn-ui-card-border,0)!important;border-image:var(--stn-ui-card-frame,var(--page-outline))!important
+   }
+   &:where(.stm-illust-top-bar>.stm-studio-card,.stm-api-v5-card>.stm-api-v5-live){
+     min-width:0;box-sizing:border-box
+   }
+   &:where(.st-ps-async-dialog>.st-ps-wb-help-card){max-width:100%!important}
+   &:where(.st-ps-manage-left>.st-ps-list[data-stn-frame=body]){
+     padding:0 var(--stn-ui-list-inset,2px) 3px!important
+   }
+   &:where(.st-pw-sidebar>.st-pw-persona-list:not([hidden]),.stn-ct-mobile-content>.stn-ct-list){
+     padding-inline:var(--stn-ui-list-inset,2px)!important;box-sizing:border-box
+   }
+   &:where(.stm-mem-root:has(>.mem-scene+.mem-record.mem-joined)){
+     --stn-archive-gap:10px;
+     &.is-chat-dock{--stn-archive-gap:9px}
+     row-gap:var(--stn-archive-gap)!important;
+     &>.mem-scene+.mem-record.mem-joined{margin-top:calc(-1 * var(--stn-archive-gap))!important}
+   }
+   &:where(.st-pw-group-picker-dialog){
+     &>:is(.st-pw-modal-header,.st-pw-gp-footer){background:transparent!important}
+     & .st-pw-tiny-tag{background:var(--stn-ui-badge,none)!important;color:var(--page-sub)!important;border:0!important}
+   }
+   &:where(.stm-shop .stm-shop-actions button.stn-btn){min-width:max(80px,5.5em)!important;min-height:40px!important}
+  }
+ }
+}

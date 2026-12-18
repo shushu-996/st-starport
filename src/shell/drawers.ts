@@ -8,7 +8,7 @@
 import { effect, signal } from '@preact/signals';
 import { titleBarElement } from '../ui/TitleBar';
 import { closeSheet, sheetOpen } from '../ui/views';
-import { panelOpen } from '../ui/Panel';
+import { closePanelThen } from '../ui/Panel';
 import { toast } from '../st/st';
 import { createNestedLayerGuard, NESTED_POPUP_SELECTORS, syncAllNestedPopupLayers, syncNestedPopupLayer } from './drawerPopupGuard';
 import { currentChatKey } from './recent';
@@ -86,8 +86,8 @@ export function openNativeFormatting(): void {
     toast('warning', '未找到酒馆的高级格式化入口，请等酒馆加载完成后重试。');
     return;
   }
-  if (!sheetOpen.value) panelOpen.value = false;
-  openNativeDrawerFromSheet('formatting');
+  if (sheetOpen.value) openNativeDrawerFromSheet('formatting');
+  else closePanelThen(() => openNativeDrawerFromSheet('formatting'));
 }
 
 /** 从星航台面板直达酒馆原生「扩展·正则」抽屉内的指定折叠块（如 .regex_settings / #tavern_helper）。 */

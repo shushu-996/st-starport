@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build --outDir dist-new && node scripts/swap-dist.mjs",
     "build:test": "node scripts/build-test.mjs",
     "watch": "vite build --watch",
+    "check:controls": "node scripts/theme-lab/check-controls.cjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

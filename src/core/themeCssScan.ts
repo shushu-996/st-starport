@@ -1,4 +1,4 @@
-import { fufuPortraits, fufuPortraitCss, type FufuPortrait } from './fufuPortrait';
+import { legacyPortrait } from '../look/legacyPaper';
 import { series, isSeries, crop, normalizeLabels, type Series, type Crop, type Labels } from './portraitSeries';
 export interface ScannedCssImage {
   url: string;
@@ -233,7 +233,7 @@ export interface BigAvatarConfig {
   /** 仅存用户选过的小头像款式。未选择时由当前主题决定，off 是明确选择跟随主题。 */
   smallMode?: BigAvatarMode;
   /** Per-theme override. Never replace the regular portrait preferences. */
-  fufuPortrait?: FufuPortrait;
+  paperPortrait?: string;
   mode: BigAvatarMode;
   labels: Labels;
   characterCrop: Crop;
@@ -305,13 +305,13 @@ export function activeAvatarMode(cfg: BigAvatarConfig): BigAvatarMode {
   return cfg.alwaysSmall ? cfg.smallMode ?? cfg.mode : cfg.mode;
 }
 
-export function avatarForTheme(cfg: BigAvatarConfig, fufu: boolean): BigAvatarConfig {
+export function avatarForTheme(cfg: BigAvatarConfig, portrait: string): BigAvatarConfig {
   // Resolve the default at display time only. A saved choice (including
   // "off") takes precedence, even if it matches the previous default.
-  if (fufu && (cfg.fufuPortrait || (cfg.alwaysSmall && cfg.smallMode === undefined))) {
-    return {...cfg, mode:'top-left', smallMode:'top-left', alwaysSmall:true, fufuPortrait:'photo'};
+  if (portrait && (cfg.paperPortrait === portrait || (cfg.alwaysSmall && cfg.smallMode === undefined))) {
+    return {...cfg, mode:'top-left', smallMode:'top-left', alwaysSmall:true, paperPortrait:portrait};
   }
-  return {...cfg, mode:activeAvatarMode(cfg), fufuPortrait:undefined};
+  return {...cfg, mode:activeAvatarMode(cfg), paperPortrait:undefined};
 }
 
 export function normalizeBigAvatarConfig(raw?: Partial<BigAvatarConfig> | null): BigAvatarConfig {
@@ -320,8 +320,8 @@ export function normalizeBigAvatarConfig(raw?: Partial<BigAvatarConfig> | null):
   return {
     mode,
     alwaysSmall: raw.alwaysSmall === true,
-    ...(typeof raw.fufuPortrait==='string' && Object.hasOwn(fufuPortraits, raw.fufuPortrait)
-      ? {fufuPortrait:raw.fufuPortrait} : {}),
+    ...((typeof raw.paperPortrait === 'string' && /^[a-z][a-z0-9-]{0,47}$/.test(raw.paperPortrait))
+      ? {paperPortrait:raw.paperPortrait} : legacyPortrait(raw) ? {paperPortrait:legacyPortrait(raw)} : {}),
     ...(raw.smallMode && VALID_BIG_AVATAR_MODES.has(raw.smallMode)
       ? { smallMode: raw.smallMode } : {}),
     labels: normalizeLabels({ ...(!raw.labels && mode === 'polaroid' && raw.posterTitle ? { note: raw.posterTitle } : {}), ...raw.labels }),
@@ -703,7 +703,7 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
   const insets = bodyInsets(cfg);
   if (insets) {
     const { left, right } = insets;
-    const balance = left === right && left > 0 ? `clamp(-${left}%,var(--ff-scroll-shift,0px),${right}%)` : '0px';
+    const balance = left === right && left > 0 ? `clamp(-${left}%,var(--stn-scroll-shift,0px),${right}%)` : '0px';
     layout.push(`${reading} {
       box-sizing: border-box !important; min-width: 0 !important; max-width: 100% !important; width: 100% !important;
       margin-inline: 0 !important; padding-left: calc(${left}% + ${balance}) !important; padding-right: calc(${right}% - ${balance}) !important;
@@ -809,7 +809,7 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
   return rules.join('\n');
 }
 
-export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false, portrait?: FufuPortrait): string {
+export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false, portrait?: string): string {
   const cfg = normalizeBigAvatarConfig(rawCfg);
   const design = cfg.mode;
   if (compact) { cfg.mode='top-left'; cfg.size=44; cfg.cardFrame=false; cfg.watermarkOpacity=0; }
@@ -1041,7 +1041,7 @@ export function buildBigAvatarCss(rawCfg: BigAvatarConfig, compact = false, port
   if (!compact) rules.push(buildBigAvatarCss(cfg, true, portrait));
   else {
     const H=`${M} > .mes_block > .ch_name`, W=`${H} > .mesAvatarWrapper`, A=`${W} > .avatar`;
-    if (portrait) return [...rules, fufuPortraitCss(M)].join('\n');
+    if (portrait) return rules.join('\n');
     const accent='var(--stnd-accent,var(--SmartThemeQuoteColor,#7892ad))';
     const [w,h]=design==='banner'?[78,48]:design==='poster'?[68,56]:design==='side-portrait'?[54,64]:design==='polaroid'?[42,44]:design==='top-center'?[40,40]:[44,44];
     rules.push(`${H}{gap:6px 10px!important;padding-block:7px!important}

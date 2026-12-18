@@ -7,7 +7,7 @@ import { registerHubMenu } from './hubBack';
 import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME, ORBIT_NAME, VOICE_NAME, WRITER_NAME } from '../core/name';
 import { charsTick } from '../shell/characters';
 import { ctx, currentCharacter, settings } from '../st/st';
-import { activeTab, panelOpen } from './Panel';
+import { activeTab, closePanelThen } from './Panel';
 import {
   closeSheet,
   detailStack,
@@ -82,10 +82,15 @@ const HUB_ITEMS: ReadonlyArray<{
 ];
 
 export function switchStarPortHub(target: HubTargetId, from?: HubTargetId | 'home'): void {
+  const closeDock = target === 'orbit' || target === 'writer' ? (window.innerWidth || 1280) <= 1000
+    : target === 'hub' ? !sheetOpen.peek() && shellActive.peek() && compactViewport()
+    : target !== 'chat' && compactViewport();
+  if (closeDock) closePanelThen(() => enterHub(target, from));
+  else enterHub(target, from);
+}
+
+function enterHub(target: HubTargetId, from?: HubTargetId | 'home'): void {
   if (target === 'orbit') {
-    if ((window.innerWidth || 1280) <= 1000) {
-      panelOpen.value = false;
-    }
     openStarOrbit();
     return;
   }
@@ -100,17 +105,11 @@ export function switchStarPortHub(target: HubTargetId, from?: HubTargetId | 'hom
       detailStack.value = [];
       return;
     }
-    if (shellActive.value && compactViewport()) {
-      panelOpen.value = false;
-    }
     openGlobal();
     return;
   }
 
   if (target === 'writer') {
-    if ((window.innerWidth || 1280) <= 1000) {
-      panelOpen.value = false;
-    }
     const tab = globalTab.value;
     openStarWriter(undefined, from === 'chat' ? () => switchStarPortHub('chat')
       : from === 'hub' && !sheetOpen.value ? () => { closeSheet(); openGlobal(tab); } : undefined);
@@ -118,25 +117,16 @@ export function switchStarPortHub(target: HubTargetId, from?: HubTargetId | 'hom
   }
 
   if (target === 'paint') {
-    if (compactViewport()) {
-      panelOpen.value = false;
-    }
     openStarPaint();
     return;
   }
 
   if (target === 'voice') {
-    if (compactViewport()) {
-      panelOpen.value = false;
-    }
     openStarVoice();
     return;
   }
 
   if (target === 'memory') {
-    if (compactViewport()) {
-      panelOpen.value = false;
-    }
     openStarMemory();
     return;
   }
@@ -341,7 +331,7 @@ export function HubMastheadSwitcher({
               {HUB_ITEMS.slice([0,2,5][i],[2,5,7][i]).map((item) => {
               const isCurrent = item.id === current;
               return (
-                <button
+                <button data-stn-part="menu-item"
                   key={item.id}
                   type="button"
                   role="menuitemradio" data-stn-hub={item.id}
@@ -369,7 +359,7 @@ export function HubMastheadSwitcher({
               );
               })}
             </div>)}
-            {onDiagnostics && <button type="button" class="stm-hub-switch-item" role="menuitem" onClick={() => { setOpen(false); onDiagnostics(); }}>
+            {onDiagnostics && <button data-stn-intent="export" data-stn-part="menu-item" type="button" class="stm-hub-switch-item" role="menuitem" onClick={() => { setOpen(false); onDiagnostics(); }}>
               <span class="stm-hub-switch-ico"><i class="fa-solid fa-file-arrow-down fa-fw" /></span>
               <span class="stm-hub-switch-text"><b>导出诊断文件</b></span>
             </button>}

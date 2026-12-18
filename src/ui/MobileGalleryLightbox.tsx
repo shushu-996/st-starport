@@ -58,7 +58,7 @@ export function MobileGalleryLightbox({
     return () => dialog?.close();
   }, []);
   return createPortal(
-    <dialog class="stn-scope sp-im-sheet sp-rg-lightbox" aria-label={title} ref={ref}
+    <dialog data-stn-part="viewer" class="stn-scope sp-im-sheet sp-rg-lightbox" aria-label={title} ref={ref}
       onCancel={e => { e.preventDefault(); onClose(); }}
       onKeyDown={e => {
         if (e.key === 'Escape') e.stopPropagation();
@@ -90,13 +90,13 @@ export function MobileGalleryLightbox({
             <button type="button" aria-label="下一版" onClick={() => switchIllustrationVersion(floor, item.id, 1)}>›</button>
           </div>}
       </div>
-      <footer class="sp-lb-dock">
+      <footer data-stn-part="action-dock" class="sp-lb-dock">
         <div class="sp-im-between">
           <div class="sp-lb-meta"><strong>{folder}</strong><small class="sp-im-hint">{fileName}</small></div>
           <GenerationRecord key={url} url={url} item={item} mobile />
         </div>
         {placement && placement.paragraphs.length > 0 && (
-          <select class="sp-im-btn" aria-label="重新定位插图" value="" style={{ width: '100%', minWidth: 0 }}
+          <select data-stn-part="field" class="sp-im-btn" aria-label="重新定位插图" value="" style={{ width: '100%', minWidth: 0 }}
             onChange={event => {
               placement.select(Number(event.currentTarget.value));
               onClose();
@@ -106,18 +106,18 @@ export function MobileGalleryLightbox({
           </select>
         )}
         <div class="sp-im-grid">
-          <button class="sp-im-btn primary" type="button" onClick={() => { void downloadCleanImage(url, fileName); }}>去元下载（无水印）</button>
-          <button class="sp-im-btn" type="button" onClick={() => downloadOriginalImage(url, fileName)}>下载原图</button>
+          <button data-stn-intent="download" class="sp-im-btn primary" type="button" onClick={() => { void downloadCleanImage(url, fileName); }}>去元下载（无水印）</button>
+          <button data-stn-intent="download" class="sp-im-btn" type="button" onClick={() => downloadOriginalImage(url, fileName)}>下载原图</button>
         </div>
         <div class="sp-im-grid sp-lb-secondary">
           <button class="sp-im-btn tint" type="button" onClick={() => leave(onInspect)}>NAI 识图</button>
-          <button class="sp-im-btn" type="button" onClick={() => leave(() => { void bindImageAsCharacterRef(url, suggestedName); })}>存为参考图</button>
+          <button data-stn-intent="save" class="sp-im-btn" type="button" onClick={() => leave(() => { void bindImageAsCharacterRef(url, suggestedName); })}>存为参考图</button>
           <button class="sp-im-btn" type="button" title="设为当前 User 头像" onClick={() => leave(() => { void setIllustrationAsCurrentUserAvatar(url); })}>设为头像</button>
         </div>
         <div class="sp-im-between">
           {onJump && <button class="sp-im-link" type="button" onClick={() => leave(onJump)}>定位到所在楼层 ›</button>}
           {onRotate && <button class="sp-im-link" type="button" onClick={() => leave(onRotate)}>加入头像轮换池</button>}
-          {onDelete && <button class="sp-im-link danger" type="button" onClick={() => leave(onDelete)}>删除此图</button>}
+          {onDelete && <button data-stn-intent="delete" class="sp-im-link danger" type="button" onClick={() => leave(onDelete)}>删除此图</button>}
         </div>
       </footer>
     </dialog>, document.body,

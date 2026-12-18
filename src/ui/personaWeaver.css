@@ -10,10 +10,6 @@
 }
 
 @media (max-width: 899px) {
-  .stn-sheet-body .stn-page:has(.st-pw-batch-bar:not([hidden])) > .stm-resource-tabs {
-    display: none;
-  }
-
   .stn-sheet-body > .stn-page:has(#stm_pw_wardrobe_modal.stm-embedded-wardrobe) {
     padding-bottom: 0 !important;
   }

@@ -34,7 +34,7 @@ export function RepairField({issue,fields,apply,context}:{
   }
   return <div class="stm-xz-field">
     <small>采纳后将替换对应输入并从头复测。会向所选副 API 发送报错、{Object.keys(fields).join('、')}{context?' 和变量结构':''}。</small>
-    {pending?<button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={()=>{request.current?.abort();setPending(false);}}>停止分析</button>:
+    {pending?<button data-stn-intent="stop" type="button" data-stn-action="danger" class="stm-xz-btn" onClick={()=>{request.current?.abort();setPending(false);}}>停止分析</button>:
       !proposal && <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={ask}>请星仔提出修复</button>}
     {error && <p role="alert">{error}</p>}
     {proposal && <div style={{overflowWrap:'anywhere'}}>
@@ -82,8 +82,8 @@ export function PackageCard({draft}:{draft:XingZhuanDraft}){
     <p class="stm-xz-hint">从初始值检查变量、规则和状态栏，导出独立角色卡。包含启用的 MVU 加载器与结构脚本，运行时需酒馆助手和 jsDelivr。只安装可信来源的卡。</p>
     <p class="stm-xz-hint">保留原卡内容，新增变量世界书、清洗正则{draft.frontend?.status.trim()?'和状态栏':''}。试跑值、测试指令、消息模板和模拟消息不会写入。</p>
     <div class="stm-xz-chips">
-      <button type="button" disabled={busy} data-stn-action="secondary" class="stm-xz-btn" onClick={()=>download(false)}>打包 JSON</button>
-      <button type="button" disabled={busy} data-stn-action="primary" class="stm-xz-btn primary" onClick={()=>download(true)}>打包 PNG</button>
+      <button data-stn-intent="export" type="button" disabled={busy} data-stn-action="secondary" class="stm-xz-btn" onClick={()=>download(false)}>打包 JSON</button>
+      <button data-stn-intent="export" type="button" disabled={busy} data-stn-action="primary" class="stm-xz-btn primary" onClick={()=>download(true)}>打包 PNG</button>
     </div>
     {busy && <p role="status">正在检查…</p>}
     {notice && <p role="status" style={{overflowWrap:'anywhere'}}>{notice}</p>}

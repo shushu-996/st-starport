@@ -1,8 +1,8 @@
 import { isBackgroundRequest } from './requestKind';
 import { readingChat } from '../chatReading';
-import { paperStats } from '../../look/paperLayout';
+import { paperStats, paperProfile } from '../../look/paperLayout';
 import { renderPaperFloor } from './paperFloor';
-import { installFufuPet, pet } from '../../look/fufuPet';
+import { installPaperCompanion, pet } from '../../look/paperCompanion';
 import { floorVisible, setFloorVisible, restoreFloorDisplay, installFloorDisplay, type FloorField } from './floorDisplay';
 /**
  * 信息流 › 用量：记下每条回复的用量和用时，生成时显示星航状态栏和计时，写完在聊天里显示一行。
@@ -513,12 +513,12 @@ function doneText(m: Any): string {
   return usage || parts.length ? [usage?.stopped ? T.liveStopped : T.liveDone, ...parts].join(' · ') : '';
 }
 
-// 芙芙手机端的键盘按钮可以调换顺序，罗盘始终跟随正文边距。
+// 紧凑布局的键盘按钮可以调换顺序，罗盘始终跟随正文边距。
 export function alignUsageRow(row: HTMLElement, lastMes?: Element): void {
   const bounds = row.getBoundingClientRect();
   let left: number | undefined;
   let right = '';
-  if (document.documentElement.hasAttribute('data-stm-fufu') && document.body.classList.contains('stn-compact')) {
+  if (document.documentElement.dataset.stnUsageAlign === 'text' && document.body.classList.contains('stn-compact')) {
     const text = lastMes?.querySelector<HTMLElement>(':scope > .mes_block > :is(.mes_text,.TH-streaming)');
     const rect = text?.getBoundingClientRect();
     if (text && rect?.width && rect.width > bounds.width / 2) {
@@ -647,9 +647,10 @@ function renderFloor(id: number, el = document.querySelector(`#chat > .mes[mesid
   if (paperStats.peek() && !system) {
     el.removeAttribute('data-stm-count');
     if (old && !old.hasAttribute('data-paper-field')) old.remove();
-    renderPaperFloor(el, id, m, busy);
+    renderPaperFloor(el, id, m, busy, paperProfile.peek().replyFooter);
     return;
   }
+  el.querySelector(':scope > .mes_block > .stn-reply-stats')?.remove();
   const paper = el.querySelector('.ch_name .stn-mes-meta[data-paper-fields]');
   if (paper) {
     paper.querySelectorAll(':scope > [data-paper-field]').forEach(n => n.remove());
@@ -719,8 +720,25 @@ export async function openRouterBalance(): Promise<{ remaining: number; total: n
 
 // ---------------------------------------------------------------- 装上 ---
 
+// Both the live host and the offline UI need to restore the native fields
+// on theme changes, including a desktop switch with no viewport resize.
+export function watchUsageLayout() {
+  // 换了美化（星航适配美化 ↔ 别人做的）：每楼那一行和星航状态栏换位置
+  let previousLayout = '';
+  return effect(() => {
+    const layout = paperStats.value ? (paperProfile.value.replyFooter ? 'footer' : 'paper') : lookShown() ? 'builtin' : 'external';
+    if (layout === previousLayout) return;
+    previousLayout = layout;
+    untracked(() => {
+      restoreFloorDisplay();
+      renderAll();
+      usageTick.value = usageTick.peek() + 1;
+    });
+  });
+}
+
 export function installUsage(): void {
-  installFufuPet();
+  installPaperCompanion();
   wrapFetch();
   const c = ctx();
   const es = c.eventSource;
@@ -770,21 +788,10 @@ export function installUsage(): void {
   // 在酒馆「用户设置」里调整楼层信息时同步刷新。
   window.jQuery?.(document).on('input', '#mesIDDisplayEnabled, #messageTimestampsEnabled, #messageTimerEnabled, #messageTokensEnabled', () => setTimeout(() => { renderAll(); usageTick.value++; }, 0));
   setTimeout(renderAll, 500);
-  // 换了美化（星航适配美化 ↔ 别人做的）：每楼那一行和星航状态栏换位置
-  let previousLayout = '';
-  effect(() => {
-    const layout = paperStats.value ? 'paper' : lookShown() ? 'builtin' : 'external';
-    if (layout === previousLayout) return;
-    previousLayout = layout;
-    untracked(() => {
-      restoreFloorDisplay();
-      renderAll();
-      usageTick.value = usageTick.peek() + 1;
-    });
-  });
+  watchUsageLayout();
   // 点每一楼的用量那一行、或者星航状态栏那一行：打开聊天工具箱的「花费明细」，看这一楼那一轮
   document.getElementById('chat')?.addEventListener('click', (e) => {
-    const hit = (e.target as Element | null)?.closest?.(`.${LINE}, .${LIVE}`);
+    const hit = (e.target as Element | null)?.closest?.(`.${LINE}, .${LIVE}, .stn-reply-stats`);
     const metric = e.composedPath().some(n => n instanceof Element && n.matches('[data-stm-metric]'));
     const target = hit ?? (metric ? (e.target as Element)?.closest?.('.stm-portrait') : null);
     if (!target) return;

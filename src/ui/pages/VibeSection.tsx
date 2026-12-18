@@ -499,7 +499,7 @@ export function VibeSection() {
       }
       actions={!mobile &&
         <span class="stm-sec-act-group">
-          <button
+          <button data-stn-intent="add"
             type="button"
             class="stn-btn stn-btn-small"
             disabled={encodingBusy}
@@ -508,7 +508,7 @@ export function VibeSection() {
           >
             <i class={`fa-solid ${encodingBusy ? 'fa-spinner fa-spin' : 'fa-image'}`} /> {encodingBusy ? '处理中…' : deferred ? '+ 添加图片' : '+ 图片编码'}
           </button>
-          <button
+          <button data-stn-intent="import"
             type="button"
             class="stn-btn stn-btn-small"
             onClick={onImportFiles}
@@ -542,7 +542,7 @@ export function VibeSection() {
         <button class="stn-btn stn-btn-small stn-btn-primary" type="button" disabled={encodingBusy} onClick={onPickImageToEncode}>
           {encodingBusy ? '处理中…' : deferred ? '+ 添加图片' : '+ 图片编码'}
         </button>
-        <button class="stn-btn stn-btn-small" type="button" onClick={onImportFiles}>导入 .naiv4vibe</button>
+        <button data-stn-intent="import" class="stn-btn stn-btn-small" type="button" onClick={onImportFiles}>导入 .naiv4vibe</button>
         {vibes.length > 0 && (
           <button class="stn-btn stn-btn-small" type="button" disabled={autoPairingBusy} onClick={() => { void onAutoPairAllVibes(); }}>
             {autoPairingBusy ? '配对中…' : '自动配对画师串'}
@@ -586,26 +586,26 @@ export function VibeSection() {
           {mobile && <>
             <div class="sp-vibe-search">
               <ApiSearch value={query} onChange={setQuery} placeholder="搜 Vibe 名称、分组或绑定画师串…" />
-              <label title="总强度超过 1 时自动按比例降低"><input type="checkbox" checked={cfg.naiNormalizeVibeStrength!==false}
+              <label title="总强度超过 1 时自动按比例降低"><input data-stn-part="check" type="checkbox" checked={cfg.naiNormalizeVibeStrength!==false}
                 onChange={e=>updateIllustConfig({naiNormalizeVibeStrength:e.currentTarget.checked})}/> 归一化</label>
             </div>
             <div class="stm-vibe-bind-switches is-mobile">
               <label title="上传图片编码或导入 .naiv4vibe 时，自动识别原图画师串或按同名匹配现有画师串">
-                <input
+                <input data-stn-part="check"
                   type="checkbox"
                   checked={cfg.vibeAutoBindOnImport !== false}
                   onChange={e => updateIllustConfig({ vibeAutoBindOnImport: e.currentTarget.checked })}
                 /> 导入自动绑串
               </label>
               <label title="开启时勾选 Vibe 自动切到绑定的画师串（切画风也自动换上对应 Vibe 及独立参数）；关闭时点卡片上的画师串标签手动切换">
-                <input
+                <input data-stn-part="check"
                   type="checkbox"
                   checked={cfg.vibeAutoApplyBoundStyle !== false}
                   onChange={e => updateIllustConfig({ vibeAutoApplyBoundStyle: e.currentTarget.checked })}
                 /> 联动切画风
               </label>
               <label title="开启时调整已绑定 Vibe 的强度或提取度会自动同步写回当前画师串；关闭时可临时试参数，点统一绑定按钮才覆盖保存">
-                <input
+                <input data-stn-part="check"
                   type="checkbox"
                   checked={cfg.vibeAutoSyncParamsToStyle !== false}
                   onChange={e => updateIllustConfig({ vibeAutoSyncParamsToStyle: e.currentTarget.checked })}
@@ -614,7 +614,7 @@ export function VibeSection() {
             </div>
           </>}
           {curNaiStyle && (activeList.length > 0 || curStyleBoundIds.length > 0) && (
-            <div class="stm-vibe-style-bindbar">
+            <div data-stn-part="subsection" class="stm-vibe-style-bindbar">
               <div class="stm-vibe-style-bindbar-text">
                 <span>
                   当前画师串：<b>{curNaiStyle.name}</b>
@@ -627,7 +627,7 @@ export function VibeSection() {
               </div>
               <div class="stm-vibe-style-bindbar-acts">
                 {activeList.length > 0 ? (
-                  <button
+                  <button data-stn-intent="save"
                     type="button"
                     class="stn-btn stn-btn-small stn-btn-primary"
                     title="将当前勾选的全部 Vibe 种类及每张 Vibe 的强度、提取度、归一化统一绑定保存到当前画师串"
@@ -658,7 +658,7 @@ export function VibeSection() {
               </div>
             </div>
           )}
-          <div class="stm-vibe-toolbar">
+          <div data-stn-part="tools" class="stm-vibe-toolbar">
             <div class="stm-vibe-groups">
               <button
                 type="button"
@@ -740,7 +740,7 @@ export function VibeSection() {
               const boundStyle = v.boundStyleId ? naiStyleById.get(v.boundStyleId) : undefined;
               const isBoundStyleActive = Boolean(boundStyle && cfg.activeStyleId === boundStyle.id);
               return (
-                <div key={v.id} class={`stm-vibe-card ${on ? 'active' : ''}`}>
+                <div key={v.id} data-stn-part="artwork" class={`stm-vibe-card ${on ? 'active' : ''}`}>
                   <div class="stm-vibe-card-top" onClick={() => toggleVibeActive(v.id)}>
                     <div class="stm-vibe-thumb">
                       {thumbSrc ? (
@@ -760,7 +760,7 @@ export function VibeSection() {
                         {boundStyle && (
                           <button
                             type="button"
-                            class={`stm-vibe-style-pill ${isBoundStyleActive ? 'is-current' : ''}`}
+                            data-stn-action="choice" aria-pressed={isBoundStyleActive} class={`stm-vibe-style-pill ${isBoundStyleActive ? 'is-current' : ''}`}
                             title={
                               isBoundStyleActive
                                 ? `已绑定并正在使用画师串「${boundStyle.name}」`
@@ -806,7 +806,7 @@ export function VibeSection() {
                   <div class="stm-vibe-card-foot">
                     <div class="stm-vibe-slider-wrap" title="Vibe 参考强度（1% ~ 100%，支持拖动滑块或点击右侧百分比直接输入）">
                       <span>强度</span>
-                      <input
+                      <input data-stn-part="range"
                         type="range"
                         aria-label={`${v.name} 参考强度滑块`}
                         min={0.01}
@@ -824,13 +824,13 @@ export function VibeSection() {
                       />
                     </div>
                     <div class="stm-vibe-card-acts">
-                      <button type="button" class="stn-iconbtn" title="编辑名称、分组、绑定画师串与提取度" onClick={() => setEditing({ ...v })}>
+                      <button data-stn-part="icon" type="button" class="stn-iconbtn" title="编辑名称、分组、绑定画师串与提取度" onClick={() => setEditing({ ...v })}>
                         <i class="fa-solid fa-pen" />
                       </button>
-                      <button type="button" class="stn-iconbtn" title="导出 .naiv4vibe 文件" onClick={() => { void exportVibeToFile(v.id); }}>
+                      <button data-stn-intent="export" data-stn-part="icon" type="button" class="stn-iconbtn" title="导出 .naiv4vibe 文件" onClick={() => { void exportVibeToFile(v.id); }}>
                         <i class="fa-solid fa-download" />
                       </button>
-                      <button type="button" class="stn-iconbtn stn-danger" title="移除" onClick={() => { void onDeleteVibe(v); }}>
+                      <button data-stn-intent="remove" data-stn-part="icon" type="button" class="stn-iconbtn stn-danger" title="移除" onClick={() => { void onDeleteVibe(v); }}>
                         <i class="fa-solid fa-trash-can" />
                       </button>
                     </div>
@@ -857,8 +857,8 @@ export function VibeSection() {
             onClose={() => { if (!savingEdit) setEditing(undefined); }}
             footer={
               <>
-                <button type="button" class="sp-im-btn danger" disabled={savingEdit} onClick={() => setRemovingVibe(true)}>移除</button>
-                <button
+                <button data-stn-intent="remove" type="button" class="sp-im-btn danger" disabled={savingEdit} onClick={() => setRemovingVibe(true)}>移除</button>
+                <button data-stn-intent="save"
                   type="button"
                   class="sp-im-btn primary"
                   disabled={savingEdit || !editing.name.trim()}
@@ -869,7 +869,7 @@ export function VibeSection() {
               </>
             }
           >
-            <div class="sp-im-card">
+            <div data-stn-part="card" class="sp-im-card">
               <label class="sp-im-field">Vibe 名称
                 <input
                   class="sp-im-input"
@@ -893,7 +893,7 @@ export function VibeSection() {
                 <button
                   key={group}
                   type="button"
-                  class="sp-im-chip"
+                  data-stn-action="choice" class="sp-im-chip"
                   disabled={savingEdit}
                   aria-pressed={(editing.group || '') === group}
                   onClick={() => setEditing({ ...editing, group })}
@@ -932,7 +932,7 @@ export function VibeSection() {
                   {naiStyleById.has(cfg.activeStyleId) && editing.boundStyleId !== cfg.activeStyleId && (
                     <button
                       type="button"
-                      class="sp-im-chip"
+                      data-stn-action="tool" class="sp-im-chip"
                       disabled={savingEdit}
                       onClick={() => setEditing({ ...editing, boundStyleId: cfg.activeStyleId })}
                     >
@@ -942,7 +942,7 @@ export function VibeSection() {
                   {editing.hasImage && (
                     <button
                       type="button"
-                      class="sp-im-chip"
+                      data-stn-action="tool" class="sp-im-chip"
                       disabled={savingEdit || extractingStyleBusy}
                       onClick={() => { void onExtractStyleForEditingVibe(); }}
                     >
@@ -952,7 +952,7 @@ export function VibeSection() {
                   {editing.boundStyleId && editing.boundStyleId !== cfg.activeStyleId && naiStyleById.has(editing.boundStyleId) && (
                     <button
                       type="button"
-                      class="sp-im-chip"
+                      data-stn-action="tool" class="sp-im-chip"
                       disabled={savingEdit}
                       onClick={() => {
                         updateVibeMeta(editing.id, { boundStyleId: editing.boundStyleId });
@@ -977,7 +977,7 @@ export function VibeSection() {
                     onCommit={(val) => setEditing((cur) => cur ? { ...cur, strength: val } : cur)}
                   />
                 </span>
-                <input
+                <input data-stn-part="range"
                   type="range"
                   aria-label="参考强度滑块"
                   min={0.01}
@@ -1003,7 +1003,7 @@ export function VibeSection() {
                       onCommit={(val) => setEditing((cur) => cur ? { ...cur, infoExtracted: val } : cur)}
                     />
                   </span>
-                  <input
+                  <input data-stn-part="range"
                     type="range"
                     aria-label="信息提取度滑块"
                     min={0.01}
@@ -1032,12 +1032,12 @@ export function VibeSection() {
       })()}
       {groupsOpen && <IllustMobileSheet full title={`全部 Vibe 分组 (${groups.length})`} onClose={()=>setGroupsOpen(false)}
         footer={<button type="button" class="sp-im-btn primary" onClick={()=>setGroupsOpen(false)}>完成</button>}>
-        <div class="sp-im-card" style={{gap:8}}>
+        <div data-stn-part="card" class="sp-im-card" style={{gap:8}}>
           <div class="sp-im-between"><b>新建 Vibe 分组</b><small class="sp-im-hint">标星 ★ 的分组会优先置顶到首页</small></div>
           <div class="sp-im-row">
             <input class="sp-im-input" aria-label="新分组名" placeholder="输入新分组名，如：厚涂光影 / 胶片人像" value={newGroup}
               onInput={e=>setNewGroup(e.currentTarget.value)}/>
-            <button type="button" class="sp-im-btn primary" style={{height:33,padding:'0 12px'}} disabled={!newGroup.trim()} onClick={()=>{
+            <button data-stn-intent="create" type="button" class="sp-im-btn primary" style={{height:33,padding:'0 12px'}} disabled={!newGroup.trim()} onClick={()=>{
               if (renameGroup(undefined,newGroup)) {setNewGroup('');setGroupQuery('');setPinnedOnly(false);}
             }}>+ 新建</button>
           </div>
@@ -1045,22 +1045,22 @@ export function VibeSection() {
         <div class="sp-im-row" style={{gap:6}}>
           <SearchField class="sp-im-input" style={{background:'var(--im-card)'}} value={groupQuery} onSearch={setGroupQuery}
             placeholder={`搜索 ${groups.length} 个分组名称…`}/>
-          <div class="sp-im-seg blue" style={{width:104,flexShrink:0}} role="group" aria-label="筛选分组">
+          <div data-stn-part="segments" class="sp-im-seg blue" style={{width:104,flexShrink:0}} role="group" aria-label="筛选分组">
             <button type="button" aria-pressed={!pinnedOnly} onClick={()=>setPinnedOnly(false)}>全部</button>
             <button type="button" aria-pressed={pinnedOnly} onClick={()=>setPinnedOnly(true)}>★ 置顶</button>
           </div>
         </div>
-        <div class="sp-im-card" style={{gap:7}}>
+        <div data-stn-part="card" class="sp-im-card" style={{gap:7}}>
           <div class="sp-im-between"><b class="sp-im-card-title">分组列表 ({matchingGroups.length})</b><small class="sp-im-hint">点组名直达筛选 · 删组不删图</small></div>
           {!matchingGroups.length && <span class="sp-im-sub">未搜到匹配的分组。</span>}
           {matchingGroups.map(group=>{
             const pinned = prefs.pinned.includes(group);
             const count = vibes.filter(v=>v.group===group).length;
-            return <div class="sp-im-item sp-im-group" key={group} aria-current={groupFilter===group}>
-              <button type="button" class="sp-im-btn icon" aria-label={pinned?'取消置顶':'置顶'} aria-pressed={pinned}
+            return <div data-stn-part="subsection" class="sp-im-item sp-im-group" data-selected={groupFilter===group} key={group} aria-current={groupFilter===group}>
+              <button type="button" data-stn-action="choice" class="sp-im-btn icon" aria-label={pinned?'取消置顶':'置顶'} aria-pressed={pinned}
                 onClick={()=>storeGroups({pinned:pinned?prefs.pinned.filter(name=>name!==group):[group,...prefs.pinned]})}>★</button>
               <button class="sp-im-link" type="button" onClick={()=>{selectGroup(group);setGroupsOpen(false);}}>
-                <span>{group}</span><small class={count?'has-items':''}>{count} 张</small>
+                <span>{group}</span><small data-stn-part="badge" class={count?'has-items':''}>{count} 张</small>
               </button>
               <button class="sp-im-btn sm tint" type="button" onClick={()=>{assignmentOrder.current.clear();setAssignQuery('');setAssignGroup(group);}}>归类</button>
               <button class="sp-im-btn sm" style={{background:'var(--im-card)'}} type="button" onClick={()=>setGroupEditor({old:group,name:group})}>改名</button>
@@ -1075,18 +1075,18 @@ export function VibeSection() {
           <button type="button" class="sp-im-btn primary" disabled={!groupEditor.name.trim()}
             onClick={()=>renameGroup(groupEditor.old,groupEditor.name)}>确认改名</button>
         </>}>
-        <div class="sp-im-card"><label class="sp-im-field">新分组名称
+        <div data-stn-part="card" class="sp-im-card"><label class="sp-im-field">新分组名称
           <input class="sp-im-input" value={groupEditor.name} onInput={e=>setGroupEditor({...groupEditor,name:e.currentTarget.value})}/>
         </label></div>
       </IllustMobileSheet>}
       {assignGroup && <IllustMobileSheet title={`归类到「${assignGroup}」`} onClose={()=>setAssignGroup(undefined)}
         footer={<button type="button" class="sp-im-btn primary" onClick={()=>setAssignGroup(undefined)}>完成归类</button>}>
-        <div class="sp-im-card" style={{gap:7}}>
+        <div data-stn-part="card" class="sp-im-card" style={{gap:7}}>
           <SearchField class="sp-im-input" value={assignQuery} onSearch={setAssignQuery} placeholder="搜索要归类的 Vibe 名称…"/>
           <div class="sp-im-sub">勾选即归入「{assignGroup}」，取消勾选则退回未分组：</div>
           {assignable.map(v=>
             <label key={v.id} class="sp-im-item">
-              <input type="checkbox" checked={v.group===assignGroup} onChange={e=>updateVibeMeta(v.id,{group:e.currentTarget.checked?assignGroup:''})}/>
+              <input data-stn-part="check" type="checkbox" checked={v.group===assignGroup} onChange={e=>updateVibeMeta(v.id,{group:e.currentTarget.checked?assignGroup:''})}/>
               <span class="sp-im-vibe-thumb">{v.thumbnailPath && <img src={resolveThumbSrc(v.thumbnailPath)} alt="" loading="lazy"/>}</span>
               <span class="sp-im-item-text"><b>{v.name}</b><small>当前：{v.group || '未分组'}</small></span>
             </label>)}

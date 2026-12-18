@@ -25,20 +25,20 @@ export function DirectorPromptField({mobile, title, initial, value, rows, placeh
   const preview = Boolean(initial && !value && !editing);
   const close = () => setDraft(undefined);
   return <div class="sp-dir-editor">
-    <textarea aria-label={title} rows={5} readOnly={preview} value={preview ? initial : value}
+    <textarea data-stn-part="field" aria-label={title} rows={5} readOnly={preview} value={preview ? initial : value}
       placeholder={editing ? '' : placeholder}
       onInput={e=>{setEditing(true);onValue(e.currentTarget.value);}} onBlur={()=>setEditing(false)}/>
-    <button class="sp-dir-zoom" type="button" aria-label="放大编辑" onClick={()=>setDraft(value || initial || '')}>
+    <button data-stn-action="tool" class="sp-dir-zoom" type="button" aria-label="放大编辑" onClick={()=>setDraft(value || initial || '')}>
       <IllustStudioIcon name="zoom" size={15}/>
     </button>
     {draft !== undefined && <IllustMobileSheet title={title} className="sp-dir-full" onClose={close} footer={<>
-      <button type="button" class="sp-im-btn" onClick={close}>取消</button>
-      <button type="button" class="sp-im-btn primary" onClick={()=>{
+      <button data-stn-action="tool" type="button" class="sp-im-btn" onClick={close}>取消</button>
+      <button data-stn-action="primary" type="button" class="sp-im-btn primary" onClick={()=>{
         if (draft !== (value || initial || '')) onValue(draft);
         close();
       }}>完成</button>
     </>}>
-      <textarea rows={16} aria-label="全文编辑" value={draft} onInput={e=>setDraft(e.currentTarget.value)}/>
+      <textarea data-stn-part="writing" rows={16} aria-label="全文编辑" value={draft} onInput={e=>setDraft(e.currentTarget.value)}/>
     </IllustMobileSheet>}
   </div>;
 }
@@ -48,7 +48,7 @@ export function DirectorPreferences({mobile, cfg}: {mobile: boolean; cfg: Illust
   const changePrompt = (value: string) => updateIllustConfig({ directorCustomPrompt: value });
   const lenses = DIRECTOR_PREFERENCE_PRESETS.map(lens => {
     const active = prompt.includes(lens.prompt);
-    return <button key={lens.id} type="button" aria-pressed={active}
+    return <button data-stn-action="choice" key={lens.id} type="button" aria-pressed={active}
       class={mobile ? 'sp-dir-lens' : `stn-btn stn-btn-small ${active ? 'stn-btn-primary' : ''}`}
       onClick={() => changePrompt(active
         ? prompt.replace(lens.prompt, '').replace(/\n{2,}/g, '\n').trim()
@@ -56,7 +56,7 @@ export function DirectorPreferences({mobile, cfg}: {mobile: boolean; cfg: Illust
       {mobile && <IllustStudioIcon name={lens.id} size={15}/>}{lens.label}
     </button>;
   });
-  if (mobile) return <details class="sp-dir-card" open>
+  if (mobile) return <details data-stn-part="card" class="sp-dir-card" open>
     <summary><b>自定义导演偏好与全局附加正/负面词</b></summary>
     <div class="sp-dir-body">
       <div class="sp-dir-line"><b>镜头与风格</b><small>点选填入，可多选</small></div>
@@ -68,12 +68,12 @@ export function DirectorPreferences({mobile, cfg}: {mobile: boolean; cfg: Illust
       <textarea id="sp-dir-prompt" rows={3} value={prompt} placeholder="描述你喜欢的取景、光影或人物细节…"
         onInput={e=>changePrompt(e.currentTarget.value)}/>
       <div class="sp-dir-line sp-dir-global"><b>全局附加词</b><small>适用于所有画风，英文逗号分隔</small></div>
-      <label class="sp-dir-token">
+      <label data-stn-part="subsection" class="sp-dir-token">
         <b><IllustStudioIcon name="plus" size={14}/>正向</b>
         <textarea aria-label="全局常驻正向附加词" rows={1} value={cfg.extraPositiveTags ?? ''} placeholder="如 soft light, depth of field"
           onInput={e=>updateIllustConfig({extraPositiveTags:e.currentTarget.value})}/>
       </label>
-      <label class="sp-dir-token negative">
+      <label data-stn-part="subsection" class="sp-dir-token negative">
         <b><IllustStudioIcon name="minus" size={14}/>负面</b>
         <textarea aria-label="全局常驻负面屏蔽词" rows={1} value={cfg.extraNegativeTags ?? ''} placeholder="如 speech bubble, watermark"
           onInput={e=>updateIllustConfig({extraNegativeTags:e.currentTarget.value})}/>

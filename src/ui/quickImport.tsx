@@ -25,7 +25,7 @@ export function closeImport(): void {
 /** 「导入文件」: opens the import window on its first step (drop area + file picker). */
 export function ImportButton({ big }: { big?: boolean } = {}) {
   return (
-    <button type="button" class={big ? 'stn-gtool stn-gtool-import' : 'stn-btn stn-btn-small stn-import-btn'} title="导入角色卡、User 人设、预设、世界书、正则、美化或酒馆助手脚本。可以多选，也可以把文件拖进窗口。" onClick={() => { void openImport(); }}>
+    <button data-stn-intent="import" type="button" class={big ? 'stn-gtool stn-gtool-import' : 'stn-btn stn-btn-small stn-import-btn'} title="导入角色卡、User 人设、预设、世界书、正则、美化或酒馆助手脚本。可以多选，也可以把文件拖进窗口。" onClick={() => { void openImport(); }}>
       <i class="fa-solid fa-file-import fa-fw" /> <span>导入文件</span>
     </button>
   );

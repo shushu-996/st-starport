@@ -6,7 +6,7 @@ import { SearchField } from '../ui/SearchField';
  */
 import { paperCardWidth, sharpImage, sharpNow } from './sharpImg';
 import { paperLayout } from '../look/paperLayout';
-import { fufuReady } from '../look/fufuPalette';
+import { paperProfile } from '../look/paperLayout';
 import { getCompatStorage } from '../core/legacyCompat';
 import { matchSearch } from '../core/text';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -179,13 +179,13 @@ function NewMenu() {
   const run = (fn: () => void) => () => { setOpen(false); fn(); };
   return (
     <div class="stn-home-new" ref={ref}>
-      <button type="button" data-stn-action="primary" class={'stn-home-btn' + (open ? ' active' : '')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button data-stn-intent="create" data-stn-part="artwork" type="button" data-stn-action="primary" class={'stn-home-btn' + (open ? ' active' : '')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <i class="fa-solid fa-plus" aria-hidden="true" /> 新建 <i class="fa-solid fa-chevron-down stn-home-new-chev" aria-hidden="true" />
       </button>
       {open && (
         <Menu title="新建" cls="stn-home-newmenu" anchor={ref} menuRef={menuRef} onClose={() => setOpen(false)}>
-          <button type="button" role="menuitem" onClick={run(createCharacter)}><i class="fa-solid fa-user-plus fa-fw" /> 新建角色</button>
-          <button type="button" role="menuitem" onClick={run(createGroup)}><i class="fa-solid fa-users fa-fw" /> 新建群组</button>
+          <button data-stn-intent="create" data-stn-part="menu-item" type="button" role="menuitem" onClick={run(createCharacter)}><i class="fa-solid fa-user-plus fa-fw" /> 新建角色</button>
+          <button data-stn-intent="create" data-stn-part="menu-item" type="button" role="menuitem" onClick={run(createGroup)}><i class="fa-solid fa-users fa-fw" /> 新建群组</button>
         </Menu>
       )}
     </div>
@@ -223,22 +223,22 @@ function CardMenu({ it, anchor, onClose }: { it: CharItem; anchor: preact.RefObj
   return (
     <Menu title={it.name} anchor={anchor} cls="stn-hcard-menu" menuRef={ref} onClose={onClose}>
       {avatar && (
-        <button type="button" role="menuitem" onClick={run(() => openDetail({ kind: 'card', avatar }, '角色书架'))}>
+        <button data-stn-part="menu-item" type="button" role="menuitem" onClick={run(() => openDetail({ kind: 'card', avatar }, '角色书架'))}>
           <i class="fa-solid fa-sliders fa-fw" /> 本卡配套
         </button>
       )}
       {avatar && (
-        <button type="button" role="menuitem" onClick={run(() => openStarWriter(avatar))}>
+        <button data-stn-part="menu-item" type="button" role="menuitem" onClick={run(() => openStarWriter(avatar))}>
           <i class="fa-solid fa-feather-pointed fa-fw" /> 在星撰中编辑
         </button>
       )}
       {avatar && (
-        <button type="button" role="menuitem" onClick={run(() => openDetail({ kind: 'card', avatar }, '角色书架', '世界书'))}>
+        <button data-stn-part="menu-item" type="button" role="menuitem" onClick={run(() => openDetail({ kind: 'card', avatar }, '角色书架', '世界书'))}>
           <i class="fa-solid fa-book-open fa-fw" /> 角色世界书
         </button>
       )}
       {avatar && (
-        <button
+        <button data-stn-part="menu-item"
           type="button"
           role="menuitem"
           onClick={() => {
@@ -253,22 +253,21 @@ function CardMenu({ it, anchor, onClose }: { it: CharItem; anchor: preact.RefObj
           <i class="fa-solid fa-folder-open fa-fw" /> 归入分类{curFolders.length ? ` (${curFolders.join('、')})` : '…'}
         </button>
       )}
-      <button type="button" role="menuitem" onClick={run(() => toggleFavorite(it))}><i class="fa-solid fa-thumbtack fa-fw" /> {it.fav ? '取消置顶' : '置顶'}</button>
-      <button type="button" role="menuitem" onClick={run(() => editCharacter(it))}><i class="fa-solid fa-address-card fa-fw" /> 编辑角色原卡</button>
-      <button type="button" role="menuitem" onClick={run(() => openSaves(it))}><i class="fa-solid fa-clock-rotate-left fa-fw" /> 所有存档</button>
-      <button type="button" role="menuitem" onClick={run(() => exportCharacters([it], 'png'))}><i class="fa-solid fa-file-image fa-fw" /> 导出 PNG</button>
-      <button type="button" role="menuitem" onClick={run(() => exportCharacters([it], 'json'))}><i class="fa-solid fa-file-code fa-fw" /> 导出 JSON</button>
-      <button type="button" role="menuitem" onClick={run(() => duplicateCharacter(it))}><i class="fa-solid fa-clone fa-fw" /> 复制一份</button>
-      <button type="button" role="menuitem" class="danger" onClick={run(() => deleteCharacters([it]))}><i class="fa-solid fa-trash-can fa-fw" /> 删除…</button>
+      <button data-stn-part="menu-item" type="button" role="menuitem" onClick={run(() => toggleFavorite(it))}><i class="fa-solid fa-thumbtack fa-fw" /> {it.fav ? '取消置顶' : '置顶'}</button>
+      <button data-stn-part="menu-item" type="button" role="menuitem" onClick={run(() => editCharacter(it))}><i class="fa-solid fa-address-card fa-fw" /> 编辑角色原卡</button>
+      <button data-stn-part="menu-item" type="button" role="menuitem" onClick={run(() => openSaves(it))}><i class="fa-solid fa-clock-rotate-left fa-fw" /> 所有存档</button>
+      <button data-stn-intent="export" data-stn-part="menu-item" type="button" role="menuitem" onClick={run(() => exportCharacters([it], 'png'))}><i class="fa-solid fa-file-image fa-fw" /> 导出 PNG</button>
+      <button data-stn-intent="export" data-stn-part="menu-item" type="button" role="menuitem" onClick={run(() => exportCharacters([it], 'json'))}><i class="fa-solid fa-file-code fa-fw" /> 导出 JSON</button>
+      <button data-stn-intent="copy" data-stn-part="menu-item" type="button" role="menuitem" onClick={run(() => duplicateCharacter(it))}><i class="fa-solid fa-clone fa-fw" /> 复制一份</button>
+      <button data-stn-intent="delete" data-stn-part="menu-item" type="button" role="menuitem" class="danger" onClick={run(() => deleteCharacters([it]))}><i class="fa-solid fa-trash-can fa-fw" /> 删除…</button>
     </Menu>
   );
 }
 
 function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; managing?: boolean; selected?: boolean; onSelect?: (it: CharItem) => void; isList?: boolean }) {
   const { src, ref: imgRef } = useCardImage(it, !isList && paperLayout.value);
-  // Fufu paints the grid on paper. Sampling a colour for the hidden
-  // gradient would repaint each card when the sharp portrait arrives.
-  const needsTint = isList || !fufuReady.value;
+  // If the theme hides the gradient, sampling a colour would repaint each card when the sharp portrait arrives.
+  const needsTint = isList || !paperProfile.value.skipTint;
   const [tint, setTint] = useState(tints.get(it.key) ?? '');
   const [broken, setBroken] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -400,13 +399,13 @@ function TagMenu({ picked, anchor, onClose }: { picked: CharItem[]; anchor: prea
     <Menu title={`给 ${picked.length} 张卡加减标签`} cls="stn-tag-menu" anchor={anchor} menuRef={ref} onClose={onClose} closeLabel="完成">
       <div class="stn-tag-new">
         <input class="text_pole stn-input" placeholder="新标签" value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') void add(); }} />
-        <button type="button" class="stn-btn stn-btn-small" disabled={!name.trim()} onClick={() => { void add(); }}>添加</button>
+        <button data-stn-intent="create" type="button" class="stn-btn stn-btn-small" disabled={!name.trim()} onClick={() => { void add(); }}>添加</button>
       </div>
       <div class="stn-tag-list">
         {all.map((t) => {
           const st = tagState(picked, t.id);
           return (
-            <button key={t.id} type="button" role="menuitemcheckbox" aria-checked={st === 'all' ? 'true' : st === 'some' ? 'mixed' : 'false'} class={`stn-tag-row ${st}`} onClick={() => { void setTagOn(picked, t.id, st !== 'all'); }}>
+            <button data-stn-part="menu-item" key={t.id} type="button" role="menuitemcheckbox" aria-checked={st === 'all' ? 'true' : st === 'some' ? 'mixed' : 'false'} class={`stn-tag-row ${st}`} onClick={() => { void setTagOn(picked, t.id, st !== 'all'); }}>
               <i class={`fa-solid ${st === 'all' ? 'fa-square-check' : st === 'some' ? 'fa-square-minus' : 'fa-square'} fa-fw stn-tag-box`} />
               <span>{t.name}</span>
             </button>
@@ -466,14 +465,14 @@ function FolderAssignMenu({
           onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)}
           onKeyDown={(e) => { if (e.key === 'Enter') createAndAdd(); }}
         />
-        <button type="button" class="stn-btn stn-btn-small" disabled={!name.trim()} onClick={createAndAdd}>新建并归入</button>
+        <button data-stn-intent="create" type="button" class="stn-btn stn-btn-small" disabled={!name.trim()} onClick={createAndAdd}>新建并归入</button>
       </div>
       <div class="stn-tag-list">
         {folders.map((f) => {
           const hits = avatars.filter((av) => f.avatars.has(av)).length;
           const st = hits === 0 ? 'none' : hits === avatars.length ? 'all' : 'some';
           return (
-            <button
+            <button data-stn-part="menu-item"
               key={f.name}
               type="button"
               role="menuitemcheckbox"
@@ -503,26 +502,26 @@ function ManageBar({ picked, total, onAll, onDone }: { picked: CharItem[]; total
   const folderButton = useRef<HTMLButtonElement>(null);
   const tagButton = useRef<HTMLButtonElement>(null);
   return (
-    <div class="stn-manage-bar" role="toolbar" aria-label="批量管理">
+    <div data-stn-part="action-dock" class="stn-manage-bar" role="toolbar" aria-label="批量管理">
       <span class="stn-manage-count">{n ? `已选 ${n} 张` : '点卡片来选择'}</span>
-      <button type="button" class="stn-home-btn" onClick={onAll}>{n === total && total > 0 ? '全不选' : '全选'}</button>
+      <button type="button" data-stn-action="tool" class="stn-home-btn" onClick={onAll}>{n === total && total > 0 ? '全不选' : '全选'}</button>
       <span class="stn-manage-gap" />
       <span class="stn-tag-anchor">
-        <button type="button" ref={folderButton} class="stn-home-btn stm-folder-assign-btn" disabled={!n} aria-expanded={foldersOpen} onClick={() => { setTagsOpen(false); setFoldersOpen(!foldersOpen); }}>
+        <button type="button" ref={folderButton} data-stn-action="tool" class="stn-home-btn stm-folder-assign-btn" disabled={!n} aria-expanded={foldersOpen} onClick={() => { setTagsOpen(false); setFoldersOpen(!foldersOpen); }}>
           <i class="fa-solid fa-folder-plus" /> 分类
         </button>
         {foldersOpen && n > 0 && <FolderAssignMenu anchor={folderButton} picked={picked} onClose={() => setFoldersOpen(false)} />}
       </span>
-      <button type="button" class="stn-home-btn" disabled={!n} onClick={() => { void setFavorite(picked, !allFav); }}>
+      <button type="button" data-stn-action="tool" class="stn-home-btn" disabled={!n} onClick={() => { void setFavorite(picked, !allFav); }}>
         <i class="fa-solid fa-thumbtack" /> {allFav ? '取消置顶' : '置顶'}
       </button>
       <span class="stn-tag-anchor">
-        <button type="button" ref={tagButton} class="stn-home-btn stn-tag-btn" disabled={!n} aria-expanded={tagsOpen} onClick={() => { setFoldersOpen(false); setTagsOpen(!tagsOpen); }}><i class="fa-solid fa-tags" /> 原卡标签</button>
+        <button type="button" ref={tagButton} data-stn-action="tool" class="stn-home-btn stn-tag-btn" disabled={!n} aria-expanded={tagsOpen} onClick={() => { setFoldersOpen(false); setTagsOpen(!tagsOpen); }}><i class="fa-solid fa-tags" /> 原卡标签</button>
         {tagsOpen && n > 0 && <TagMenu anchor={tagButton} picked={picked} onClose={() => setTagsOpen(false)} />}
       </span>
-      <button type="button" class="stn-home-btn" disabled={!n} onClick={() => { void exportAll(); }}><i class="fa-solid fa-download" /> 导出</button>
-      <button type="button" class="stn-home-btn danger" disabled={!n} onClick={() => { void deleteCharacters(picked).then((ok) => { if (ok) onDone(); }); }}><i class="fa-solid fa-trash-can" /> 删除…</button>
-      <button type="button" class="stn-home-btn primary" onClick={onDone}>完成</button>
+      <button data-stn-intent="export" type="button" class="stn-home-btn" disabled={!n} onClick={() => { void exportAll(); }}><i class="fa-solid fa-download" /> 导出</button>
+      <button data-stn-intent="delete" type="button" class="stn-home-btn danger" disabled={!n} onClick={() => { void deleteCharacters(picked).then((ok) => { if (ok) onDone(); }); }}><i class="fa-solid fa-trash-can" /> 删除…</button>
+      <button type="button" data-stn-action="primary" class="stn-home-btn primary" onClick={onDone}>完成</button>
     </div>
   );
 }
@@ -540,7 +539,7 @@ export function IconPicker({ icon, label, title, name, value, options, onChange,
   return (
     <Popup title={name} placeholder={placeholder} open={open} onClose={() => setOpen(false)} cls="stn-home-pop"
       options={options.map((o) => ({ key: o.value || '-', title: o.text, group: o.group, selected: o.value === value, onPick: () => { setOpen(false); onChange(o.value); } }))}>
-      <button type="button" class={'stn-home-select stn-home-picker' + (active ? ' active' : '')} title={title} aria-label={`${name}：${label}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button data-stn-part="filter" type="button" class={'stn-home-select stn-home-picker' + (active ? ' active' : '')} title={title} aria-label={`${name}：${label}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
         {/* 有卡出问题时，「筛选」前面一个琥珀色小点，和卡片上的提醒同色 */}
         {dot && <span class="stn-home-dot" aria-hidden="true" />}
         <i class={`fa-solid ${icon} fa-fw`} aria-hidden="true" />
@@ -678,17 +677,17 @@ export function HomeGallery() {
           <h1>角色书架 <small>{all.length}</small></h1>
           <div class="stn-home-actions">
             {all.length > 1 && (
-              <button type="button" class="stn-home-btn" title="按分类、开荒或熟人卡池抽取角色卡" onClick={openGacha}>
+              <button data-stn-action="tool" type="button" class="stn-home-btn" title="按分类、开荒或熟人卡池抽取角色卡" onClick={openGacha}>
                 <i class="fa-solid fa-dice-five" aria-hidden="true" /> 今日选卡
               </button>
             )}
-            <button type="button" class="stn-home-btn" title="新建、整理角色分类文件夹并批量圈人" onClick={() => openCharFolderManager(filter.startsWith('folder:') ? filter.slice(7) : undefined)}>
+            <button data-stn-intent="organize" data-stn-part="artwork" type="button" class="stn-home-btn" title="新建、整理角色分类文件夹并批量圈人" onClick={() => openCharFolderManager(filter.startsWith('folder:') ? filter.slice(7) : undefined)}>
               <i class="fa-solid fa-folder-open" aria-hidden="true" /> 分类管理
             </button>
-            {!phone && <button type="button" class="stn-home-btn accent" onClick={() => { void openImport(); }}><i class="fa-solid fa-file-import" aria-hidden="true" /> 导入</button>}
+            {!phone && <button data-stn-intent="import" data-stn-part="artwork" type="button" class="stn-home-btn accent" onClick={() => { void openImport(); }}><i class="fa-solid fa-file-import" aria-hidden="true" /> 导入</button>}
             <NewMenu />
           </div>
-          <div class="stm-home-quick-tabs" role="tablist" aria-label="快捷分类">
+          <div data-stn-part="segments" class="stm-home-quick-tabs" role="tablist" aria-label="快捷分类">
             <button type="button" role="tab" aria-selected={filter === 'all'} class={filter === 'all' ? 'active' : ''} onClick={() => pickFilter('all')}>全部</button>
             {nFav > 0 && <button type="button" role="tab" aria-selected={filter === 'fav'} class={filter === 'fav' ? 'active' : ''} onClick={() => pickFilter('fav')}>置顶 <small>{nFav}</small></button>}
             {nUnplayed > 0 && <button type="button" role="tab" aria-selected={filter === 'unplayed'} class={filter === 'unplayed' ? 'active' : ''} onClick={() => pickFilter('unplayed')}>未聊开荒 <small>{nUnplayed}</small></button>}
@@ -707,7 +706,7 @@ export function HomeGallery() {
         )}
 
         <div class="stm-home-toolbar">
-          <label class="stn-search stn-home-search stm-home-search">
+          <label data-stn-part="search-box" class="stn-search stn-home-search stm-home-search">
             <i class="fa-solid fa-magnifying-glass" />
             <SearchField type="search" placeholder="搜索角色、备注或标签…" value={q} onSearch={text => { setQ(text); setLimit(HOME_PAGE); }} />
           </label>
@@ -752,7 +751,7 @@ export function HomeGallery() {
       </div>
       {hasMore && (
         <div ref={moreRef} class="stm-home-more">
-          <button type="button" class="stn-home-btn" onClick={() => setLimit((n) => n + HOME_PAGE * 2)}>
+          <button type="button" data-stn-action="tool" class="stn-home-btn" onClick={() => setLimit((n) => n + HOME_PAGE * 2)}>
             继续展开（还有 {shown.length - visible.length} 位角色）
           </button>
         </div>
@@ -762,8 +761,8 @@ export function HomeGallery() {
         : <div class="stn-home-empty">
             <p>书架里还没有角色卡。</p>
             <div class="stn-empty-actions">
-              {!phone && <button type="button" class="stn-btn stn-btn-primary" onClick={() => { void openImport(); }}><i class="fa-solid fa-plus" /> 导入角色卡</button>}
-              <button type="button" class="stn-btn" onClick={() => createCharacter()}><i class="fa-solid fa-user-plus" /> 新建角色</button>
+              {!phone && <button data-stn-intent="import" type="button" class="stn-btn stn-btn-primary" onClick={() => { void openImport(); }}><i class="fa-solid fa-plus" /> 导入角色卡</button>}
+              <button data-stn-intent="create" type="button" class="stn-btn" onClick={() => createCharacter()}><i class="fa-solid fa-user-plus" /> 新建角色</button>
             </div>
           </div>)}
       {managing && <ManageBar picked={pickedItems} total={selectable.length} onAll={toggleAll} onDone={stopManaging} />}

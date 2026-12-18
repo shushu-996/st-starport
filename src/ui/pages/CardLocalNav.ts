@@ -1,5 +1,6 @@
 /** 只有右侧「当前对话」提供此上下文。全局工具箱、独立窗口仍走自己的导航。 */
 import { createContext } from 'preact';
+import { confirmText } from '../../st/st';
 import { useContext, useLayoutEffect, useRef } from 'preact/hooks';
 import type { IllustStudioTab, VoiceStudioTab } from '../views';
 import type { RegexScope } from '../../tools/studio/regexHub';
@@ -51,13 +52,29 @@ export function cardLocalDraftConflict(draft: string | null, requested: string):
 }
 
 // 工作台/衣柜是单例，只由当前挂载的右栏页面注册离开检查，卸载即释放。
-let leaveGuard: (() => boolean) | undefined;
-export function registerCardLocalGuard(guard: () => boolean): () => void {
+type LeaveGuard = () => boolean | Promise<boolean>;
+let leaveGuard: LeaveGuard | undefined;
+let asking = false;
+
+export function registerCardLocalGuard(guard: LeaveGuard): () => void {
   leaveGuard = guard;
   return () => { if (leaveGuard === guard) leaveGuard = undefined; };
 }
-export function canLeaveCardLocalView(): boolean {
-  return leaveGuard?.() ?? true;
+
+export function confirmDiscard(subject: string) {
+  return confirmText('放弃未保存的' + subject + '？', '离开后，这次改动会丢失。', '放弃并离开', '继续编辑');
+}
+
+// 导航在没有草稿时保持同步。一个弹窗只能批准发起它的那次操作，编辑器变更后旧答复失效。
+export function canLeaveCardLocalView(): boolean | Promise<boolean> {
+  if (asking) return false;
+  const guard = leaveGuard;
+  if (!guard) return true;
+  const answer = guard();
+  if (typeof answer === 'boolean') return answer;
+  asking = true;
+  return answer.then(ok => ok === true && guard === leaveGuard, () => false)
+    .finally(() => { asking = false; });
 }
 
 // 局部弹层不是全屏模态：只锁住本抽屉，Esc 也只关最上层一次。
@@ -69,7 +86,7 @@ export function useCardOverlay(onClose: () => void, busy = false) {
   useLayoutEffect(() => {
     if (!host) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog.popup[open]')) return;
       const overlays = host.querySelectorAll(':scope > .stm-card-local-overlay');
       if (overlays[overlays.length - 1] !== backdrop.current) return;
       e.preventDefault();

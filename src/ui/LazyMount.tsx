@@ -92,11 +92,11 @@ export function LazyErrorFallback({
       {detail && <code class="stm-load-error-code">{detail}</code>}
       <div class="stm-load-error-acts">
         {onRetry && (
-          <button type="button" class="stm-ghost-pill" onClick={onRetry}>
+          <button data-stn-intent="retry" type="button" class="stm-ghost-pill" onClick={onRetry}>
             <i class="fa-solid fa-rotate-right" aria-hidden="true" /> 重试载入
           </button>
         )}
-        <button type="button" class="stm-solid-btn" onClick={() => window.location.reload()}>
+        <button data-stn-intent="refresh" type="button" class="stm-solid-btn" onClick={() => window.location.reload()}>
           <i class="fa-solid fa-arrows-rotate" aria-hidden="true" /> 刷新页面
         </button>
         {onClose && (

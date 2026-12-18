@@ -142,8 +142,8 @@ function PickStep() {
   const pick = () => ref.current?.click();
   return (
     <>
-      <div class="stn-sheet-backdrop stn-imp-backdrop" onMouseDown={closeImport} {...dropHandlers} />
-      <section class="stn-sheet stn-scope stn-imp stn-imp-pick" role="dialog" aria-label="导入文件" {...dropHandlers}>
+      <div data-stn-part="overlay" class="stn-sheet-backdrop stn-imp-backdrop" onMouseDown={closeImport} {...dropHandlers} />
+      <section data-stn-part="dialog" data-stn-frame="viewport" class="stn-sheet stn-scope stn-imp stn-imp-pick" role="dialog" aria-label="导入文件" {...dropHandlers}>
         <TitleBar class="stn-sheet-bar" icon="fa-file-import" title="导入文件" onClose={closeImport} />
         <div class="stn-sheet-body">
           <div class={`stn-imp-drop ${over.value ? 'over' : ''}`} onClick={pick}>
@@ -164,7 +164,7 @@ function PickStep() {
           }} />
         </div>
         <footer class="stn-imp-foot">
-          <button type="button" class="stn-linkbtn" onClick={() => { closeImport(); importCharacterUrl(); }}>
+          <button data-stn-intent="import" type="button" class="stn-linkbtn" onClick={() => { closeImport(); importCharacterUrl(); }}>
             <i class="fa-solid fa-link fa-fw" /> 从链接导入角色卡
           </button>
         </footer>
@@ -178,7 +178,7 @@ function AddFiles({ disabled }: { disabled: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button type="button" class="stn-imp-add" disabled={disabled} onClick={() => ref.current?.click()}>
+      <button data-stn-intent="add" type="button" class="stn-imp-add" disabled={disabled} onClick={() => ref.current?.click()}>
         <i class="fa-solid fa-plus fa-fw" /> 添加文件
       </button>
       <input ref={ref} type="file" multiple accept={IMPORT_ACCEPT} style={{ display: 'none' }} onChange={(e) => {
@@ -352,7 +352,7 @@ function SameName({ it, onChange }: { it: ImportItem; onChange: (patch: Partial<
         <CheckRow label="更新原来那张卡" detail="聊天记录都保留。你在酒馆里改过的卡内容会被新卡盖掉。不勾就另存一张。"
           checked={!!it.replace} onChange={(v) => onChange({ replace: v ? list[0].avatar : '' })} />
         {it.replace && list.length > 1 && (
-          <select class="text_pole stn-input stn-imp-which" aria-label="更新哪一张" value={it.replace} onChange={(e) => onChange({ replace: (e.currentTarget as HTMLSelectElement).value })}>
+          <select data-stn-part="field" class="text_pole stn-input stn-imp-which" aria-label="更新哪一张" value={it.replace} onChange={(e) => onChange({ replace: (e.currentTarget as HTMLSelectElement).value })}>
             {list.map((c) => <option key={c.avatar} value={c.avatar}>{c.label || c.avatar}</option>)}
           </select>
         )}
@@ -374,13 +374,13 @@ function SourceFields({ src, set, count }: { src: Source; set: (s: Source) => vo
         <b>来源</b>
         <small>{count > 1 ? `会记在这次导入的 ${count} 个东西上，以后在全局工具箱和角色档案里能看到` : '以后在全局工具箱和角色档案里能看到'}</small>
       </div>
-      <div class="stn-form-row"><small class="stn-muted stn-source-k">作者</small><input class="text_pole stn-input" placeholder="作者名字" value={src.author} onInput={(e) => set({ ...src, author: (e.currentTarget as HTMLInputElement).value })} /></div>
+      <div class="stn-form-row"><small class="stn-muted stn-source-k">作者</small><input data-stn-part="field" class="text_pole stn-input" placeholder="作者名字" value={src.author} onInput={(e) => set({ ...src, author: (e.currentTarget as HTMLInputElement).value })} /></div>
       <div class="stn-form-row">
-        <input class="text_pole stn-input stn-w-label" placeholder="名称，如：发布帖" value={src.linkLabel} onInput={(e) => set({ ...src, linkLabel: (e.currentTarget as HTMLInputElement).value })} />
-        <input class="text_pole stn-input" placeholder="链接，比如 discord.com/channels/…" value={src.url} onInput={(e) => set({ ...src, url: (e.currentTarget as HTMLInputElement).value })} />
+        <input data-stn-part="field" class="text_pole stn-input stn-w-label" placeholder="名称，如：发布帖" value={src.linkLabel} onInput={(e) => set({ ...src, linkLabel: (e.currentTarget as HTMLInputElement).value })} />
+        <input data-stn-part="field" class="text_pole stn-input" placeholder="链接，比如 discord.com/channels/…" value={src.url} onInput={(e) => set({ ...src, url: (e.currentTarget as HTMLInputElement).value })} />
       </div>
       {bad && <small class="stn-warn-text">这不像一个网址。</small>}
-      <textarea class="text_pole stn-textarea" rows={2} placeholder="备注：推荐设置、这一版改了什么、怎么用" value={src.notes} onInput={(e) => set({ ...src, notes: (e.currentTarget as HTMLTextAreaElement).value })} />
+      <textarea data-stn-part="field" class="text_pole stn-textarea" rows={2} placeholder="备注：推荐设置、这一版改了什么、怎么用" value={src.notes} onInput={(e) => set({ ...src, notes: (e.currentTarget as HTMLTextAreaElement).value })} />
     </div>
   );
 }
@@ -518,8 +518,8 @@ export function ImportDialog() {
 
   return (
     <>
-      <div class="stn-sheet-backdrop stn-imp-backdrop" onMouseDown={() => { if (!busy) closeImport(); }} {...dropHandlers} />
-      <section class="stn-sheet stn-scope stn-imp" role="dialog" aria-label="导入" {...dropHandlers}>
+      <div data-stn-part="overlay" class="stn-sheet-backdrop stn-imp-backdrop" onMouseDown={() => { if (!busy) closeImport(); }} {...dropHandlers} />
+      <section data-stn-part="dialog" data-stn-frame="viewport" class="stn-sheet stn-scope stn-imp" role="dialog" aria-label="导入" {...dropHandlers}>
         <TitleBar class="stn-sheet-bar" icon="fa-file-import" title={`导入 ${items.length} 个文件`} closeLabel="取消" disabled={busy} onClose={closeImport} />
         <div class="stn-sheet-body">
           {main && (
@@ -556,7 +556,7 @@ export function ImportDialog() {
               解析这张 NAI 原图
             </button>
           ) : (
-            <button type="button" class="stn-btn stn-btn-primary" disabled={busy || !usable.length} onClick={go}>{busy ? '正在导入…' : `导入 ${usable.length} 个`}</button>
+            <button data-stn-intent="import" type="button" class="stn-btn stn-btn-primary" disabled={busy || !usable.length} onClick={go}>{busy ? '正在导入…' : `导入 ${usable.length} 个`}</button>
           )}
         </footer>
       </section>

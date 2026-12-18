@@ -497,7 +497,7 @@ function IllustCard({
     },
     { icon: 'fa-user-check', text: busyAvatar ? '正在设为头像…' : '设为当前 User 头像', onClick: () => { void onUseAvatar(); } },
     { icon: 'fa-images', text: '加入当前 User 头像轮换池', onClick: () => { void addIllustrationToUserRotation(item.imageUrl, item.plan.captionZh); } },
-    { icon: 'fa-user-plus', text: '用此图新建 User 人设', onClick: () => { void createNewUserPersonaFromIllustration(item.imageUrl); } },
+    { icon: 'fa-user-plus', intent: 'create', text: '用此图新建 User 人设', onClick: () => { void createNewUserPersonaFromIllustration(item.imageUrl); } },
     { icon: 'fa-wand-magic-sparkles', text: '解析此图画师串与参数', onClick: () => { void onInspectImage(); } },
     {
       icon: 'fa-left-right',
@@ -514,11 +514,11 @@ function IllustCard({
       : []),
     {
       icon: 'fa-shield-halved',
-      text: '去元数据纯净下载（防扒串）',
+      intent: 'download', text: '去元数据纯净下载（防扒串）',
       onClick: () => { void downloadCleanImage(item.imageUrl, item.plan.captionZh || 'illust'); },
     },
-    { icon: 'fa-download', text: '下载保存原图（含参数）', onClick: () => downloadOriginalImage(item.imageUrl, item.plan.captionZh || 'illust') },
-    { icon: 'fa-trash-can', text: '从本楼移除并清理原图', danger: true, onClick: () => { void removeIllustrationAndFile(messageId, item.id, { deleteDiskFile: true }); } },
+    { icon: 'fa-download', intent: 'download', text: '下载保存原图（含参数）', onClick: () => downloadOriginalImage(item.imageUrl, item.plan.captionZh || 'illust') },
+    { icon: 'fa-trash-can', intent: 'delete', text: '从本楼移除并清理原图', danger: true, onClick: () => { void removeIllustrationAndFile(messageId, item.id, { deleteDiskFile: true }); } },
   ];
 
   const oaiKnownModels = OAI_IMAGE_MODELS.map((m) => m.id as string);
@@ -528,7 +528,7 @@ function IllustCard({
 
   return (
     <figure
-      class={`stm-illust-card fit-${wideFit} ${cardBusy ? 'is-regenerating' : ''} ${isBonusCard ? 'is-bonus-frame' : ''}`}
+      data-stn-part="artwork" class={`stm-illust-card fit-${wideFit} ${cardBusy ? 'is-regenerating' : ''} ${isBonusCard ? 'is-bonus-frame' : ''}`}
       data-illust-id={item.id}
     >
       <div
@@ -587,7 +587,7 @@ function IllustCard({
                 <i class={`fa-solid fa-rotate-right ${cardBusy ? 'fa-spin' : ''}`} />
                 <span>重绘</span>
               </button>
-              <button
+              <button data-stn-intent="download" data-stn-part="icon"
                 type="button"
                 class="stm-img-act-btn"
                 title={cfg.cleanDownloadByDefault ? '去元数据纯净下载（已开启快捷下载默认去元）' : '下载保存原图（可在 ⋯ 菜单选去元数据纯净下载）'}
@@ -743,7 +743,7 @@ function IllustCard({
           </div>
 
           <div class="stm-card-quota-acts">
-            <button
+            <button data-stn-intent="refresh" data-stn-part="icon"
               type="button"
               class="stn-iconbtn stm-nai-q-refresh"
               disabled={quotaLoading}
@@ -753,7 +753,7 @@ function IllustCard({
             >
               <i class={`fa-solid fa-rotate ${quotaLoading ? 'fa-spin' : ''}`} />
             </button>
-            <button
+            <button data-stn-part="icon"
               type="button"
               class="stn-iconbtn stm-nai-q-refresh"
               title="收起额度详情"
@@ -775,7 +775,7 @@ function IllustCard({
                 <span>{cardBusy}</span>
               </div>
               <div class="stm-floor-busy-acts">
-                <button
+                <button data-stn-intent="stop"
                   type="button"
                   class="stn-btn stn-btn-small stm-stop-btn"
                   title="立即停止本次重绘"
@@ -793,7 +793,7 @@ function IllustCard({
                 <span>重新生成未完成：{cardErr}</span>
               </div>
               <div class="stm-floor-err-btns">
-                <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={onQuickRegenerate}>重试重绘</button>
+                <button data-stn-intent="retry" type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={onQuickRegenerate}>重试重绘</button>
                 <button type="button" class="stn-btn stn-btn-small" onClick={() => setEditing(true)}>微调参数</button>
                 <button type="button" class="stn-btn stn-btn-small stn-btn-quiet" onClick={clearCardErr}>关闭提示</button>
               </div>
@@ -827,7 +827,7 @@ function IllustCard({
                   ))}
                 </select>
                 {rewriting
-                  ? <button type="button" class="stn-btn stn-btn-small" onClick={stopRewrite}>停止改词</button>
+                  ? <button data-stn-intent="stop" type="button" class="stn-btn stn-btn-small" onClick={stopRewrite}>停止改词</button>
                   : <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={!!cardBusy}
                       onClick={() => void refine(false)}><i class="fa-solid fa-wand-magic-sparkles" /> AI 重写</button>}
               </div>
@@ -910,10 +910,10 @@ function IllustCard({
             <input class="text_pole" value={captionZh} onInput={(e) => setCaptionZh((e.currentTarget as HTMLInputElement).value)} />
           </label>
           {cast !== 'scenery' && presentChars.length > 0 && (
-            <div class="stm-sel-chars-box" style={{ marginBottom: '6px' }}>
+            <div data-stn-part="subsection" class="stm-sel-chars-box" style={{ marginBottom: '6px' }}>
               <div class="stm-sel-chars-head">
                 <span>出场人物与神态动作（直接写入对应角色分区）</span>
-                <button
+                <button data-stn-intent="create"
                   type="button"
                   class="stm-subapi-cfg-btn"
                   onClick={() => updatePresentCharsSynced([...presentChars, { name: '', dynamicTags: 'looking at viewer' }])}
@@ -952,7 +952,7 @@ function IllustCard({
                         );
                       }}
                     />
-                    <button
+                    <button data-stn-intent="remove" data-stn-part="icon"
                       type="button"
                       class="stm-sel-char-del"
                       title="移除此人物分槽"
@@ -1006,7 +1006,7 @@ function IllustCard({
               <summary>查看重绘将发送给 {liveAssembledPreview.sceneChoice?.backend ?? cfg.backend} 的实时合成提示词</summary>
               {liveAssembledPreview.sceneChoice && <small>{liveAssembledPreview.sceneChoice.adult ? 'NSFW' : 'SFW'} · {liveAssembledPreview.sceneChoice.model} · {liveAssembledPreview.sceneChoice.styleName} · 命中 {liveAssembledPreview.sceneChoice.matched.join(' / ') || '无'}</small>}
               {liveAssembledPreview.characterPrompts.length > 0 ? (
-                <div class="stm-sel-preview-box">
+                <div data-stn-part="subsection" class="stm-sel-preview-box">
                   <div>
                     <b>全局底包 (Base Prompt)：</b>
                     <code>{liveAssembledPreview.basePrompt}</code>
@@ -1063,7 +1063,7 @@ function FloorStatusBox({ messageId }: { messageId: number }) {
             <span>{busy}</span>
           </div>
           <div class="stm-floor-busy-acts">
-            <button
+            <button data-stn-intent="stop"
               type="button"
               class="stn-btn stn-btn-small stm-stop-btn"
               title="立即停止本楼正在进行的生图"
@@ -1091,7 +1091,7 @@ function FloorStatusBox({ messageId }: { messageId: number }) {
             <span>{unconfirmed ? err : '生图未完成：' + err}</span>
           </div>
           <div class="stm-floor-err-btns">
-            <button type="button" class="stn-btn stn-btn-small stn-btn-primary"
+            <button data-stn-intent="retry" type="button" class="stn-btn stn-btn-small stn-btn-primary"
               onClick={() => { void retryFloorIllustration(messageId, retryCount > 0); }}>
               {retryCount ? `重试未完成的盲盒（${retryCount} 张）` : '重试生图'}
             </button>
@@ -1188,7 +1188,7 @@ export function IllustLightbox() {
   };
 
   return (
-    <div class="stm-lightbox stn-scope" role="dialog" aria-modal="true" aria-label={liveItem.plan.captionZh || '插图预览'} onClick={closeLb}>
+    <div data-stn-part="viewer" class="stm-lightbox stn-scope" role="dialog" aria-modal="true" aria-label={liveItem.plan.captionZh || '插图预览'} onClick={closeLb}>
       <div class="stm-lightbox-inner" onClick={(e) => e.stopPropagation()}>
         <div class="stm-lightbox-stage">
           <img src={liveItem.imageUrl} alt={liveItem.plan.captionZh} referrerPolicy="no-referrer" />
@@ -1233,11 +1233,11 @@ export function IllustLightbox() {
             <button type="button" class="stn-btn stn-btn-small" onClick={() => { void setIllustrationAsCurrentUserAvatar(liveItem.imageUrl); }}>
               <i class="fa-solid fa-user-check" /> 设为当前 User 头像
             </button>
-            <button type="button" class="stn-btn stn-btn-small" title="加入当前 User 的轮换池，不替换头像"
+            <button data-stn-intent="add" type="button" class="stn-btn stn-btn-small" title="加入当前 User 的轮换池，不替换头像"
               onClick={() => { void addIllustrationToUserRotation(liveItem.imageUrl, liveItem.plan.captionZh); }}>
               <i class="fa-solid fa-images" /> 加入头像轮换池
             </button>
-            <button
+            <button data-stn-intent="download"
               type="button"
               class="stn-btn stn-btn-small"
               title="抹除文件头块与透明通道/RGB隐写水印，导出安全晒图用纯净 PNG"
@@ -1245,11 +1245,11 @@ export function IllustLightbox() {
             >
               <i class="fa-solid fa-shield-halved" /> 去元下载
             </button>
-            <button type="button" class="stn-btn stn-btn-small" onClick={() => downloadOriginalImage(liveItem.imageUrl, liveItem.plan.captionZh || 'illust')}>
+            <button data-stn-intent="download" type="button" class="stn-btn stn-btn-small" onClick={() => downloadOriginalImage(liveItem.imageUrl, liveItem.plan.captionZh || 'illust')}>
               <i class="fa-solid fa-download" /> 下载原图
             </button>
             {lbCtx && (
-              <button
+              <button data-stn-intent="delete"
                 type="button"
                 class="stn-btn stn-btn-small stm-stop-btn"
                 onClick={() => {

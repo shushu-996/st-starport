@@ -6,7 +6,7 @@
 import { LOOK_NAME } from '../copy';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { APP_NAME, confirmBox, confirmText, ctx, currentCharacter, loaded, toast } from '../../st/st';
-import { panelOpen } from '../Panel';
+import { closePanelThen } from '../Panel';
 import { bgFiles, chatUploads, currentChatBg, CUSTOM_BG, AVATAR_BG, loadBgFiles, lockedFile, setChatBg, uploadChatBg } from '../../look/chatBg';
 import { apiLabel, archiveTarget, archiveVersion, cardInfo, checkWorld, ensureFullCharacter, findChar, importCardWorld, invalidateWorldBookCounts, presetApi, setCardTheme, thumbnailUrl, updateCardBook, worldNames, type CardInfo } from '../../tools/cards/cards';
 import { decodeWardrobeSnapKey } from '../../core/ecosystem';
@@ -129,11 +129,11 @@ function CardBook({ info }: { info: CardInfo }) {
         <div class="stn-pick-hint">
           {taken
             ? <>已有一本同名世界书「{w.importName}」，所以没有自动导入。 <button class="stn-btn stn-btn-small" disabled={busy} onClick={overwrite}>用角色卡版本覆盖当前世界书</button></>
-            : <button class="stn-btn stn-btn-small stn-btn-primary" disabled={busy} onClick={() => run(() => importCardWorld(info.avatar))}>{busy ? '正在导入…' : '导入'}</button>}
+            : <button data-stn-intent="import" class="stn-btn stn-btn-small stn-btn-primary" disabled={busy} onClick={() => run(() => importCardWorld(info.avatar))}>{busy ? '正在导入…' : '导入'}</button>}
         </div>
       )}
       {differs && d && (
-        <div class="stn-warn stn-book-diff">
+        <div data-stn-part="card" data-stn-frame="focus" class="stn-warn stn-book-diff">
           <div class="stn-book-diff-t"><i class="fa-solid fa-book-open" aria-hidden="true" /> 世界书版本不一致</div>
           <div>角色卡「{info.name}」自带的世界书与当前版本不同。</div>
           <div class="stn-book-diff-tbl">
@@ -286,7 +286,7 @@ function IllustSetupRow({ info }: { info: CardInfo }) {
       onClose={() => setOpen(false)}
       above={
         <div class="stn-menu-scope">
-          <div class="stn-tabs" role="tablist">
+          <div data-stn-part="segments" class="stn-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={menuTab === 'gpt'} class={menuTab === 'gpt' ? 'active' : ''} onClick={() => setMenuTab('gpt')}>
               GPT / Image-2
             </button>
@@ -641,8 +641,7 @@ export function CardPage({ avatar: forced, embedded, page }: { avatar?: string; 
         <p>先打开一张角色卡，这里会显示它的配套环境。</p>
         <div class="stn-empty-actions">
           <button type="button" class="stn-btn" onClick={() => {
-            (document.querySelector('#option_close_chat') as HTMLElement | null)?.click();
-            panelOpen.value = false;
+            closePanelThen(() => document.querySelector<HTMLElement>('#option_close_chat')?.click());
           }}>去角色书架</button>
         </div>
       </Empty>
@@ -731,7 +730,7 @@ function CurrentHero({ info }: LocalProps) {
         <div class="stm-current-meta">
           <div class="stm-current-name">
             <b title={info.name}>{info.name}</b>
-            <button type="button" class="stm-current-icon" aria-label="角色卡管理" aria-haspopup="dialog" onClick={() => openCurrent({ id: 'manage' })}>
+            <button data-stn-part="icon" type="button" class="stm-current-icon" aria-label="角色卡管理" aria-haspopup="dialog" onClick={() => openCurrent({ id: 'manage' })}>
               <i class="fa-solid fa-ellipsis" aria-hidden="true" />
             </button>
           </div>
@@ -742,7 +741,7 @@ function CurrentHero({ info }: LocalProps) {
               <i class="fa-solid fa-chevron-right" aria-hidden="true" />
             </button>
           </div>
-          <button type="button" class="stm-current-tags" onClick={() => openCurrent({ id: 'remarks' })}>
+          <button type="button" data-stn-action="tool" class="stm-current-tags" onClick={() => openCurrent({ id: 'remarks' })}>
             {info.tags.length ? info.tags.map((tag) => '# ' + tag).join('　') : '备注与来源'}
           </button>
         </div>

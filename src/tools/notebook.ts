@@ -30,7 +30,7 @@ import {
   type Any,
 } from '../st/st';
 import { markDeleted } from '../st/store';
-import { panelOpen } from '../ui/Panel';
+import { closePanel } from '../ui/Panel';
 import { closeSheet, openGlobal, openView } from '../ui/views';
 
 export type NotebookSubTab = 'memos' | 'quotes';
@@ -217,7 +217,7 @@ export function insertMemoIntoChatInput(
   // 窄屏/手机上自动收起遮罩抽屉，方便玩家立刻看到并发送输入框里的内容
   closeSheet();
   if (typeof window !== 'undefined' && (window.innerWidth || 1280) <= 1000) {
-    panelOpen.value = false;
+    closePanel();
   }
 
   requestAnimationFrame(() => {
@@ -349,7 +349,7 @@ function scrollFloorIntoView(floor: number): boolean {
   if (!el) return false;
   closeSheet();
   if ((window.innerWidth || 1280) <= 1000) {
-    panelOpen.value = false;
+    closePanel();
   }
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const textEl = el.querySelector<HTMLElement>('.mes_text') ?? el;

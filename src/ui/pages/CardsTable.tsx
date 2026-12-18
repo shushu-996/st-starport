@@ -214,7 +214,7 @@ function AddPick({ r, k }: { r: Row; k: PickKey }) {
   return (
     <Popup title={`「${r.name}」的${k === 'persona' ? COL.persona : `专用${COL[k]}`}`} open={open} onClose={close} options={open ? pickOptions(k, source, pick) : []} fixed cls="stn-ct-addpick"
       bottom={k === 'model' ? <><MenuHead>列表里没有，手动填写</MenuHead><ModelForm initial={{ source, model: '' }} onUse={(m) => pick(m, m.model)} /></> : undefined}>
-      <button type="button" class="stn-ct-add" aria-expanded={open} aria-haspopup="listbox" onClick={() => setOpen(!open)}>
+      <button type="button" data-stn-action="tool" class="stn-ct-add" aria-expanded={open} aria-haspopup="listbox" onClick={() => setOpen(!open)}>
         <i class="fa-solid fa-plus" aria-hidden="true" /> {PICK_LABEL[k]}
       </button>
     </Popup>
@@ -228,7 +228,7 @@ function Pill({ text, onRemove, tone, sub, full }: { text: string; onRemove?: ()
     <span class="stn-ct-cellitem">
       <span class={`stn-ct-pill ${tone ? `tone-${tone}` : ''}`}>
         <span class="stn-ct-pill-text" title={full ?? text}>{text}</span>
-        {onRemove && <button type="button" class="stn-ct-x" title={`取消专用「${text}」`} aria-label={`取消专用「${text}」`} onClick={(e) => { e.stopPropagation(); onRemove(); }}><i class="fa-solid fa-xmark" /></button>}
+        {onRemove && <button data-stn-intent="remove" data-stn-part="icon" type="button" class="stn-ct-x" title={`取消专用「${text}」`} aria-label={`取消专用「${text}」`} onClick={(e) => { e.stopPropagation(); onRemove(); }}><i class="fa-solid fa-xmark" /></button>}
       </span>
       {sub && <small class={`stn-ct-sub ${tone ? `tone-${tone}` : ''}`}>{sub}</small>}
     </span>
@@ -436,8 +436,8 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
     onClick={()=>{setPicking(!picking);setPicked(new Set());}}>{picking?'完成':'多选'}</button>;
   const folderActions=currentFolder && !picking && <div class="stn-ct-batch">
     <b>{currentFolder.name}</b>
-    <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={()=>importIntoFolder('character',currentFolder.name)}>导入到本组</button>
-    <button type="button" class="stn-btn stn-btn-small" disabled={busy || !currentFolder.count} onClick={()=>void runBatch(false,rows.filter(r=>currentFolder.avatars.has(r.avatar)))}>导出本组</button>
+    <button data-stn-intent="import" type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={()=>importIntoFolder('character',currentFolder.name)}>导入到本组</button>
+    <button data-stn-intent="export" type="button" class="stn-btn stn-btn-small" disabled={busy || !currentFolder.count} onClick={()=>void runBatch(false,rows.filter(r=>currentFolder.avatars.has(r.avatar)))}>导出本组</button>
   </div>;
   const batchBar = picking && <div class="stn-ct-batch">
     <span>已选 {selected.length} / {shown.length}</span>
@@ -447,11 +447,11 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
       const folder=await askText('输入已有或新建分类名称','','加入分类');
       if(folder)setCardsFolderMembership(selected.map(r=>r.avatar),folder,true);
     }}>加入分类</button>
-    <button class="stn-btn stn-btn-small" disabled={busy || !selected.length} onClick={()=>void runBatch(false)}>导出</button>
-    <button class="stn-btn stn-btn-small stn-btn-danger" disabled={busy || !selected.length} onClick={()=>void runBatch(true)}>删除</button>
+    <button data-stn-intent="export" class="stn-btn stn-btn-small" disabled={busy || !selected.length} onClick={()=>void runBatch(false)}>导出</button>
+    <button data-stn-intent="delete" class="stn-btn stn-btn-small stn-btn-danger" disabled={busy || !selected.length} onClick={()=>void runBatch(true)}>删除</button>
   </div>;
   const choices = picking && visible.map(r=><label key={r.avatar} class="stn-ct-choice">
-    <input type="checkbox" checked={picked.has(r.avatar)} disabled={busy} onChange={e=>{
+    <input data-stn-part="check" type="checkbox" checked={picked.has(r.avatar)} disabled={busy} onChange={e=>{
       const next = new Set(picked);
       if (e.currentTarget.checked) next.add(r.avatar); else next.delete(r.avatar);
       setPicked(next);
@@ -462,35 +462,35 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
     return (
       <div class="stn-page stn-ct stn-ct-mobile">
         <div class="stn-ct-mobile-content" inert={drawerOpen}>
-          {popup && <div class="stn-ct-pop-scrim" onClick={() => setPopup(null)} />}
-          <div class="stn-ct-mobile-tools" data-stn-bookmark="current">
+          {popup && <div data-stn-part="overlay" class="stn-ct-pop-scrim" onClick={() => setPopup(null)} />}
+          <div class="stn-ct-mobile-tools" data-stn-frame="head" data-stn-bookmark="current">
             <div class="stn-ct-mobile-toolbar">
-              <button type="button" class="stn-ct-trigger stn-ct-folder-trigger" aria-expanded={popup === 'folders'} onClick={() => setPopup(popup === 'folders' ? null : 'folders')}>
+              <button data-stn-part="filter" type="button" class="stn-ct-trigger stn-ct-folder-trigger" aria-expanded={popup === 'folders'} onClick={() => setPopup(popup === 'folders' ? null : 'folders')}>
                 <i class="fa-solid fa-folder" aria-hidden="true" />
                 <span>{currentFolder?.name ?? (folderFilter === '' ? '未归类' : '全部角色')} ({currentFolder?.count ?? (folderFilter === '' ? folderInfo.uncategorizedCount : rows.length)})</span>
                 <i class="fa-solid fa-angle-down" aria-hidden="true" />
               </button>
-              <button type="button" class="stn-ct-trigger" onClick={() => { void openImport(); }}>导入</button>
-              <button type="button" class="stn-ct-trigger" onClick={manageFolders}>分类整理</button>
+              <button data-stn-intent="import" type="button" class="stn-ct-trigger" onClick={() => { void openImport(); }}>导入</button>
+              <button data-stn-intent="organize" type="button" class="stn-ct-trigger" onClick={manageFolders}>分类整理</button>
               <button type="button" class="stn-ct-trigger" onClick={() => openNativeDrawerFromSheet('characters')}>原生 ↗</button>
             </div>
             <div class="stn-ct-mobile-toolbar">
               <SearchBox label="搜索角色" value={q} onInput={search} />
               {toggle}
-              <button type="button" class="stn-ct-trigger stn-ct-sort-trigger" aria-expanded={popup === 'sort'} onClick={() => setPopup(popup === 'sort' ? null : 'sort')}>
+              <button data-stn-part="filter" type="button" class="stn-ct-trigger stn-ct-sort-trigger" aria-expanded={popup === 'sort'} onClick={() => setPopup(popup === 'sort' ? null : 'sort')}>
                 <i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true" /> {SHORT_SORT[sort]} <i class="fa-solid fa-angle-down" aria-hidden="true" />
               </button>
             </div>
             {popup === 'folders' && <FolderPicker info={folderInfo} selected={folderFilter} onPick={selectFolder} onManage={manageFolders} />}
-            {popup === 'sort' && <div class="stn-ct-pop stn-ct-sort-pop" style={{ maxHeight: 'calc(var(--stn-full-vh, 100svh) - 152px)', overflowY: 'auto' }}>
+            {popup === 'sort' && <div data-stn-part="menu" class="stn-ct-pop stn-ct-sort-pop" style={{ maxHeight: 'calc(var(--stn-full-vh, 100svh) - 152px)', overflowY: 'auto' }}>
               {(Object.keys(SORT_TEXT) as Sort[]).map((key) => (
-                <button type="button" key={key} class="stn-ct-option" aria-pressed={key === sort} onClick={() => setSort(key)}>
+                <button type="button" key={key} data-stn-part="option" class="stn-ct-option" aria-pressed={key === sort} onClick={() => setSort(key)}>
                   <span>{SORT_TEXT[key]}</span>{key === sort && <span aria-hidden="true">✓</span>}
                 </button>
               ))}
             </div>}
           </div>
-          <button type="button" class="stn-ct-defaults" aria-haspopup="dialog" onClick={() => setDrawer({ kind: 'global' })}>
+          <button type="button" data-stn-frame="body" class="stn-ct-defaults" aria-haspopup="dialog" onClick={() => setDrawer({ kind: 'global' })}>
             <b>全局默认</b>
             <span class="stn-ct-default-values">{[defaults.preset, defaults.model, defaults.persona, defaults.theme].filter(Boolean).join(' · ')}</span>
             <small>{shown.length} 张卡</small>
@@ -498,7 +498,7 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
           </button>
           {notice}
           {folderActions}{batchBar}
-          <div class="stn-ct-list" ref={list}>
+          <div class="stn-ct-list" data-stn-frame="card" ref={list}>
             {!visible.length && <Empty>没有符合的角色。</Empty>}
             {picking ? choices : visible.map((r) => <MobileCard key={r.avatar} row={r} onOpen={openCard} />)}
             {remaining > 0 && <div class="stn-ct-more-cards" ref={sentinel}>
@@ -531,10 +531,10 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
         </div>
         <div class="stm-table-head-acts">
           {toggle}
-          <button type="button" class="stm-ghost-pill" title="打开星航台导入窗口" onClick={() => { void openImport(); }}>
+          <button data-stn-intent="import" type="button" class="stm-ghost-pill" title="打开星航台导入窗口" onClick={() => { void openImport(); }}>
             <i class="fa-solid fa-file-import" aria-hidden="true" /> 导入
           </button>
-          <button type="button" class="stm-ghost-pill primary" onClick={manageFolders}>
+          <button data-stn-intent="organize" type="button" class="stm-ghost-pill primary" onClick={manageFolders}>
             <i class="fa-solid fa-folder-tree" aria-hidden="true" /> 分类整理
           </button>
           <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('characters')}>
@@ -561,7 +561,7 @@ const SHORT_SORT: Record<Sort, string> = { custom: '专用在前', recent: '最�
 function SearchBox({ label, value, onInput, placeholder, icon = true }: {
   label: string; value: string; onInput: (value: string) => void; placeholder?: string; icon?: boolean;
 }) {
-  return <label class="stn-ct-quick-search">
+  return <label data-stn-part="search-box" class="stn-ct-quick-search">
     {icon && <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />}
     <SearchField type="search" aria-label={label} placeholder={placeholder ?? `${label}…`} value={value} onSearch={onInput} />
   </label>;
@@ -575,15 +575,15 @@ function FolderPicker({ info, selected, onPick, onManage }: { info: FolderInfo; 
     { name: '未归类', value: '', count: info.uncategorizedCount },
     ...info.folders.map((f) => ({ name: f.name, value: f.name, count: f.count })),
   ].filter((f) => searchKey(f.name).includes(key));
-  return <div class="stn-ct-pop stn-ct-folder-pop">
+  return <div data-stn-part="menu" class="stn-ct-pop stn-ct-folder-pop">
     <SearchBox label="搜索分类" value={query} onInput={setQuery} />
     <div class="stn-ct-pop-list">
-      {options.map((f) => <button type="button" key={JSON.stringify(f.value)} class="stn-ct-option" aria-pressed={f.value === selected} onClick={() => onPick(f.value)}>
+      {options.map((f) => <button type="button" key={JSON.stringify(f.value)} data-stn-part="option" class="stn-ct-option" aria-pressed={f.value === selected} onClick={() => onPick(f.value)}>
         <span>{f.name}</span><small>{f.count}</small>
       </button>)}
       {!options.length && <Empty>没有符合的分类。</Empty>}
     </div>
-    <button type="button" class="stn-ct-option stn-ct-settings" onClick={onManage}>
+    <button type="button" data-stn-part="option" class="stn-ct-option stn-ct-settings" onClick={onManage}>
       <span><i class="fa-solid fa-gear" aria-hidden="true" /> 打开分类整理</span><span aria-hidden="true">›</span>
     </button>
   </div>;
@@ -606,7 +606,7 @@ const MobileCard = memo(function MobileCard({ row: r, onOpen }: { row: Row; onOp
     r.worldCount > 0 && { label: '世界书', value: `${r.worldCount}项` },
     r.regexCount > 0 && { label: '正则', value: `${r.regexCount}项` },
   ].filter((chip) => !!chip);
-  const card = <button type="button" class={`stn-ct-card-row ${r.isCurrent ? 'current' : ''}`} aria-haspopup="dialog" onClick={() => onOpen(r.avatar)}>
+  const card = <button type="button" data-stn-part="list-row" class={`stn-ct-card-row ${r.isCurrent ? 'current' : ''}`} aria-haspopup="dialog" onClick={() => onOpen(r.avatar)}>
     <CardAvatar row={r} />
     <span class="stn-ct-card-text">
       <span class="stn-ct-card-title">
@@ -814,13 +814,13 @@ function CardsDrawer({ row: r, defaults, onClose }: { row?: Row; defaults: Retur
   }
 
   return <>
-    <div class="stn-ct-drawer-scrim" onClick={onClose} />
-    <section class="stn-ct-drawer" role="dialog" aria-modal="true" aria-label={title}>
+    <div data-stn-part="overlay" class="stn-ct-drawer-scrim" onClick={onClose} />
+    <section data-stn-frame="card" data-stn-part="drawer" class="stn-ct-drawer" role="dialog" aria-modal="true" aria-label={title}>
       <header class="stn-ct-drawer-head">
         {r && <CardAvatar row={r} />}
         <b>{title}</b>
         {r && <button type="button" class="stn-ct-link" onClick={() => openDetail({ kind: 'card', avatar: r.avatar }, GLOBAL_TAB_LABELS.cards)}>档案 ›</button>}
-        <button ref={close} type="button" class="stn-ct-link" aria-label="关闭" onClick={onClose}>×</button>
+        <button data-stn-part="icon" ref={close} type="button" class="stn-ct-link" aria-label="关闭" onClick={onClose}>×</button>
       </header>
       <div class="stn-ct-drawer-body">
         {r && <div class="stn-ct-config">
@@ -917,12 +917,12 @@ function ConfigPicker({ row, field, source, busy, back, onBack, onClose, onPick,
   const key = searchKey(q);
   const filtered = useMemo(() => key ? indexed.filter(({ terms }) => terms.some((term) => term.includes(key))) : indexed, [indexed, key]);
   const title = `选择${pickerLabel(field)}`;
-  return <section ref={sheet} class="stn-ct-drawer stn-ct-picker stm-modal-card stn-scope stn-picker-full"
+  return <section data-stn-frame="card" data-stn-part="drawer" ref={sheet} data-stn-dialog="picker" class="stn-ct-drawer stn-ct-picker stm-modal-card stn-scope stn-picker-full"
     role="dialog" aria-modal="true" aria-label={title}>
     <header class="stn-ct-drawer-head stn-ct-picker-head">
       <PickerBack buttonRef={back} label="返回配置" onClick={onBack} disabled={busy} />
       <b>{title} <small class="stn-picker-count">({filtered.length})</small></b>
-      <button type="button" class="stn-ct-link" aria-label="关闭" onClick={onClose}>×</button>
+      <button data-stn-part="icon" type="button" class="stn-ct-link" aria-label="关闭" onClick={onClose}>×</button>
     </header>
     {field === 'model' && <div class="stn-ct-picker-source">
       <small>当前接口：{source ? apiLabel(source) : '—'}</small>
@@ -934,7 +934,7 @@ function ConfigPicker({ row, field, source, busy, back, onBack, onClose, onPick,
     </div>
     <div ref={list} class="stn-ct-drawer-body">
       {filtered.slice(0, limit).map(({ option }) => <button type="button" key={option.key}
-        class={`stn-ct-option${option.persona ? ' stn-ct-persona-option' : ''}`}
+        data-stn-part="option" class={`stn-ct-option${option.persona ? ' stn-ct-persona-option' : ''}`}
         disabled={busy} aria-pressed={!!option.selected} onClick={option.onPick}>
         {option.persona ? <>
           <span class="stn-ct-list-avatar" aria-hidden="true">

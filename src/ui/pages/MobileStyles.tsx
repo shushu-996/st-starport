@@ -192,7 +192,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
   const inspect = () => {close(); onInspect();};
   return <section class="ms-styles" data-stn-bookmark="current">
     <header>
-      <button type="button" class="ms-fold-button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+      <button type="button" data-stn-part="fold-trigger" class="ms-fold-button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
         <b>画风预设</b>{!expanded && <small>{current.name}</small>}
       </button>
       <button type="button" class="ms-library" onClick={show}>
@@ -201,7 +201,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
     </header>
     {expanded && <>
     <div class="ms-current">
-      <strong>
+      <strong data-stn-part="artwork">
         <svg aria-hidden="true" viewBox="0 0 72 78" preserveAspectRatio="xMidYMid slice">
           <circle cx="49" cy="23" r="9" fill="#fff9df"/>
           <path fill="#fff" opacity=".74" d="M0 17q7-3 13 1 7-5 11 0 9-1 13 3H0zm31 12q10-4 13-1 7-6 15-2 8-1 13-3v7H31Z"/>
@@ -218,9 +218,9 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
       <button type="button" onClick={() => edit(current)}>编辑</button>
     </div>
     <div class="ms-tools" role="group" aria-label="画风导入导出">
-      <button type="button" onClick={onInspect}><IllustStudioIcon name="image"/>识图导入</button>
-      <button type="button" onClick={onImport}><IllustStudioIcon name="import"/>导入画风</button>
-      <button type="button" onClick={()=>onExport(current.id)}><IllustStudioIcon name="export"/>导出画风</button>
+      <button data-stn-intent="import" type="button" onClick={onInspect}><IllustStudioIcon name="image"/>识图导入</button>
+      <button data-stn-intent="import" type="button" onClick={onImport}><IllustStudioIcon name="import"/>导入画风</button>
+      <button data-stn-intent="export" type="button" onClick={()=>onExport(current.id)}><IllustStudioIcon name="export"/>导出画风</button>
     </div>
     <div class="ms-quick">
       <div><IllustStudioIcon name="star" size={14}/>收藏与最近常用</div>
@@ -234,12 +234,12 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
     </>}
     {open && <IllustMobileSheet full className="sp-im-style-library" title={`画风预设库 (${presets.length})`} onClose={close} busy={exporting}
       actions={<>
-        <button type="button" class="sp-im-btn primary sm" onClick={()=>edit()}>+ 新建</button>
+        <button data-stn-intent="create" type="button" class="sp-im-btn primary sm" onClick={()=>edit()}>+ 新建</button>
         <button type="button" class="sp-im-btn icon" aria-label="画风库选项" aria-expanded={libraryMenu} onClick={()=>setLibraryMenu(!libraryMenu)}>···</button>
       </>}>
-      {libraryMenu && <div class="sp-im-chips" style={{background:'var(--im-card)',padding:8,borderRadius:12}}>
-        <button type="button" class="sp-im-btn sm" onClick={inspect}>识图导入</button>
-        <button type="button" class="sp-im-btn sm" onClick={()=>{close();onImport();}}>勾选导入 JSON/ZIP</button>
+      {libraryMenu && <div data-stn-part="tools" data-stn-frame="none" class="sp-im-chips" style={{background:'var(--im-card)',padding:8,borderRadius:12}}>
+        <button data-stn-intent="import" type="button" class="sp-im-btn sm" onClick={inspect}>识图导入</button>
+        <button data-stn-intent="import" type="button" class="sp-im-btn sm" onClick={()=>{close();onImport();}}>勾选导入 JSON/ZIP</button>
         <button type="button" class="sp-im-btn sm" onClick={()=>{setLibraryMenu(false);setBatch(batch?undefined:new Set());}}>
           {batch?'退出多选':'勾选导出 / 批量'}
         </button>
@@ -256,24 +256,24 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
         {filterTabs.map(([id,label])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}
       </div>
       {(libraryMenu || otherFilter) && <div class="sp-im-row">
-        <select class="sp-im-input" aria-label="来源与标签" value={otherFilter ? filter : 'all'} onChange={e => setFilter(e.currentTarget.value)}>
+        <select data-stn-part="filter" class="sp-im-input" aria-label="来源与标签" value={otherFilter ? filter : 'all'} onChange={e => setFilter(e.currentTarget.value)}>
           <option value="all">来源与标签：全部</option>
           {presets.some(p => resolveStylePresetSource(p) === 'baibai') && <option value="baibai">柏宝绘</option>}
           {presets.some(p => resolveStylePresetSource(p) === 'chatu8') && <option value="chatu8">智绘姬</option>}
           {[...new Set(presets.flatMap(p => p.tags || []))].map(tag => <option key={tag} value={'tag:'+tag}>#{tag}</option>)}
         </select>
-        <button type="button" class="sp-im-link" onClick={()=>{close();onExport();}}>自建库备份</button>
+        <button data-stn-intent="backup" type="button" class="sp-im-link" onClick={()=>{close();onExport();}}>自建库备份</button>
       </div>}
       {batch && <div class="sp-im-between sp-im-style-batch">
         <b>已选 {batch.size} 套画风</b>
-        <button type="button" class="sp-im-btn primary sm" disabled={exporting||!batch.size} onClick={()=>void exportBatch()}>{exporting?'打包中…':'导出 ZIP'}</button>
+        <button data-stn-intent="export" type="button" class="sp-im-btn primary sm" disabled={exporting||!batch.size} onClick={()=>void exportBatch()}>{exporting?'打包中…':'导出 ZIP'}</button>
         <button type="button" class="sp-im-btn sm" disabled={exporting} onClick={()=>setBatch(undefined)}>退出</button>
       </div>}
       <div class={list?'sp-im-styles-list':'sp-im-styles-grid'}>
         {shown.map(p=>{
           const active = p.id === current.id;
           const builtin = BUILTIN_STYLE_PRESETS.some(b=>b.id===p.id);
-          return <article key={p.id} aria-current={active}>
+          return <article data-stn-frame="card" key={p.id} aria-current={active}>
             <button type="button" class="sp-im-style-pick" onClick={()=>select(p.id)}
               aria-label={(batch?'选择':'使用')+p.name} aria-pressed={batch?batch.has(p.id):active}>
               {batch && <span class="sp-im-style-check" aria-hidden="true">{batch.has(p.id)?'✓':''}</span>}
@@ -293,18 +293,18 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
     </IllustMobileSheet>}
     {draft && <IllustMobileSheet key={draft.value.id} full className="sp-im-style-editor"
       title={draft.fresh?'新建画风预设':'编辑画风预设'} busy={saving} onClose={()=>setDraft(undefined)}
-      actions={!draft.fresh && <button type="button" class="sp-im-btn" disabled={cannotSave}
+      actions={!draft.fresh && <button data-stn-intent="copy" type="button" class="sp-im-btn" disabled={cannotSave}
         onClick={()=>void save('copy')}>复制副本</button>}
       footer={<>
         {saveError && <div role="alert">{saveError}</div>}
         {!draft.fresh && !BUILTIN_STYLE_PRESETS.some(p=>p.id===draft.value.id)
-          ? <button type="button" class="sp-im-btn danger" disabled={saving} onClick={()=>setRemoving(true)}>删除</button>
+          ? <button data-stn-intent="delete" type="button" class="sp-im-btn danger" disabled={saving} onClick={()=>setRemoving(true)}>删除</button>
           : <button type="button" class="sp-im-btn" disabled={saving} onClick={()=>setDraft(undefined)}>取消</button>}
-        <button type="button" class="sp-im-btn primary" disabled={cannotSave} onClick={()=>void save()}>
+        <button data-stn-intent="save" type="button" class="sp-im-btn primary" disabled={cannotSave} onClick={()=>void save()}>
           {saving?'保存中…':'保存画风'}
         </button>
       </>}>
-      <div class="sp-im-card" inert={saving}>
+      <div data-stn-part="card" class="sp-im-card" inert={saving}>
         <input type="file" hidden accept="image/*" ref={coverInput} onChange={e=>{
           const file = e.currentTarget.files?.[0];
           e.currentTarget.value = '';
@@ -317,7 +317,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
           activate:()=>void save('activate'),
         })}
         <label class="sp-im-check">
-          <input type="checkbox" checked={draft.favorite} onChange={e=>patchDraft({favorite:e.currentTarget.checked})}/>
+          <input data-stn-part="check" type="checkbox" checked={draft.favorite} onChange={e=>patchDraft({favorite:e.currentTarget.checked})}/>
           标星收藏（置顶显示在首页常用区）
         </label>
       </div>

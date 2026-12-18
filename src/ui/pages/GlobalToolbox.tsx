@@ -1,3 +1,4 @@
+import { ModuleArt } from '../ModuleArt';
 import { chooseExport } from '../exportFormat';
 import { exportLibrary } from '../../tools/batchArchive';
 import { AppearanceFoldActions } from './AppearanceFold';
@@ -7,9 +8,10 @@ import { ThemeCssEditor } from './ThemeCssEditor';
 import { autoCheckShop,shopUpdates } from '../../look/shopUpdates';
 import { ThemeShop } from './ThemeShop';
 import { openCurrent, resetCurrent } from '../current/navigation';
-import { fufuReady, headerLayout, headerLayouts, setHeaderLayout, paperId,setPaper,smoothPaper,setSmoothPaper } from '../../look/fufuPalette';
-import { paperLayout, paperStats } from '../../look/paperLayout';
-import { fufuActive, policyTick, pauseAvatars, pauseThoughts } from '../../look/storePolicy';
+import { currentMigration, requestedMigration } from '../../look/paperUpgrade';
+import { headerLayout, headerLayouts, setHeaderLayout, paperReading, paperProfile, legacyPaperLoaded } from '../../look/paperLayout';
+import { changePaperPalette, paperLayout, paperPalette, paperStats, paperTone, quietPaper } from '../../look/paperLayout';
+import { policyTick, pauseAvatars, pauseThoughts } from '../../look/storePolicy';
 import { ThoughtPicker } from './ThoughtPicker';
 import { floorOn, setFloorOn, timestampsOn, setTimestampsOn, timerOn, setTimerOn, tokensOn, setTokensOn, usageTick } from '../../tools/flow/usage';
 import { useVisibleTheme } from './useVisibleTheme';
@@ -21,7 +23,7 @@ import { selectedThemes } from '../../core/themeGroupPick';
 import { openPreviewBatch } from './ThemePreviewBatch';
 import { ThemeBackupManager } from './ThemeBackupManager';
 import { SheetDock } from '../SheetDock';
-import { registerCardLocalGuard } from './CardLocalNav';
+import { confirmDiscard, registerCardLocalGuard } from './CardLocalNav';
 import { BgShadeRow } from './BgShadeRow';
 import { WorldScanEngineCard } from './WorldScanEngineCard';
 /**
@@ -278,7 +280,7 @@ function DeleteOne({ kind, name, locked, note, onDeleted }: { kind: TrashKind; n
   return (
     <div class="stm-danger-foot">
       {kind === 'theme' && note && <small class="stn-muted">{note}</small>}
-      <button type="button" class="stn-btn stn-btn-small stn-btn-danger" disabled={busy} onClick={async () => {
+      <button data-stn-intent="delete" type="button" class="stn-btn stn-btn-small stn-btn-danger" disabled={busy} onClick={async () => {
         const ok = kind === 'theme' || await confirmText(`删除${label}「${name}」？`, `${note ? `${note}\n\n` : ''}删除前自动备份。删除后 15 秒内可撤销。`, '删除');
         if (!ok) return;
         setBusy(true);
@@ -291,7 +293,7 @@ function DeleteOne({ kind, name, locked, note, onDeleted }: { kind: TrashKind; n
 /** 详情工作台顶卡：标题、状态徽标与操作按钮收纳在同一张现代横幅卡内，告别裸标题 + 空灰盒堆叠。 */
 function DetailHead({ title, tags, note, actions, children }: { title: string; tags?: preact.ComponentChildren; note?: preact.ComponentChildren; actions?: preact.ComponentChildren; children?: preact.ComponentChildren }) {
   return (
-    <section class="stm-detail-hero-card">
+    <section data-stn-part="card" class="stm-detail-hero-card">
       <div class="stm-detail-hero-row">
         <div class="stm-detail-hero-title">
           <h2>{title}</h2>
@@ -317,13 +319,13 @@ function BoundCards({ title, hint, cards, back, onAdd, onRemove, removeText = '�
   const boundSet = useMemo(() => new Set(cards.map((c) => c.avatar)), [cards]);
 
   return (
-    <section class="stm-flat-card stm-bound-card">
+    <section data-stn-part="card" class="stm-flat-card stm-bound-card">
       <div class="stm-bound-head">
         <div class="stm-bound-head-left">
           <h3 class="stm-flat-card-title">{title}{cards.length > 0 ? ` (${cards.length})` : ''}</h3>
           {hint && <small class="stn-muted">{hint}</small>}
         </div>
-        <button type="button" class="stn-btn stn-btn-small" onClick={() => setPickerOpen(true)}>
+        <button data-stn-intent="add" type="button" data-stn-action="secondary" class="stn-btn stn-btn-small" onClick={() => setPickerOpen(true)}>
           {addLabel}
         </button>
       </div>
@@ -495,7 +497,7 @@ function PresetsPage() {
 
   // 紧凑单层「全局预设」条：移除 209 项 <select> 与 4 个重复跳转按钮
   const globalStrip = !org && (
-    <section class="stm-flat-card stm-global-strip">
+    <section data-stn-part="card" class="stm-flat-card stm-global-strip">
       <div class="stm-global-strip-main">
         <div class="stm-global-strip-meta">
           <span class="stm-global-strip-label">全局预设</span>
@@ -552,11 +554,11 @@ function PresetsPage() {
     <div ref={pageRef} class={`stn-page${isWorkbench ? ' stm-resource-workbench-page' : ''}${org ? ' stm-org-page' : ''}`}>
       <CompanionTakeoverBanner />
       {!org && (
-        <SheetDock class="stm-resource-tabs" role="group" aria-label="预设工作台">
-          <button type="button" aria-pressed={tabMode === 'manage'} onClick={() => setTabMode('manage')}>排序管理</button>
-          <button type="button" aria-pressed={tabMode === 'stitch' || tabMode === 'convert'} onClick={() => setTabMode('stitch')}>预设缝合</button>
-          <button type="button" aria-pressed={tabMode === 'params'} onClick={() => setTabMode('params')}>生成参数</button>
-          <button type="button" aria-pressed={tabMode === 'library'} onClick={() => setTabMode('library')}>全局与预设库</button>
+        <SheetDock class="stm-resource-tabs" role="tablist" aria-label="预设工作台">
+          <button type="button" role="tab" aria-selected={tabMode === 'manage'} onClick={() => setTabMode('manage')}>排序管理</button>
+          <button type="button" role="tab" aria-selected={tabMode === 'stitch' || tabMode === 'convert'} onClick={() => setTabMode('stitch')}>预设缝合</button>
+          <button type="button" role="tab" aria-selected={tabMode === 'params'} onClick={() => setTabMode('params')}>生成参数</button>
+          <button type="button" role="tab" aria-selected={tabMode === 'library'} onClick={() => setTabMode('library')}>全局与预设库</button>
         </SheetDock>
       )}
       {isWorkbench ? (
@@ -628,28 +630,62 @@ function PersonasPage() {
   const [focusAvatarId, setFocusAvatarId] = useState<string | undefined>(() => target?.avatarId);
   const [focusWeaverMode, setFocusWeaverMode] = useState<'user' | 'npc' | 'opening' | undefined>(() => target?.weaverMode);
 
+  // A theme may let its moving indicator lead the page change. Keep the old
+  // list mounted while it travels, without rerendering EmbeddedWardrobeView.
+  const rail = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const savedTop = useRef(0);
+  const crossing = useRef<number | undefined>(undefined);
+  const restoreList = useMemo(() => (host: HTMLElement) => {
+    const list = host.querySelector<HTMLElement>('.st-pw-sidebar');
+    if (list && savedTop.current) list.scrollTop = savedTop.current;
+  }, []);
+  const cancelCrossing = () => {
+    window.clearTimeout(crossing.current);
+    if (rail.current) delete rail.current.dataset.pendingTab;
+  };
+  useLayoutEffect(() => cancelCrossing, [target, subTab]);
+  const navigate = (next: PersonaSubTab) => {
+    const bar = rail.current;
+    cancelCrossing();
+    if (!bar || subTab === next) return;
+    const delay = Number(getComputedStyle(bar).getPropertyValue('--stn-tab-lead-ms'));
+    if (!(delay > 0)) return setSubTab(next);
+    const commit = () => {
+      if (subTab === 'wardrobe') {
+        savedTop.current = pageRef.current?.querySelector<HTMLElement>('.st-pw-sidebar')?.scrollTop ?? 0;
+      }
+      setSubTab(next);
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return commit();
+    bar.dataset.pendingTab = next;
+    crossing.current = window.setTimeout(commit, Math.min(delay, 500));
+  };
+
   useLayoutEffect(() => {
     if (!target || requestedWardrobeTarget.peek() !== target) return;
+    savedTop.current = 0;
     if (target.tab) setSubTab(target.tab);
     if (target.avatarId !== undefined) setFocusAvatarId(target.avatarId);
     if (target.weaverMode !== undefined) setFocusWeaverMode(target.weaverMode);
   }, [target]);
 
   return (
-    <div class="stn-page">
-      <div class="stm-resource-tabs" role="group" aria-label="人设衣柜与AI编织">
-        <button type="button" aria-pressed={subTab === 'wardrobe'} onClick={() => setSubTab('wardrobe')}>
+    <div class="stn-page" ref={pageRef}>
+      <SheetDock dockRef={rail} class="stm-resource-tabs" role="tablist" aria-label="人设衣柜与AI编织">
+        <button type="button" role="tab" aria-selected={subTab === 'wardrobe'} onClick={() => navigate('wardrobe')}>
           衣柜管理
         </button>
-        <button type="button" aria-pressed={subTab === 'weaver'} onClick={() => setSubTab('weaver')}>
+        <button type="button" role="tab" aria-selected={subTab === 'weaver'} onClick={() => navigate('weaver')}>
           AI 编织
         </button>
-      </div>
+      </SheetDock>
       {subTab === 'weaver' ? (
         <PersonaWeaverPage initialPersonaId={focusAvatarId} initialMode={focusWeaverMode} />
       ) : (
         <EmbeddedWardrobeView
           openRequest={target}
+          onListMounted={restoreList}
           initialAvatarId={focusAvatarId ?? target?.avatarId}
           openAvatarRotation={openWardrobeAvatarRotation}
           openWeaver={(avatarId) => {
@@ -693,7 +729,7 @@ function PersonaDetail({ id }: { id: string }) {
   const [title, setTitle] = useState(personaTitle(id));
   const [busy, setBusy] = useState(false);
   const tokens = useTokenCount(desc);
-  if (pu.personas?.[id] === undefined) return <div class="stn-warn">找不到这个人设，可能被删除了。</div>;
+  if (pu.personas?.[id] === undefined) return <div data-stn-part="card" data-stn-frame="focus" class="stn-warn">找不到这个人设，可能被删除了。</div>;
   const cards = personaCards(id);
   const isDef = String(pu.default_persona ?? '') === id;
   const isNow = currentPersona() === id;
@@ -727,7 +763,7 @@ function PersonaDetail({ id }: { id: string }) {
         actions={<>
           {!isDef && <button type="button" class="stn-btn stn-btn-primary stn-btn-small" disabled={busy} onClick={() => void run(() => setGlobalPersona(id))}>设为全局人设</button>}
           {hasWardrobe && <button type="button" class="stn-btn stn-btn-small" onClick={() => openStarPortWardrobe(id)}><i class="fa-solid fa-shirt" aria-hidden="true" /> 在衣柜打开 ↗</button>}
-          <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={() => void copy()}><i class="fa-solid fa-copy" aria-hidden="true" /> 复制一份</button>
+          <button data-stn-intent="copy" type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={() => void copy()}><i class="fa-solid fa-copy" aria-hidden="true" /> 复制一份</button>
           <button type="button" class="stn-btn stn-btn-small" onClick={() => void advanced()}>酒馆原生高级设置 <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" /></button>
         </>} />
       {wm && (wm.presets.length > 0 || wm.groups.length > 0 || wm.note) && (
@@ -793,7 +829,7 @@ function PersonaDetail({ id }: { id: string }) {
       </Section>
       <BoundCards title="专用角色卡" hint="与以下角色聊天时，自动切换至此人设。" cards={cards} back={personaName(id)} empty="暂无专用角色卡。"
         onAdd={(c) => { bindPersona(id, c.avatar); personaTick.value++; }} onRemove={(c) => { unbindPersona(id, c.avatar); personaTick.value++; }} />
-      <button type="button" class="stn-btn stn-btn-small stn-btn-danger stn-delete-one" disabled={busy} onClick={async () => { if (await deletePersona(id, () => { personaTick.value++; })) { personaTick.value++; goBack(); } }}>删除人设</button>
+      <button data-stn-intent="delete" type="button" class="stn-btn stn-btn-small stn-btn-danger stn-delete-one" disabled={busy} onClick={async () => { if (await deletePersona(id, () => { personaTick.value++; })) { personaTick.value++; goBack(); } }}>删除人设</button>
     </div>
   );
 }
@@ -811,7 +847,7 @@ export function PersonaNew({ forCard, forChat, onCancel = goBack, onCreated }: {
   const created = useRef(false);
   useLayoutEffect(() => {
     if (!onCreated) return;
-    return registerCardLocalGuard(() => created.current || (!busy && (!(name || desc || avatar) || window.confirm('新建的人设还没保存。要放弃并离开吗？'))));
+    return registerCardLocalGuard(() => created.current || (!busy && (!(name || desc || avatar) || confirmDiscard('新建人设'))));
   }, [onCreated, name, desc, avatar, busy]);
   const create = async () => {
     const n = name.trim();
@@ -852,7 +888,7 @@ export function PersonaNew({ forCard, forChat, onCancel = goBack, onCreated }: {
             </div>
             <label class="stn-field">
               <span class="stn-field-label">名字</span>
-              <input class="text_pole" placeholder="比如：旅人" value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
+              <input class="text_pole" placeholder="比如：旅人" disabled={busy} value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
             </label>
             <label class="stn-field">
               <span class="stn-field-head">
@@ -860,16 +896,17 @@ export function PersonaNew({ forCard, forChat, onCancel = goBack, onCreated }: {
                 <button
                   type="button"
                   class="stm-pw-link-btn"
+                  disabled={busy}
                   onClick={() => openStarPortPersonaWeaver(undefined, 'user')}
                 >
                   AI 编织生成 ↗
                 </button>
               </span>
-              <textarea class="text_pole" rows={6} placeholder="简述人设的身份或背景。" value={desc} onInput={(e) => setDesc((e.currentTarget as HTMLTextAreaElement).value)} />
+              <textarea class="text_pole" rows={6} placeholder="简述人设的身份或背景。" disabled={busy} value={desc} onInput={(e) => setDesc((e.currentTarget as HTMLTextAreaElement).value)} />
               <small class="stn-muted">这段会发给 AI。可以先空着，以后再写。</small>
             </label>
             <div class="stn-form-row">
-              <button type="button" class="stn-btn stn-btn-primary" disabled={busy || !name.trim()} onClick={() => void create()}>创建</button>
+              <button data-stn-intent="create" type="button" class="stn-btn stn-btn-primary" disabled={busy || !name.trim()} onClick={() => void create()}>创建</button>
               <button type="button" class="stn-btn" disabled={busy} onClick={onCancel}>取消</button>
             </div>
           </section>
@@ -935,7 +972,7 @@ function PresetDetail({
             }]
           : []),
         {
-          key: 'delete',
+          key: 'delete', intent: 'delete',
           label: '删除此预设',
           danger: true,
           disabled: Boolean(lockedReason) || busy,
@@ -984,7 +1021,7 @@ function PresetDetail({
         }
         overflowItems={overflowItems}
       />
-      {!exists && <div class="stn-warn">找不到这个预设，可能被删除或改名了。</div>}
+      {!exists && <div data-stn-part="card" data-stn-frame="focus" class="stn-warn">找不到这个预设，可能被删除或改名了。</div>}
       <PresetModelSection name={name} />
       <PresetRegexSection name={name} isCurrent={name === cur} />
       <PresetScriptsSection name={name} />
@@ -1058,13 +1095,13 @@ function WorldsPage() {
 
   // 紧凑「全局世界书」卡：内联 + 添加（全屏大选择器）、已启用全局胶囊（带 × 快删）、底部收纳「自动导入卡里的世界书」开关（消灭独立设置卡）
   const globalWorldCard = !org && (
-    <section class="stm-flat-card stm-gw-card">
+    <section data-stn-part="card" class="stm-flat-card stm-gw-card">
       <div class="stm-lib-card-head">
         <div class="stm-lib-card-title-wrap">
           <h3 class="stm-lib-card-title">全局世界书</h3>
           <span class="stm-lib-card-count">{globalBooks.length} 本</span>
         </div>
-        <button type="button" class="stn-btn stn-btn-small" onClick={() => setGlobalPickerOpen(true)}>
+        <button data-stn-intent="add" type="button" class="stn-btn stn-btn-small" onClick={() => setGlobalPickerOpen(true)}>
           + 添加
         </button>
       </div>
@@ -1154,16 +1191,16 @@ function WorldsPage() {
     <div ref={pageRef} class={`stn-page${tabMode !== 'library' ? ' stm-resource-workbench-page' : ''}${org ? ' stm-org-page' : ''}`}>
       <CompanionTakeoverBanner />
       {!org && (
-        <SheetDock class="stm-resource-tabs" role="group" aria-label="世界书工作台">
-          <button type="button" aria-pressed={tabMode === 'manage'} onClick={() => setTabMode('manage')}>排序管理</button>
-          <button type="button" aria-pressed={tabMode === 'stitch'} onClick={() => setTabMode('stitch')}>世界书缝合</button>
-          <button type="button" aria-pressed={tabMode === 'library'} onClick={() => setTabMode('library')}>全局与书库</button>
+        <SheetDock class="stm-resource-tabs" role="tablist" aria-label="世界书工作台">
+          <button type="button" role="tab" aria-selected={tabMode === 'manage'} onClick={() => setTabMode('manage')}>排序管理</button>
+          <button type="button" role="tab" aria-selected={tabMode === 'stitch'} onClick={() => setTabMode('stitch')}>世界书缝合</button>
+          <button type="button" role="tab" aria-selected={tabMode === 'library'} onClick={() => setTabMode('library')}>全局与书库</button>
         </SheetDock>
       )}
       {!org && missing.length > 0 && (
-        <div class="stn-warn stn-row-between stm-missing-world-banner">
+        <div data-stn-part="card" data-stn-frame="focus" class="stn-warn stn-row-between stm-missing-world-banner">
           <span>{missing.length} 张卡自带的世界书还没导入：{missing.map((m) => m.name).join('、')}</span>
-          <button type="button" class="stn-btn stn-btn-primary stn-btn-small" disabled={busy} onClick={async () => { setBusy(true); try { await importAllMissingWorlds(); } finally { setBusy(false); } }}>全部导入</button>
+          <button data-stn-intent="import" type="button" class="stn-btn stn-btn-primary stn-btn-small" disabled={busy} onClick={async () => { setBusy(true); try { await importAllMissingWorlds(); } finally { setBusy(false); } }}>全部导入</button>
         </div>
       )}
       {tabMode !== 'library' ? (
@@ -1264,7 +1301,7 @@ function WorldDetail({
         }]
       : []),
     {
-      key: 'delete',
+      key: 'delete', intent: 'delete',
       label: '删除此世界书',
       danger: true,
       disabled: busy,
@@ -1454,9 +1491,9 @@ function PluginsPage() {
 
   return (
     <div class="stn-page">
-      <SheetDock class="stm-resource-tabs" role="group" aria-label="扩展管理与功能设置">
-        <button type="button" aria-pressed="true" onClick={() => setSubTab('manage')}>已装扩展管理</button>
-        <button type="button" aria-pressed="false" onClick={() => setSubTab('ext-settings')}>扩展功能设置</button>
+      <SheetDock class="stm-resource-tabs" role="tablist" aria-label="扩展管理与功能设置">
+        <button type="button" role="tab" aria-selected="true" onClick={() => setSubTab('manage')}>已装扩展管理</button>
+        <button type="button" role="tab" aria-selected="false" onClick={() => setSubTab('ext-settings')}>扩展功能设置</button>
       </SheetDock>
       <PluginsManageView />
     </div>
@@ -1487,9 +1524,9 @@ function BackupPage() {
           <Section title="导出和导入" bookmark>
             <small class="stn-muted">导出工具箱设置，用于备份或换电脑。文件包含角色卡来源、说明、专用设置，以及预设、世界书和插件的备注。</small>
             <div class="stn-row">
-              <button type="button" class="stn-btn stn-btn-primary" onClick={() => exportArchive()}>导出</button>
-              <button type="button" class="stn-btn" onClick={() => pickFile('merge')}>导入并合并</button>
-              <button type="button" class="stn-btn" onClick={() => pickFile('overwrite')}>导入并覆盖</button>
+              <button data-stn-intent="export" type="button" class="stn-btn stn-btn-primary" onClick={() => exportArchive()}>导出</button>
+              <button data-stn-intent="import" type="button" class="stn-btn" onClick={() => pickFile('merge')}>导入并合并</button>
+              <button data-stn-intent="import" type="button" class="stn-btn" onClick={() => pickFile('overwrite')}>导入并覆盖</button>
               <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={onFile} />
             </div>
             <small class="stn-muted">合并：同一条记录保留较新的版本。覆盖：全部换成文件里的内容。</small>
@@ -1500,7 +1537,7 @@ function BackupPage() {
                 <div key={o.avatar} class="stn-link-row">
                   <span>「{o.cardName}」</span>
                   {o.candidates.map((c) => <button key={c} type="button" class="stn-btn stn-btn-small" onClick={() => relink(o.avatar, c)}>关联至「{c}」</button>)}
-                  <button type="button" class="stn-btn stn-btn-small stn-push" onClick={async () => { if (await confirmText(`删除「${o.cardName}」的档案？`, '这张卡的来源、说明和本卡专用的设置都会删除。', '删除')) dropRecord(o.avatar); }}>删除</button>
+                  <button data-stn-intent="delete" type="button" class="stn-btn stn-btn-small stn-push" onClick={async () => { if (await confirmText(`删除「${o.cardName}」的档案？`, '这张卡的来源、说明和本卡专用的设置都会删除。', '删除')) dropRecord(o.avatar); }}>删除</button>
                 </div>
               ))}
             </Section>
@@ -1543,17 +1580,17 @@ function useThemes(): void {
 }
 
 function BuiltInLooksPicker() {
-  const fufu=fufuActive.value;
-  const selectedId=fufu?paperId.value:lookId.value;
+  const palette = paperPalette.value;
+  const selectedId = palette ? paperTone.value : lookId.value;
   const active = LOOKS.find((l) => l.id === selectedId) ?? LOOKS[0];
   const p = active.preview;
-  const isUsingBuiltIn = !fufu && lookOn.value;
+  const isUsingBuiltIn = !palette && lookOn.value;
   // Keep one tab stop, including when the native theme is active.
-  const focusId = fufu || isUsingBuiltIn ? active.id : LOOKS[0].id;
+  const focusId = palette || isUsingBuiltIn ? active.id : LOOKS[0].id;
   return (
     <div class="stn-look-picker">
-      {fufu ? <div class="ff-palette-info">
-        <span>芙芙 · {active.label}</span>
+      {palette ? <div class="stm-paper-palette-info stn-paper-palette-info">
+        <span>{palette} · {paperProfile.value.colors[active.id]?.label || active.label}</span>
         <button type="button" onClick={()=>{void useBuiltInLook(active.id)}}>切回星港内置主题</button>
       </div> : <button
         type="button"
@@ -1584,7 +1621,8 @@ function BuiltInLooksPicker() {
 
       <div class="stn-look-orbs" role="radiogroup" aria-label={`${LOOKS.length} 套主题配色`}>
         {LOOKS.map((l, index) => {
-          const on = (fufu || isUsingBuiltIn) && selectedId === l.id;
+          const on = (!!palette || isUsingBuiltIn) && active.id === l.id;
+          const swatch = paperProfile.value.colors[l.id];
           return (
             <button
               key={l.id}
@@ -1592,7 +1630,7 @@ function BuiltInLooksPicker() {
               class={`stn-look-orb-item ${on ? 'on' : ''}`}
               role="radio"
               aria-checked={on}
-              aria-label={l.label}
+              aria-label={swatch?.label || l.label}
               tabIndex={l.id === focusId ? 0 : -1}
               onKeyDown={(event) => {
                 if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
@@ -1612,14 +1650,15 @@ function BuiltInLooksPicker() {
                 next?.focus();
                 next?.click();
               }}
-              title={`${l.label} · ${l.desc}`}
-              onClick={() => { if(fufu)setPaper(document,l.id);else void useBuiltInLook(l.id); }}
+              title={swatch?.label || `${l.label} · ${l.desc}`}
+              onClick={() => { if (palette) changePaperPalette(document.documentElement, l.id, quietPaper.value);
+                else void useBuiltInLook(l.id); }}
             >
-              <span class="stn-look-orb" style={{ background: l.preview.panel }}>
-                <span class="stn-look-orb-half" style={{ background: l.preview.canvas }} />
-                <span class="stn-look-orb-dot" style={{ background: l.preview.accent }} />
+              <span class="stn-look-orb" style={{ background: l.preview.panel, '--pigment': swatch?.accent || l.preview.accent }}>
+                <span class="stn-look-orb-half" style={{ background: swatch?.paper || l.preview.canvas }} />
+                <span class="stn-look-orb-dot" style={{ background: swatch?.accent || l.preview.accent }} />
               </span>
-              <span class="stn-look-orb-short">{l.short}</span>
+              <span class="stn-look-orb-short">{swatch?.label || l.short}</span>
             </button>
           );
         })}
@@ -1636,7 +1675,7 @@ function ChatWidthRow() {
       <div class="stn-frow">
         <span class="stn-frow-k">阅读宽度</span>
         {/* 有的美化给滑条画填充色，长度看滑条身上写的 background-size（酒馆自己的滑条会写）：这里也写上，填充和圆点才对得上 */}
-        <input type="range" min={25} max={100} step={1} value={v} aria-label="阅读宽度（屏幕宽度的百分比）" style={{ backgroundSize: `${((v - 25) / 75) * 100}% 100%` }}
+        <input data-stn-part="range" type="range" min={25} max={100} step={1} value={v} aria-label="阅读宽度（屏幕宽度的百分比）" style={{ backgroundSize: `${((v - 25) / 75) * 100}% 100%` }}
           onInput={(e) => setV(Number((e.currentTarget as HTMLInputElement).value))}
           onChange={(e) => setStChatWidth(Number((e.currentTarget as HTMLInputElement).value))} />
         <span class="stn-frow-k">{v}%</span>
@@ -1667,13 +1706,13 @@ type LooksTopTab = 'library' | 'style' | 'layout';
 function FloorMetaDisplayCard() {
   void usageTick.value;
   return (
-    <section class="stm-flat-card stm-reading-card">
+    <section data-stn-part="card" class="stm-flat-card stm-reading-card">
       <div class="stm-lib-card-head">
         <h3 class="stm-lib-card-title">楼层外观信息</h3>
       </div>
       <CheckRow
         label="显示楼层号 (#0, #1…)"
-        detail={fufuReady.value ? '显示在猫爪后面，使用酒馆的楼层编号。以下四项由纸张主题共用。' : paperStats.value ? '显示在消息信息栏。以下四项由纸张主题共用，保留酒馆原有设置。' : '在每条聊天消息头部显示当前楼层序号，便于对照目录与填表范围'}
+        detail={paperStats.value ? (paperProfile.value.floorDescription || '显示在消息信息栏。') + '以下四项由纸张主题共用，保留酒馆原有设置。' : '在每条聊天消息头部显示当前楼层序号，便于对照目录与填表范围'}
         checked={floorOn()}
         onChange={setFloorOn}
       />
@@ -1846,15 +1885,15 @@ function LooksPage() {
     </button>
   );
   const currentHeroCard = (
-    <section class="stm-flat-card stm-look-hero-card">
+    <section data-stn-frame="none" class="stm-flat-card stm-look-hero-card">
       <div class="stm-lib-card-head">
         <div class="stm-lib-card-title-wrap">
           <h3 class="stm-lib-card-title">当前使用</h3>
           {!journal && <Tag tone="accent">正在生效</Tag>}
         </div>
-        <div class="stm-lib-card-acts">
+        <div data-stn-part="tools" class="stm-lib-card-acts">
           {list.length > 1 && (
-            <button
+            <button data-stn-part="icon"
               type="button"
               class="stm-icon-32 stm-overflow-btn"
               title="随机换一套第三方美化"
@@ -1874,7 +1913,7 @@ function LooksPage() {
           </button>
         </div>
       </div>
-      <div class="stm-look-hero-box" data-stn-bookmark={journal ? 'current' : undefined}>
+      <div data-stn-frame="section" class="stm-look-hero-box" data-stn-bookmark={journal ? 'current' : undefined}>
         <span class="stm-look-hero-art" style={{ background: builtIn ? curLook.preview.canvas : 'var(--g3)' }}>
           <span class="stm-look-hero-lines">
             <i style={{ background: builtIn ? curLook.preview.text : 'var(--t1)' }} />
@@ -1883,9 +1922,9 @@ function LooksPage() {
           </span>
         </span>
         <div class="stm-look-hero-main">
-          <div class="stm-look-hero-name">{journal && fufuReady.value && cur ? cur.split('·')[0].trim() : builtIn ? curLook.label : (cur || '酒馆默认')}</div>
+          <div class="stm-look-hero-name">{journal && cur ? cur.split('·')[0].trim() : builtIn ? curLook.label : (cur || '酒馆默认')}</div>
           <div class="stm-look-hero-sub">
-            <span>{journal && fufuReady.value && cur ? (cur.split('·')[1]?.trim() || '手账主题') : builtIn ? LOOK_NAME : '第三方界面主题'}</span>
+            <span>{journal && cur ? (cur.split('·')[1]?.trim() || '手账主题') : builtIn ? LOOK_NAME : '第三方界面主题'}</span>
             {journal && canOpenCurrent && <button type="button" class="stm-paper-info" aria-label={`查看「${cur}」主题详情`} onClick={() => openThemePick(cur)}>详情 ›</button>}
           </div>
         </div>
@@ -1911,21 +1950,26 @@ function LooksPage() {
   );
 
   const builtInCard = (
-    <section class="stm-flat-card stm-builtin-looks-card">
+    <section data-stn-frame="section" class="stm-flat-card stm-builtin-looks-card">
       <div class="stm-lib-card-head">
-        <h3 class="stm-lib-card-title">{fufuActive.value?'芙芙配色':'主题配色'}</h3>
+        <h3 class="stm-lib-card-title">{paperPalette.value ? paperPalette.value + '配色' : '主题配色'}</h3>
         <button type="button" class="stm-rsp-link-btn" onClick={()=>setShopOpen(true)}><i class="fa-solid fa-store" /> 主题商店{hasShopUpdate&&<span class="stm-shop-dot" role="img" aria-label="有更新"/>} ›</button>
       </div>
+      {legacyPaperLoaded.value && <div class="stm-legacy-notice">
+        <small role="status">旧版主题缺少字体和插画。可以备份后更新，或手动导入新版。</small>
+        <button type="button" class="stn-btn stn-btn-small" data-stn-action="secondary"
+          onClick={() => { requestedMigration.value = currentMigration(); }}>查看升级提示</button>
+      </div>}
       <BuiltInLooksPicker />
-      <InkGallery paper={fufuActive.value} library/>
-      {fufuActive.value && <CheckRow label="流畅模式"
-        detail="关闭纸纹，减少阴影和动效，保留配色、插画和猫咪。仅在本机生效。"
-        checked={smoothPaper.value} onChange={on=>setSmoothPaper(document,on)} />}
+      <InkGallery paper={paperReading.value} library/>
+      {paperPalette.value && <CheckRow label="流畅模式"
+        detail="减少阴影和动效，仅在本机生效。"
+        checked={quietPaper.value} onChange={on => changePaperPalette(document.documentElement, paperTone.value, on)} />}
     </section>
   );
 
   const thirdPartyList = themesLoading.value && !list.length ? (
-    <section class="stm-flat-card"><small class="stn-muted">主题库读取中…</small></section>
+    <section data-stn-part="card" class="stm-flat-card"><small class="stn-muted">主题库读取中…</small></section>
   ) : (
     <LazyFolderList
       kind="theme"
@@ -1992,10 +2036,10 @@ function LooksPage() {
       }}
       locked={(n) => (n === cur ? '正在用这套美化' : themeByName.get(n)?.source === 'builtin' ? '酒馆内置美化' : null)}
       extraOverflowItems={[
-        { key: 'export-themes', label: '导出主题…', disabled: !list.length, onClick: () => { setExportOnly(true); orgCtrl.start(); } },
+        { key: 'export-themes', intent: 'export', label: '导出主题…', disabled: !list.length, onClick: () => { setExportOnly(true); orgCtrl.start(); } },
         { key: 'batch-preview', label: '批量生成全部预览图', disabled: !list.length, onClick: () => openPreviewBatch(list, false) },
         { key: 'theme-backups', label: '备份管理', onClick: () => setBackupsOpen(true) },
-        { key: 'refresh-themes', label: '刷新主题列表', onClick: () => { void loadThemes(true); } },
+        { key: 'refresh-themes', intent: 'refresh', label: '刷新主题列表', onClick: () => { void loadThemes(true); } },
       ]}
       searchPlaceholder={`搜索 ${list.length} 个主题名称或作者…`}
     />
@@ -2074,8 +2118,8 @@ function LooksPage() {
       {/* 2. 样式调整（4 子页签：调色 / 字体排版 / 材质效果 / 背景与换图） */}
       {!org && topTab === 'style' && (
         <div class="stm-looks-subpage">
-          <div class="stm-rsp-filter-row stm-looks-segments">
-            <div class="stm-rsp-scope-seg" role="tablist" aria-label="样式调整分类">
+          <div data-stn-frame="none" class="stm-rsp-filter-row stm-looks-segments">
+            <div data-stn-part="segments" class="stm-rsp-scope-seg" role="tablist" aria-label="样式调整分类">
               <button type="button" role="tab" aria-selected={styleTab === 'palette'} class={styleTab === 'palette' ? 'on' : ''} onClick={() => setStyleTab('palette')}>调色</button>
               <button type="button" role="tab" aria-selected={styleTab === 'typo'} class={styleTab === 'typo' ? 'on' : ''} onClick={() => setStyleTab('typo')}>字体排版</button>
               <button type="button" role="tab" aria-selected={styleTab === 'material'} class={styleTab === 'material' ? 'on' : ''} onClick={() => setStyleTab('material')}>材质效果</button>
@@ -2106,8 +2150,8 @@ function LooksPage() {
       {/* 3. 布局设置（立绘模式 + 阅读宽度与纯享阅读 + 楼层外观信息） */}
       {!org && topTab === 'layout' && (
         <div class="stm-looks-subpage">
-          <div class="stm-rsp-filter-row stm-looks-segments">
-            <div class="stm-rsp-scope-seg" role="tablist" aria-label="布局设置分类">
+          <div data-stn-frame="none" class="stm-rsp-filter-row stm-looks-segments">
+            <div data-stn-part="segments" class="stm-rsp-scope-seg" role="tablist" aria-label="布局设置分类">
               {['消息外观','正文阅读','楼层信息'].map(item => (
                 <button key={item} type="button" role="tab" aria-selected={layoutTab === item}
                   class={layoutTab === item ? 'on' : ''} onClick={() => setLayoutTab(item)}>{item}</button>
@@ -2115,23 +2159,23 @@ function LooksPage() {
             </div>
           </div>
           {layoutTab === '消息外观' && <>
-            <section class="stm-flat-card">
+            <section data-stn-part="card" class="stm-flat-card">
               <h3 class="stm-lib-card-title">第三方主题兼容</h3>
-              <small>这里的暂停设置不影响芙芙。使用芙芙时可直接选择头像版式，思考框沿用手账样式。</small>
-              <CheckRow label="暂停头像款式" detail={pauseAvatars.value?'当前已暂停':'仅对其他第三方主题生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
+              <small>主题自带的头像版式和思考计时可独立启用。其余主题沿用下方暂停设置。</small>
+              <CheckRow label="暂停头像款式" detail={pauseAvatars.value?'当前已暂停':'对未提供头像版式的第三方主题生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
               <CheckRow label="暂停思维链美化" detail={pauseThoughts.value?'当前已暂停':'不影响思考内容与折叠偏好'} checked={settings().pauseExternalThought??true} onChange={v=>{settings().pauseExternalThought=v;policyTick.value++;saveSettings()}}/>
             </section>
-            {fufuReady.value && compact.value && <label class="stn-frow">
+            {paperProfile.value.headers && compact.value && <label class="stn-frow">
               <span class="stn-frow-k">聊天顶栏排版</span>
               <select class="text_pole stn-select" aria-label="聊天顶栏排版" value={headerLayout.value}
                 onChange={e=>setHeaderLayout(document,e.currentTarget.value)}>
                 {Object.entries(headerLayouts).map(([id,label])=><option key={id} value={id}>{label}</option>)}
               </select>
             </label>}
-            <div class="stm-rsp-scope-seg">{['头像选择和设置','思维链'].map(v=><button type="button" key={v} class={appearance===v?'on':''} aria-pressed={appearance===v} onClick={()=>setAppearance(v)}>{v}</button>)}</div>
+            <div data-stn-part="segments" class="stm-rsp-scope-seg">{['头像选择和设置','思维链'].map(v=><button type="button" key={v} class={appearance===v?'on':''} aria-pressed={appearance===v} onClick={()=>setAppearance(v)}>{v}</button>)}</div>
             {appearance==='头像选择和设置'?<BigAvatarStudioCard/>:<ThoughtPicker/>}
           </>}
-          {layoutTab === '正文阅读' && <section class="stm-flat-card stm-reading-card">
+          {layoutTab === '正文阅读' && <section data-stn-part="card" class="stm-flat-card stm-reading-card">
             <div class="stm-lib-card-head">
               <h3 class="stm-lib-card-title">正文排版与纯享阅读</h3>
               <button type="button" class="stn-btn stn-btn-small" onClick={openFloorCatalog}>
@@ -2173,10 +2217,10 @@ function LooksPage() {
       <BottomSheetDrawer open={profilesOpen} title="美化方案" onClose={() => setProfilesOpen(false)}>
         <div class="stm-profiles-sheet">
           <div class="stm-profiles-sheet-acts">
-            <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => { void saveNewLookProfile(); }}>
+            <button data-stn-intent="save" type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => { void saveNewLookProfile(); }}>
               + 存为新方案
             </button>
-            <button type="button" class="stn-btn stn-btn-small" onClick={() => profileFileRef.current?.click()}>
+            <button data-stn-intent="import" type="button" class="stn-btn stn-btn-small" onClick={() => profileFileRef.current?.click()}>
               导入方案
             </button>
             <input ref={profileFileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { void importLookProfile(e); }} />
@@ -2188,10 +2232,10 @@ function LooksPage() {
               {savedProfiles.map((profile) => {
                 const isActive = settings().activeLookProfileId === profile.id;
                 return (
-                  <div key={profile.id} class={`stm-profile-row ${isActive ? 'is-active' : ''}`}>
+                  <div key={profile.id} data-stn-part="subsection" data-selected={isActive} class={`stm-profile-row ${isActive ? 'is-active' : ''}`}>
                     <button
                       type="button"
-                      class="stm-profile-row-main"
+                      data-stn-part="list-row" class="stm-profile-row-main"
                       onClick={() => { void applyStoredLookProfile(profile.id); }}
                     >
                       <span>{profile.name}</span>
@@ -2199,12 +2243,12 @@ function LooksPage() {
                     </button>
                     <div class="stm-profile-row-acts">
                       {isActive && (
-                        <button type="button" class="stn-btn stn-btn-small" onClick={() => { saveCurrentAsLookProfile(profile.name, profile.id); toast('success', `已更新美化方案「${profile.name}」`); }}>
+                        <button data-stn-intent="save" type="button" class="stn-btn stn-btn-small" onClick={() => { saveCurrentAsLookProfile(profile.name, profile.id); toast('success', `已更新美化方案「${profile.name}」`); }}>
                           更新
                         </button>
                       )}
-                      <button type="button" class="stn-btn stn-btn-small" onClick={() => exportLookProfile(profile)}>导出</button>
-                      <button
+                      <button data-stn-intent="export" type="button" class="stn-btn stn-btn-small" onClick={() => exportLookProfile(profile)}>导出</button>
+                      <button data-stn-intent="delete"
                         type="button"
                         class="stn-btn stn-btn-small stn-btn-danger"
                         onClick={async () => {
@@ -2262,7 +2306,7 @@ function PreviewSection({ name }: { name: string }) {
     return (
       <div class="stm-slim-action-row">
         <span class="stm-slim-label"><i class="fa-solid fa-image" aria-hidden="true" /> 主题界面截图 <small>未上传</small></span>
-        <button type="button" class="stm-ghost-pill" disabled={busy} onClick={() => void upload()}>
+        <button data-stn-intent="upload" type="button" class="stm-ghost-pill" disabled={busy} onClick={() => void upload()}>
           <i class="fa-solid fa-upload" aria-hidden="true" /> {busy ? '上传中…' : '上传预览图'}
         </button>
       </div>
@@ -2270,8 +2314,8 @@ function PreviewSection({ name }: { name: string }) {
   }
   return (
     <Section title="主题预览图" actions={<>
-      <button type="button" class="stm-ghost-pill" disabled={busy} onClick={() => void upload()}>{busy ? '正在上传…' : '更换截图'}</button>
-      <button type="button" class="stm-ghost-pill" disabled={busy} onClick={remove}>移除</button>
+      <button data-stn-intent="upload" type="button" class="stm-ghost-pill" disabled={busy} onClick={() => void upload()}>{busy ? '正在上传…' : '更换截图'}</button>
+      <button data-stn-intent="remove" type="button" class="stm-ghost-pill" disabled={busy} onClick={remove}>移除</button>
     </>}>
       <img class="stn-look-preview" src={cur} alt={`「${name}」的预览图`} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
     </Section>
@@ -2319,7 +2363,7 @@ function ThemeBindScriptsSection({ themeName }: { themeName: string }) {
         <div class="stm-bind-script-list">
           {allScripts.map((s) => (
             <label key={s.id} class="stn-check-row">
-              <input
+              <input data-stn-part="check"
                 type="checkbox"
                 class="stn-cb"
                 checked={boundIds.has(s.id)}
@@ -2411,7 +2455,7 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
             }]
           : []),
         {
-          key: 'delete',
+          key: 'delete', intent: 'delete',
           label: '删除此美化',
           danger: true,
           disabled: Boolean(lockedReason) || busy,
@@ -2434,13 +2478,13 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
         }
         note={lookOn.value && t ? LOOK_COPY.willTurnOff : undefined}
         primaryAction={t && (<>
-          <button type="button" class="stn-btn stn-btn-small stm-accent-soft-btn" disabled={busy}
+          <button type="button" data-stn-action="secondary" class="stn-btn stn-btn-small stm-accent-soft-btn" disabled={busy}
             aria-haspopup="dialog" style={{flex:'1 1 0',minWidth:0,minHeight:36,paddingInline:4,justifyContent:'center',gap:5}}
             onClick={e => void preview(e.currentTarget)}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12S5.5 5 12 5 22 12 22 12 18.5 19 12 19 2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
             预览
           </button>
-          <button type="button" class="stn-btn stn-btn-small stm-theme-export" disabled={busy}
+          <button data-stn-intent="export" type="button" data-stn-action="secondary" class="stn-btn stn-btn-small stm-theme-export" disabled={busy}
             style={{flex:'1 1 0',minWidth:0,minHeight:36,paddingInline:4,justifyContent:'center',gap:5}}
             onClick={async () => {
               if (busy) return;
@@ -2486,7 +2530,7 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
               })}
             </div>
             {hasPalMod && (
-              <button
+              <button data-stn-intent="reset"
                 type="button"
                 class="stm-text-btn"
                 onClick={() => {
@@ -2500,7 +2544,7 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
           </div>
         )}
       </SymmetricDetailHead>
-      {!row && !themesLoading.value && <div class="stn-warn">找不到这个主题，可能已被删除。</div>}
+      {!row && !themesLoading.value && <div data-stn-part="card" data-stn-frame="focus" class="stn-warn">找不到这个主题，可能已被删除。</div>}
       {row && !t && (failed === row
         ? <button class="stn-btn" onClick={() => void loadThemes(true)}>主题内容读取失败，刷新重试</button>
         : <small class="stn-muted">正在读取主题内容…</small>)}
@@ -2729,7 +2773,7 @@ function GlobalTabsCustomizeModal({ onClose, desktop = false }: { onClose: () =>
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !document.querySelector('dialog.popup[open]')) {
         e.preventDefault();
         e.stopPropagation();
         onClose();
@@ -2841,8 +2885,8 @@ function GlobalTabsCustomizeModal({ onClose, desktop = false }: { onClose: () =>
   const remainingSlots = MAX_PINNED_GLOBAL_TABS - resolved.pinnedTabs.length;
 
   return createPortal(
-    <div class="stn-scope stm-gtab-cust-backdrop" onClick={onClose}>
-      <div
+    <div data-stn-part="overlay" class="stn-scope stm-gtab-cust-backdrop" onClick={onClose}>
+      <div data-stn-part="dialog"
         class="stm-gtab-cust-dialog"
         role="dialog"
         aria-modal="true"
@@ -2854,7 +2898,7 @@ function GlobalTabsCustomizeModal({ onClose, desktop = false }: { onClose: () =>
             <strong>自定义星航台页签</strong>
             <p>{desktop ? '拖动排序，或用箭头调整电脑侧栏。手机常驻顺序不变。' : <>按住 ⋮⋮ 上下拖动排前 {MAX_PINNED_GLOBAL_TABS} 格常驻顶栏；其余收进「全部 ⊞」，隐藏页签不会关闭后台功能。</>}</p>
           </div>
-          <button type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}>
+          <button data-stn-part="icon" type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}>
             <i class="fa-solid fa-xmark" />
           </button>
         </div>
@@ -2982,7 +3026,7 @@ function GlobalTabsCustomizeModal({ onClose, desktop = false }: { onClose: () =>
         </div>
 
         <div class="stm-gtab-cust-foot">
-          <button
+          <button data-stn-intent="reset"
             type="button"
             class="stn-btn stn-btn-small"
             disabled={desktop ? !customDesktop : !resolved.isCustomOrder && !resolved.hasHidden}
@@ -3027,8 +3071,8 @@ function GlobalTabsAllDrawer({
   onClose: () => void;
 }) {
   const journal = paperLayout.value;
-  function pickCurrent(id: 'card'|'flow'|'all'|'find') {
-    if (!resetCurrent()) return;
+  async function pickCurrent(id: 'card'|'flow'|'all'|'find') {
+    if (!await resetCurrent()) return;
     onClose();
     openView(id === 'flow' ? 'flow' : 'card');
     if (id === 'all' || id === 'find') openCurrent({id});
@@ -3068,7 +3112,7 @@ function GlobalTabsAllDrawer({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !document.querySelector('dialog.popup[open]')) {
         e.preventDefault();
         e.stopPropagation();
         onClose();
@@ -3090,7 +3134,7 @@ function GlobalTabsAllDrawer({
 
   return createPortal(
     <div class="stn-scope stm-gtab-drawer-layer" onClick={onClose}>
-      <div class="stm-gtab-drawer-scrim" style={{ top: `${box.scrimTop}px` }} />
+      <div data-stn-part="overlay" class="stm-gtab-drawer-scrim" style={{ top: `${box.scrimTop}px` }} />
       <div
         class="stm-gtab-drawer" data-stn-part="drawer" data-journal={journal || undefined}
         role="dialog"
@@ -3121,7 +3165,7 @@ function GlobalTabsAllDrawer({
                     class={`stm-gtab-mod-chip ${cur === t ? 'active' : ''}`}
                     onClick={() => onPick(t)}
                   >
-                    {journal && <i class="stm-paper-module-art" aria-hidden="true" />}{GLOBAL_TAB_LABELS[t]}
+                    {journal && <ModuleArt />}{GLOBAL_TAB_LABELS[t]}
                   </button>
                 ))}
               </div>
@@ -3132,7 +3176,7 @@ function GlobalTabsAllDrawer({
             <div class="stm-gtab-cat-grid">
               {([['card','本卡'],['flow','数据'],['all','全部设置'],['find','找功能']] as const).map(([id,label]) =>
                 <button key={id} type="button" class="stm-gtab-mod-chip" data-module={id} onClick={() => pickCurrent(id)}>
-                  <i class="stm-paper-module-art" aria-hidden="true" />{label}
+                  <ModuleArt />{label}
                 </button>)}
             </div>
           </div>}
@@ -3144,7 +3188,7 @@ function GlobalTabsAllDrawer({
               ? `常驻 ${pinnedCount} 格 · 已隐藏 ${hiddenCount} 项`
               : `前 ${pinnedCount} 格常驻顶栏`}
           </span>
-          <button type="button" class="stm-gtab-manage-link" onClick={onOpenManage}>
+          <button data-stn-action="secondary" type="button" class="stm-gtab-manage-link" onClick={onOpenManage}>
             <i class="fa-solid fa-gear" aria-hidden="true" />
             <span>页签管理</span>
           </button>
@@ -3261,7 +3305,9 @@ export function GlobalTabs({
     window.addEventListener('pointercancel', onUp);
   };
 
-  useEffect(() => {
+  // Reset on navigation before the first paint. A delayed effect can close
+  // a drawer the user just opened immediately after changing tabs.
+  useLayoutEffect(() => {
     setDrawerOpen(false);
   }, [cur, vertical]);
 
@@ -3320,7 +3366,7 @@ export function GlobalTabs({
           data-fade-left={fade.left ? '1' : undefined}
           data-fade-right={fade.right ? '1' : undefined}
         >
-          <div
+          <div data-stn-part="hub-tabs"
             ref={trackRef}
             class="stm-gtabs-track"
             role="tablist"
@@ -3463,7 +3509,7 @@ function PresetModelSection({ name }: { name: string }) {
   };
 
   return (
-    <section class="stm-flat-card stm-pm-card">
+    <section data-stn-part="card" class="stm-flat-card stm-pm-card">
       <div class="stm-pm-head">
         <h3 class="stm-flat-card-title">预设专用模型</h3>
         <small class="stn-muted" title="酒馆设置：将预设与 API 配置绑定">

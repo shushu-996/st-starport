@@ -327,9 +327,9 @@ export async function runImport(items: ImportItem[], hooks: {
     done.push({ item: it, name });
   }
   for (const it of items.filter((i) => i.kind === 'preset')) {
-    const name = baseName(it.file);
+    let name = baseName(it.file);
     try {
-      if (!await importChatPreset(ctx(), name, JSON.parse(await it.file.text()))) {
+      if (!await importChatPreset(ctx(), name, JSON.parse(await it.file.text()), saved => { name = saved; })) {
         done.push({ item: it, name: null });
         continue;
       }

@@ -1,7 +1,8 @@
 export const base='https://raw.githubusercontent.com/shushu-996/starport-themes/main/';
 export const mirror='https://cdn.jsdelivr.net/gh/shushu-996/starport-themes@main/';
 export interface Pack {version?:string;changelog?:string;previous?:string[];variant:string;file:string;bytes:number;installed:number;sha256:string;cssSha256:string}
-export interface Listing {id:string;name:string;requiresThreeColumns:boolean;previews:string[];variants:Pack[]}
+export const PAPER_VERSION = 2;
+export interface Listing {paper?:boolean;paperId?:string;description?:string;requiresPaperVersion?:number;id:string;name:string;requiresThreeColumns:boolean;previews:string[];variants:Pack[]}
 const safeFile=(s:string,ext:string)=>typeof s==='string' && /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\.[a-z]+$/.test(s) && s.endsWith('.'+ext);
 const maxSize=8*1024*1024;
 export function parseShop(data:unknown):Listing[]{
@@ -12,13 +13,18 @@ export function parseShop(data:unknown):Listing[]{
    typeof t.requiresThreeColumns!=='boolean'||!Array.isArray(t.previews)||t.previews.length>6||!t.previews.every(x=>safeFile(x,'webp'))||
    !Array.isArray(t.variants)||!t.variants.length||t.variants.length>2||new Set(t.variants.map(v=>v.variant)).size!==t.variants.length||
    !t.variants.every(v=>['轻量版','清晰版'].includes(v.variant)&&safeFile(v.file,'stheme')&&[v.sha256,v.cssSha256].every(x=>/^[a-f0-9]{64}$/.test(x))&&[v.bytes,v.installed].every(x=>Number.isSafeInteger(x)&&x>0&&x<=maxSize)))throw Error('主题目录不完整，请稍后刷新');
+  if ((t.paper!==undefined && typeof t.paper!=='boolean') ||
+      (t.paperId!==undefined && (typeof t.paperId!=='string' || !/^[a-z][a-z0-9-]{0,47}$/.test(t.paperId))) ||
+      (t.description!==undefined && (typeof t.description!=='string' || t.description.length>500)) ||
+      (t.requiresPaperVersion!==undefined && (!Number.isSafeInteger(t.requiresPaperVersion) || t.requiresPaperVersion<1)))
+    throw Error('主题适配信息无效');
   for(const v of t.variants){
    if((v.version!==undefined&&(typeof v.version!=='string'||!/^\d{1,6}(?:\.\d{1,6}){0,3}$/.test(v.version)))||
       (v.changelog!==undefined&&(typeof v.changelog!=='string'||v.changelog.length>2000))||
       (v.previous!==undefined&&(!Array.isArray(v.previous)||v.previous.length>500||!v.previous.every(x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)))))throw Error('主题版本信息无效');
   }
   seen.add(t.id);
-  return {...t,requiresThreeColumns:t.id==='fufu'||t.requiresThreeColumns};
+  return t;
  });
 }
 async function limited(stream:ReadableStream<Uint8Array>|null,limit:number){
@@ -35,6 +41,16 @@ async function read(path:string,max:number){
   }catch{ /* Retry the same public object via the read-only mirror. */ }
  }
  throw Error('无法读取主题仓库，请检查网络后重试');
+}
+// Test channel only. Ship the catalogue, load the separate payload on confirmation.
+declare const __TEST_PAPERS__: unknown;
+export const testPapers = typeof __TEST_PAPERS__ === 'undefined' ? [] : parseShop(__TEST_PAPERS__);
+const moduleUrl = import.meta.url;
+function localFile(file:string) {
+ return new URL('../test-themes/'+file,moduleUrl).href;
+}
+export function previewUrl(file:string,backup:boolean){
+ return testPapers.some(t=>t.previews.includes(file)) ? localFile(file) : (backup?mirror:base)+file;
 }
 export async function getShop(){
  return parseShop(JSON.parse(new TextDecoder().decode(await read('catalog.json?refresh='+Date.now(),512*1024))));
@@ -60,4 +76,11 @@ export async function unpackTheme(v:Pack,bytes:Uint8Array){
  if(css.includes('@@asset:')||hasExternalStyle(css)||await digest(new TextEncoder().encode(css))!==v.cssSha256)throw Error('样式校验失败，未安装');
  return css;
 }
-export async function getPackage(v:Pack){return unpackTheme(v,await read(v.file+'?rev='+v.sha256,v.bytes))}
+export async function getPackage(v:Pack){
+ if(testPapers.some(t=>t.variants.includes(v))){
+  const res=await fetch(localFile(v.file)+'?rev='+v.sha256,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
+  if(!res.ok)throw Error('测试主题文件未找到，请检查插件是否完整更新');
+  return unpackTheme(v,await limited(res.body,v.bytes));
+ }
+ return unpackTheme(v,await read(v.file+'?rev='+v.sha256,v.bytes));
+}

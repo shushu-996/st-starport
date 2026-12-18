@@ -51,7 +51,7 @@ export function ExtensionSettingsHost({
 
   return (
     <div class="stm-ext-settings-host">
-      <div class="stm-ext-settings-toolbar">
+      <div data-stn-part="tools" class="stm-ext-settings-toolbar">
         <SearchField type="search"
           class="text_pole stn-input"
           placeholder="搜索扩展功能设置（如：酒馆助手、总结、向量、正则、快速回复）…"

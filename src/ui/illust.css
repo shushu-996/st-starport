@@ -490,7 +490,7 @@
 }
 .stm-nai-mode-head .stm-nai-help-button.stn-linkbtn {
   display: inline-flex; align-items: center; gap: 5px; margin-inline-start: auto;
-  white-space: nowrap; font-size: var(--ff-compact, 12px); color: var(--studio-blue, var(--stnd-accent));
+  white-space: nowrap; font-size: var(--stn-compact-size, 12px); color: var(--studio-blue, var(--stnd-accent));
 }
 .stm-illust-studio .sp-fields > .stm-nai-mode-head .stm-nai-help-button.stn-linkbtn {
   max-width: 100%; margin-inline-start: auto; color: var(--studio-blue);
@@ -502,7 +502,7 @@
 }
 .stm-nai-help {
   grid-column: 1 / -1; min-width: 0; margin: 4px 0; padding: 8px 2px;
-  font-size: var(--ff-compact, 13px); line-height: 1.65; overflow-wrap: anywhere;
+  font-size: var(--stn-compact-size, 13px); line-height: 1.65; overflow-wrap: anywhere;
 }
 .stm-nai-help p { margin: 4px 0 8px; }
 .stm-nai-help details { border-top: 1px dashed var(--page-rule, var(--hair)); }

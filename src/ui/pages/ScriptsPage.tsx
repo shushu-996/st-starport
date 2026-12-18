@@ -61,6 +61,7 @@ import {
   useRspToggleFeedback,
   type GroupOption,
   type RspToggleFeedback,
+  RspBatchCheck,
 } from './rspShared';
 
 const KIND_TITLE = (g: ThGroup) =>
@@ -384,12 +385,12 @@ function ScriptEditModal({
             <div class="stm-rsp-ed-foot">
               <div>
                 {!isNew && script && (
-                  <button type="button" class="stm-rsp-btn danger" disabled={saving} onClick={() => void remove()}>
+                  <button data-stn-intent="delete" type="button" class="stm-rsp-btn danger" disabled={saving} onClick={() => void remove()}>
                     删除
                   </button>
                 )}
               </div>
-              <button type="button" class="stm-rsp-btn primary" disabled={saving} onClick={() => void save()}>
+              <button data-stn-intent="save" type="button" class="stm-rsp-btn primary" disabled={saving} onClick={() => void save()}>
                 {saving ? '保存中…' : '保存'}
               </button>
             </div>
@@ -495,15 +496,7 @@ function ScriptCompactRow({
   return (
     <div ref={localScope ? undefined : drawerRowRef('scripts', scope, group.key, script.id)} class={`stm-rsp-row ${running ? '' : 'dim'} ${change?.leaving ? 'is-leaving' : ''}`}>
       {batchMode && (
-        <button
-          type="button"
-          class={`stm-rsp-chk ${picked ? 'on' : ''}`}
-          aria-label={`勾选 ${script.name}`}
-          aria-pressed={picked}
-          onClick={onTogglePick}
-        >
-          {picked ? '✓' : ''}
-        </button>
+        <RspBatchCheck checked={picked} label={`勾选 ${script.name}`} onChange={onTogglePick} />
       )}
       <div class="stm-rsp-row-main" onClick={batchMode ? onTogglePick : onClick}>
         <div class="stm-rsp-row-top">
@@ -514,7 +507,7 @@ function ScriptCompactRow({
       </div>
       {batchMode ? (
         <span class="stm-rsp-sort-pair">
-          <button
+          <button data-stn-intent="move" data-stn-part="icon" data-stn-action="tool"
             type="button"
             class="stm-rsp-sort-btn"
             aria-label="上移"
@@ -523,7 +516,7 @@ function ScriptCompactRow({
           >
             ↑
           </button>
-          <button
+          <button data-stn-intent="move" data-stn-part="icon" data-stn-action="tool"
             type="button"
             class="stm-rsp-sort-btn"
             aria-label="下移"
@@ -661,7 +654,7 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
         setQ(''); setFolderFilter('ALL'); setInactiveOpen(true);
       }} />
       {g.editable && total > 0 && (
-        <button
+        <button data-stn-intent="organize"
           type="button"
           class={`stm-rsp-btn ${batchMode ? 'primary' : 'soft'}`}
           onClick={() => {
@@ -688,16 +681,16 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
 
   return (
     <>
-      <section class="stm-rsp-card">
+      <section data-stn-part="card" class="stm-rsp-card">
         <div class="stm-rsp-card-head">
           <div class="stm-rsp-card-title">
             {local ? <>
               {g.kind !== 'global' && <span>{g.kind === 'character' ? '当前角色' : '关联预设'}</span>}
               <strong>{g.kind === 'global' ? '影响所有角色' : g.label}</strong>
             </> : <strong>{KIND_TITLE(g)}</strong>}
-            <span class="stm-rsp-count-pill">运行中 {runningCount} / {total}</span>
+            <span data-stn-part="badge" class="stm-rsp-count-pill">运行中 {runningCount} / {total}</span>
           </div>
-          {!local && <div class="stm-rsp-head-acts">{tools}</div>}
+          {!local && <div data-stn-part="tools" class="stm-rsp-head-acts">{tools}</div>}
         </div>
 
         {!local && search}
@@ -705,7 +698,7 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
 
         <div class="stm-rsp-filter-row">
           {folderOptions.length > 0 ? (
-            <button
+            <button data-stn-part="filter"
               type="button"
               class={`stm-rsp-grp-trigger ${folderFilter !== 'ALL' ? 'on' : ''}`}
               onClick={() => setFolderPickerOpen(true)}
@@ -716,10 +709,10 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
           ) : (
             <span class="stm-rsp-muted-sm">{local ? '脚本列表' : total ? `共 ${total} 个脚本` : '暂无脚本'}</span>
           )}
-          <div class="stm-rsp-head-acts">
+          <div data-stn-part="tools" class="stm-rsp-head-acts">
             {local && tools}
             {g.editable && (
-              <button type="button" class="stm-rsp-link-btn" data-stn-action="primary" onClick={() => setEditing({ isNew: true, folderName: folderFilter !== 'ALL' ? folderFilter : '' })}>
+              <button data-stn-intent="create" type="button" class="stm-rsp-link-btn" data-stn-action="primary" onClick={() => setEditing({ isNew: true, folderName: folderFilter !== 'ALL' ? folderFilter : '' })}>
                 ＋ 新建
               </button>
             )}
@@ -732,7 +725,7 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
         {local && search}
 
         {batchMode && (
-          <div class="stm-rsp-batch-top">
+          <div data-stn-part="tools" data-stn-frame="none" class="stm-rsp-batch-top">
             <span>已选 {pickedIds.length} 个脚本</span>
             <button type="button" class="stm-rsp-link-btn" disabled={busy || !filtered.length} onClick={()=>toggleSectionPick(filtered)}>
               {isAllPicked(filtered)?'取消全选':folderFilter==='ALL'?'全选当前':'全选本组'}
@@ -838,8 +831,8 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
         )}
 
         {batchMode && (
-          <div class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作脚本">
-            <button type="button" class="stm-rsp-btn soft" disabled={busy || !pickedIds.length} onClick={async()=>{
+          <div data-stn-part="action-dock" class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作脚本">
+            <button data-stn-intent="move" type="button" class="stm-rsp-btn soft" disabled={busy || !pickedIds.length} onClick={async()=>{
               const folder=await askText('输入已有或新建文件夹名，留空移至根目录',folderFilter==='ALL'?'':folderFilter,'移动');
               if(folder===null)return;
               setBusy(true);
@@ -849,7 +842,7 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
                 }
               } finally {setBusy(false);}
             }}>移入文件夹</button>
-            <button type="button" class="stm-rsp-btn soft" disabled={busy || !pickedIds.length} onClick={async () => {
+            <button data-stn-intent="export" type="button" class="stm-rsp-btn soft" disabled={busy || !pickedIds.length} onClick={async () => {
               const nodes = readScriptTree(g).flatMap(n => {
                 if(n.type!=='folder') return pickedSet.has(String(n.id)) ? [n] : [];
                 const scripts=n.scripts.filter((s:ThScript)=>pickedSet.has(String(s.id)));
@@ -859,7 +852,7 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
               try { await exportBatch('脚本', nodes.map(n => ({name:n.name || '脚本', read:()=>n}))); }
               finally { setBusy(false); }
             }}>导出</button>
-            <button type="button" class="stm-rsp-btn danger" disabled={busy || !pickedIds.length} onClick={async () => {
+            <button data-stn-intent="delete" type="button" class="stm-rsp-btn danger" disabled={busy || !pickedIds.length} onClick={async () => {
               setBusy(true);
               try {
                 if (!await confirmText('删除所选的 '+pickedIds.length+' 个脚本？','删除无法撤销，建议先导出 ZIP 备份。','确认删除')) return;
@@ -987,7 +980,7 @@ function LoadedScriptsManager({
               >
                 {sortMode ? '完成排序' : '排序'}
               </button>
-              <button type="button" class="stm-rsp-btn primary" onClick={() => setEditing({ isNew: true })}>
+              <button data-stn-intent="create" type="button" class="stm-rsp-btn primary" onClick={() => setEditing({ isNew: true })}>
                 ＋ 新建
               </button>
             </>

@@ -45,7 +45,7 @@ def check_desktop(tab, transitions, photo):
     tab.evaluate("""()=>{document.querySelector('#chat>.stn-gen').remove();
         delete document.querySelector('#send_form').dataset.pose}""")
     result['inks']=check_inks(tab,'left')
-    start=tab.evaluate('document.documentElement.dataset.fufuPaper')
+    start=tab.evaluate('document.documentElement.dataset.stnTone')
     for ink in ['warm','twilight','seasalt',start]:
         tab.evaluate('ink=>lab.setPaper(ink)',ink)
         tab.wait_for_timeout(240)
@@ -94,13 +94,13 @@ def check_desktop(tab, transitions, photo):
     tab.wait_for_timeout(200)
     measure()
     assert field.input_value()=='明天出发'
-    tab.evaluate('lab.toggleFufu(false)')
-    assert not tab.locator('.stn-paper-desktop,.stm-fufu-zzz,[data-paper-field]').count()
+    tab.evaluate('lab.togglePaper(false)')
+    assert not tab.locator('.stn-paper-desktop,.stn-companion-motion,[data-paper-field]').count()
     assert tab.locator('#chat>.mes .timestamp').count()==5
-    tab.evaluate('lab.toggleFufu(true)')
+    tab.evaluate('lab.togglePaper(true)')
     tab.wait_for_function('lab.ready()')
     tab.evaluate('lab.refresh()')
-    assert field.input_value()=='明天出发' and tab.locator('.stm-fufu-zzz').count()==1
+    assert field.input_value()=='明天出发' and tab.locator('.stn-companion-motion').count()==1
     measure()
     return result
 
@@ -464,12 +464,14 @@ def check_portraits(tab,photo):
         assert tab.locator('#chat>.mes .ch_name>.mesAvatarWrapper').evaluate_all('''els=>els.every(e=>
           getComputedStyle(e,'::before').backgroundImage!=='none' && getComputedStyle(e,'::after').backgroundImage!=='none')''')
         snap('fufu-photo')
-        tab.evaluate('lab.toggleFufu(false)')
-        assert dimensions({})==selected
-        tab.evaluate('lab.toggleFufu(true)')
+        tab.evaluate('lab.togglePaper(false)')
+        native=dimensions({})
+        assert native==selected, (native,selected,tab.evaluate('lab.pauseAvatars.value'))
+        assert not tab.locator('html[data-stn-theme-portrait],#stn-paper-images,.stn-companion-trigger').count()
+        tab.evaluate('lab.togglePaper(true)')
         tab.wait_for_function('lab.ready()')
         assert dimensions({})==dims
-    default=dimensions({'mode':'off','fufuPortrait':None})
+    default=dimensions({'mode':'off','paperPortrait':None})
     tab.evaluate('lab.refresh()')
     assert all(w<=48 and h<=48 for w,h in small),small
     assert selected==restored and selected[-1]==[100,100], (selected,restored)

@@ -9,7 +9,7 @@ const host = vi.hoisted(() => ({
 }));
 vi.mock('../../st/st', () => ({ctx:()=>host, settings:()=>({showBird:false}), loaded:{}}));
 vi.mock('../../st/perf', () => ({slow:vi.fn()}));
-vi.mock('../../look/fufuPet', () => ({installFufuPet:vi.fn(),pet:null}));
+vi.mock('../../look/paperCompanion', () => ({installPaperCompanion:vi.fn(),pet:null}));
 vi.mock('../../look/paperLayout', () => ({paperStats:{value:false}}));
 vi.mock('../../look/look', () => ({lookShown:()=>false}));
 vi.mock('../chatReading', () => ({readingChat:()=>false}));

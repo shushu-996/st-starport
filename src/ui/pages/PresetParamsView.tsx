@@ -71,9 +71,9 @@ function ParameterSwitch({ label, hint, checked, onChange }: {
     <label class="stm-gen-switch">
       <span>{label}<small>{hint}</small></span>
       <span class="stn-switch">
-        <input type="checkbox" role="switch" aria-label={label} checked={checked}
+        <input data-stn-part="switch" type="checkbox" role="switch" aria-label={label} checked={checked}
           onChange={(e) => onChange(e.currentTarget.checked)} />
-        <span />
+        <span data-stn-part="switch-track" />
       </span>
     </label>
   );
@@ -94,7 +94,7 @@ function ParameterSlider({ label, unit, value, min, max, step, numberStep, numbe
             onChange={(e) => onChange(Number(e.currentTarget.value))} />
         ) : <output>{value.toFixed(2)}</output>}
       </div>
-      <input type="range" aria-label={label} min={min} max={max} step={step}
+      <input data-stn-part="range" type="range" aria-label={label} min={min} max={max} step={step}
         value={Math.min(value, max)} style={{ '--gen-fill': percent + '%' }}
         onInput={(e) => onChange(Number(e.currentTarget.value))} />
     </div>
@@ -378,27 +378,27 @@ export function PresetParamsView({
   const presetName = currentPresetName();
 
   return (
-    <div class="stm-gen-params">
-      <header class="stm-gen-head">
+    <div data-stn-frame="none" class="stm-gen-params">
+      <header data-stn-part="card" class="stm-gen-head">
         <div class="stm-gen-current">
           <strong title={presetName}>{presetName || '当前生成参数'}</strong>
           <small>修改后从下一条回复开始生效。</small>
         </div>
         <div class="stm-gen-actions">
           {snap.cc && presetName && (
-            <button type="button" class="stm-gen-save" onClick={saveIntoCurrentPreset}
+            <button data-stn-intent="save" type="button" class="stm-gen-save" onClick={saveIntoCurrentPreset}
               title="将修改后的参数覆写保存到当前预设文件">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 3v6h8V3M7 21v-7h10v7" /></svg>
               存回预设
             </button>
           )}
-          <button type="button" class="stm-gen-native" onClick={() => openNativeDrawerFromSheet('preset')}>
+          <button type="button" data-stn-action="tool" class="stm-gen-native" onClick={() => openNativeDrawerFromSheet('preset')}>
             原生预设 ↗
           </button>
         </div>
       </header>
 
-      <div class="stm-gen-sections">
+      <div data-stn-part="card" class="stm-gen-sections">
         <section>
           <h3>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16M4 10h11M4 15h13M4 20h7" /></svg>

@@ -251,7 +251,7 @@ export function DuplicatePluginScanner() {
               <i class="fa-solid fa-power-off" aria-hidden="true" />{' '}
               {busyMode === 'disable' ? '正在停用…' : '仅关闭停用（推荐）'}
             </button>
-            <button
+            <button data-stn-intent="delete"
               type="button"
               class="stn-btn stn-btn-danger stn-btn-small"
               disabled={busyMode !== null}
@@ -291,7 +291,7 @@ export function DuplicatePluginScanner() {
                   opacity: item.enabled ? 1 : 0.72,
                 }}
               >
-                <input
+                <input data-stn-part="check"
                   type="checkbox"
                   checked={checked}
                   onChange={(e) =>

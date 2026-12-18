@@ -51,20 +51,24 @@ export function Menu({ title, img, cls, anchor, menuRef, onClose, children, clos
     <div class={`stn-float-menu stn-action-pop ${cls}`} data-stn-part="menu" ref={menuRef} role="menu" aria-label={title}>{children}</div>,
     document.body,
   );
-  if (!phone) return <div class={cls} ref={menuRef} role="menu" style={style}>{children}</div>;
+  if (!phone) return <div data-stn-part="menu" class={cls} ref={menuRef} role="menu" style={style}>{children}</div>;
   return createPortal(
-    <div class="stn-asheet-wrap">
-      <div class="stn-asheet" ref={menuRef} role="menu" aria-label={title} data-lint-spacing="ok">
+    <div data-stn-part="overlay" class="stn-asheet-wrap">
+      <div data-stn-part="menu" class="stn-asheet" ref={menuRef} role="menu" aria-label={title} data-lint-spacing="ok">
         <div class={`stn-asheet-title${img ? ' who' : ''}`}>{img && <img src={img} alt="" />}{title}</div>
         <div class="stn-asheet-items">{children}</div>
-        <button type="button" class="stn-asheet-cancel" onClick={onClose}>{closeLabel}</button>
+        <button data-stn-action="text" type="button" class="stn-asheet-cancel" onClick={onClose}>{closeLabel}</button>
       </div>
     </div>,
     document.body,
   );
 }
 
-export interface MoreItem { icon: string; text: string; danger?: boolean; onClick: () => void }
+export type CommandIntent = 'create' | 'save' | 'import' | 'export' | 'refresh' | 'delete' | 'stop' | 'move'
+  | 'copy' | 'remove' | 'add' | 'upload' | 'download' | 'retry' | 'reset' | 'rename' | 'undo' | 'check'
+  | 'connect' | 'organize' | 'backup';
+
+export interface MoreItem { intent?: CommandIntent; icon: string; text: string; danger?: boolean; onClick: () => void }
 
 /**
  * 一行末尾的 ⋯：点开是这一行的其他操作（重命名、删除…）。电脑上贴着按钮弹出，手机上从底部弹出。
@@ -122,13 +126,14 @@ export function MoreMenu({ title, img, items, children }: { title: string; img?:
   }, [open]);
   return (
     <div class="stn-more" ref={ref}>
-      <button type="button" class={children ? 'stn-more-trigger' : 'stn-iconbtn stn-more-btn'} aria-haspopup="menu" aria-expanded={open} title={children ? title : `「${title}」的更多操作`} aria-label={`「${title}」的更多操作`} onClick={(e) => { e.stopPropagation(); toggle(); }}>
+      <button data-stn-part="icon" data-stn-action={children == null || typeof children === 'string' ? 'tool' : undefined}
+        type="button" class={children ? 'stn-more-trigger' : 'stn-iconbtn stn-more-btn'} aria-haspopup="menu" aria-expanded={open} title={children ? title : `「${title}」的更多操作`} aria-label={`「${title}」的更多操作`} onClick={(e) => { e.stopPropagation(); toggle(); }}>
         {children ?? <i class="fa-solid fa-ellipsis" />}
       </button>
       {open && (
         <Menu title={title} img={img} cls="stn-more-menu" menuRef={menuRef} style={pos} onClose={() => setOpen(false)}>
           {items.map((it) => (
-            <button key={it.text} type="button" role="menuitem" class={it.danger ? 'danger' : ''} onClick={() => { setOpen(false); it.onClick(); }}><i class={`fa-solid ${it.icon} fa-fw`} /> {it.text}</button>
+            <button data-stn-part="menu-item" data-stn-intent={it.intent} data-stn-action={it.danger ? 'danger' : undefined} key={it.text} type="button" role="menuitem" class={it.danger ? 'danger' : ''} onClick={() => { setOpen(false); it.onClick(); }}><i class={`fa-solid ${it.icon} fa-fw`} /> {it.text}</button>
           ))}
         </Menu>
       )}

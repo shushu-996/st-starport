@@ -85,8 +85,8 @@ export function CoverView({ avatar, name, upload, rotate }: {
     </div>
     {open && <DrawSheet title={preview ? '预览封面' : gallery ? '从画廊选择' : '更换封面'} onClose={close}>
       {!gallery ? <>
-        <button type="button" class="stm-draw-option" onClick={() => { close(); upload(); }}><i class="fa-solid fa-arrow-up-from-bracket" /> 本地上传</button>
-        <button type="button" class="stm-draw-option" onClick={() => browse(true)}><i class="fa-regular fa-images" /> 从画廊选择</button>
+        <button data-stn-intent="upload" type="button" data-stn-part="option" class="stm-draw-option" onClick={() => { close(); upload(); }}><i class="fa-solid fa-arrow-up-from-bracket" /> 本地上传</button>
+        <button type="button" data-stn-part="option" class="stm-draw-option" onClick={() => browse(true)}><i class="fa-regular fa-images" /> 从画廊选择</button>
       </> : <>
         <div hidden={!!preview} class="stm-cover-source">
           <select aria-label="画廊相册" value={folder} onChange={e => select(e.currentTarget.value)}>

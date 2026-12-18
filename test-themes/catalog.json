@@ -1,0 +1,27 @@
+[
+  {
+    "id": "starletters",
+    "name": "星海来信",
+    "requiresThreeColumns": true,
+    "previews": [
+      "starletters/preview-1.webp",
+      "starletters/preview-2.webp"
+    ],
+    "variants": [
+      {
+        "name": "星海来信",
+        "variant": "轻量版",
+        "file": "starletters/mini.stheme",
+        "bytes": 3007819,
+        "installed": 6060507,
+        "sha256": "d9eec5c1a3b3aba067545d6370ac7b2905cab90e44c53132ed65e5081da03dd0",
+        "cssSha256": "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
+        "version": "0.1.0"
+      }
+    ],
+    "paper": true,
+    "paperId": "starletters",
+    "requiresPaperVersion": 2,
+    "description": "手机三栏试用。默认暖黑夜，可在调色里切换深海夜和日间配色。正文按需加载霞鹜文楷 Lite 字体分片，离线缺字回退宋体。"
+  }
+]

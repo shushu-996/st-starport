@@ -67,7 +67,7 @@ import {
   upsertGlobalRosterEntry,
 } from '../tools/illust/engine';
 import { openNaiInspector } from '../tools/illust/naiInspect';
-import { Tag, Toggle } from './common';
+import { Tag, Toggle, ToolButton } from './common';
 import { MoreMenu, type MoreItem } from './Menu';
 import { Section } from './pages/parts';
 import { TitleBar } from './TitleBar';
@@ -414,11 +414,11 @@ function CharacterEditorModal({
   if (mobile) {
     const field = (key: keyof RosterCharacterFields, label: string, example: string) =>
       <label class="sp-im-field">{label}
-        <input class="sp-im-input" value={fields[key]} placeholder={example}
+        <input data-stn-part="field" class="sp-im-input" value={fields[key]} placeholder={example}
           onInput={e => updateField(key, e.currentTarget.value)} />
       </label>;
     const natural = <label class="sp-im-field">自然语言外貌描述（选填）
-      <textarea class="sp-im-input" rows={2} value={nlLock}
+      <textarea data-stn-part="field" class="sp-im-input" rows={2} value={nlLock}
         placeholder={synthesizeNaturalFaceLock({ name: name || 'Character', fields: inputMode === 'raw'
           ? { ...emptyRosterFields(), sex: fields.sex } : fields, rawTags: inputMode === 'raw' ? rawTags : '', nlLock: '' })}
         onInput={e => setNlLock(e.currentTarget.value)} />
@@ -440,32 +440,32 @@ function CharacterEditorModal({
       footer={<>
         {notice && <span role="status" class="sp-rg-notice">{notice}</span>}
         <span class="sp-im-row">
-          {!isNew && <button class="sp-im-btn danger" type="button" onClick={() => setConfirm('delete')}>删除</button>}
+          {!isNew && <button data-stn-intent="delete" class="sp-im-btn danger" type="button" onClick={() => setConfirm('delete')}>删除</button>}
           {!isNew && <button class="sp-im-btn" type="button" disabled={busy} onClick={handleClone}>克隆副本</button>}
         </span>
-        <button type="button" class="sp-im-btn primary" disabled={busy} onClick={() => handleSave()}>✓ 保存</button>
+        <button data-stn-intent="save" type="button" class="sp-im-btn primary" disabled={busy} onClick={() => handleSave()}>✓ 保存</button>
       </>}>
-      <div class="sp-im-card sp-rg-scope">
+      <div data-stn-part="card" class="sp-im-card sp-rg-scope">
         <div class="sp-im-between"><b>保存位置</b>
           <span class="sp-im-hint">{draftScope === 'global' ? '跨所有卡生效' : '仅当前角色卡生效'}</span>
         </div>
-        <div class="sp-im-seg blue" role="group" aria-label="保存位置">
+        <div data-stn-part="segments" class="sp-im-seg blue" role="group" aria-label="保存位置">
           <button type="button" aria-pressed={draftScope === 'card'} disabled={!hasActiveCard} onClick={() => selectScope('card')}>本卡角色库</button>
           <button type="button" aria-pressed={draftScope === 'global'} onClick={() => selectScope('global')}>全局角色库</button>
         </div>
         {(draftScope === 'global' || copying) && <div class="sp-im-between sp-rg-hint">
           <span>{copying ? `保存时复制到${draftScope === 'global' ? '全局库' : '本卡'}，原角色不变。` : '全局模板跨卡通用，AI 不会自动篡改。'}</span>
           {draftScope === 'global' && hasActiveCard &&
-            <button type="button" class="sp-im-btn primary sm" onClick={() => selectScope('card')}>复制进本卡</button>}
+            <button data-stn-intent="copy" type="button" class="sp-im-btn primary sm" onClick={() => selectScope('card')}>复制进本卡</button>}
         </div>}
       </div>
-      <div class="sp-im-card">
+      <div data-stn-part="card" class="sp-im-card">
         <div class="sp-im-grid">
           <label class="sp-im-field">角色姓名
-            <input class="sp-im-input" value={name} placeholder="角色或 User 名字" onInput={e => setName(e.currentTarget.value)} />
+            <input data-stn-part="field" class="sp-im-input" value={name} placeholder="角色或 User 名字" onInput={e => setName(e.currentTarget.value)} />
           </label>
           <label class="sp-im-field">性别主体
-            <select class="sp-im-input" value={fields.sex || '1girl'} onChange={e => updateField('sex', e.currentTarget.value)}>
+            <select data-stn-part="field" class="sp-im-input" value={fields.sex || '1girl'} onChange={e => updateField('sex', e.currentTarget.value)}>
               <option value="1boy">男性 (1boy)</option>
               <option value="1girl">女性 (1girl)</option>
               <option value="1other">中性/其他</option>
@@ -473,17 +473,17 @@ function CharacterEditorModal({
           </label>
         </div>
         <label class="sp-im-field"><span class="sp-im-between">常用称呼 / 别名<span class="sp-im-hint">用 | 分隔</span></span>
-          <input class="sp-im-input" value={aliasInput} placeholder="如 小名 | 姓氏称呼 | 头衔" onInput={e => setAliasInput(e.currentTarget.value)} />
+          <input data-stn-part="field" class="sp-im-input" value={aliasInput} placeholder="如 小名 | 姓氏称呼 | 头衔" onInput={e => setAliasInput(e.currentTarget.value)} />
         </label>
         <div class="sp-im-between">
           <div><b>生图启用此角色</b><div class="sp-im-hint">{enabled ? '已启用（出场自动套用外貌）' : '已暂停（暂不注入）'}</div></div>
-          <button type="button" class="sp-rg-enable" role="switch" aria-label="生图启用此角色" aria-checked={enabled} onClick={() => setEnabled(!enabled)} />
+          <button data-stn-part="switch-track" type="button" class="sp-rg-enable" role="switch" aria-label="生图启用此角色" aria-checked={enabled} onClick={() => setEnabled(!enabled)} />
         </div>
       </div>
-      <div class="sp-im-card">
+      <div data-stn-part="card" class="sp-im-card">
         <div class="sp-im-between">
           <strong>固定外貌特征</strong>
-          <div class="sp-im-seg" role="group" aria-label="填写模式">
+          <div data-stn-part="segments" class="sp-im-seg" role="group" aria-label="填写模式">
             <button type="button" aria-pressed={inputMode === 'fields'} onClick={() => setInputMode('fields')}>分项填写</button>
             <button type="button" aria-pressed={inputMode === 'raw'} onClick={showRawTags}>整串 Tag</button>
           </div>
@@ -496,7 +496,7 @@ function CharacterEditorModal({
           {field('fandom', '同人原作标识（选填）', '同人填 character (series)，原创留空')}
         </> : <>
           <label class="sp-im-field">整串固定外貌 Tag（英文逗号分隔）
-            <textarea class="sp-im-input" rows={3} value={rawTags} onInput={e => setRawTags(e.currentTarget.value)} />
+            <textarea data-stn-part="field" class="sp-im-input" rows={3} value={rawTags} onInput={e => setRawTags(e.currentTarget.value)} />
           </label>
           {natural}
         </>}
@@ -508,11 +508,11 @@ function CharacterEditorModal({
           </div>
         </details>
       </div>
-      <div class="sp-im-card">
+      <div data-stn-part="card" class="sp-im-card">
         <b>角色参考图（支持 Ctrl+V 粘贴）</b>
         <input ref={fileRef} type="file" accept="image/*" hidden
           onChange={e => { void handlePickFile(e); e.currentTarget.value = ''; }} />
-        <div class="sp-rg-ref">
+        <div data-stn-part="subsection" class="sp-rg-ref">
           {refImage ? <img src={resolveImgSrc(refImage)} alt="参考图" referrerPolicy="no-referrer" />
             : <span>未绑定<br />参考图</span>}
           <div>
@@ -520,9 +520,9 @@ function CharacterEditorModal({
             <div class="sp-im-row">
               <button class="sp-im-btn primary sm" type="button" disabled={busy || !refImage}
                 onClick={() => { void handleRecognizeRefImage(); }}>{recognizingImg ? '识图中…' : 'AI 识图填外貌'}</button>
-              <button class="sp-im-btn sm" type="button" disabled={busy}
+              <button data-stn-intent="upload" class="sp-im-btn sm" type="button" disabled={busy}
                 onClick={() => fileRef.current?.click()}>{uploadingRef ? '处理中…' : refImage ? '换图' : '上传参考图'}</button>
-              {refImage && <button class="sp-im-link danger" type="button" disabled={busy} onClick={() => setRefImage('')}>清除</button>}
+              {refImage && <button data-stn-intent="remove" class="sp-im-link danger" type="button" disabled={busy} onClick={() => setRefImage('')}>清除</button>}
             </div>
             {(cardAvatar || userId) && <div class="sp-im-row">
               {cardAvatar && <button type="button" class="sp-im-link" disabled={busy}
@@ -533,22 +533,22 @@ function CharacterEditorModal({
           </div>
         </div>
       </div>
-      <div class="sp-im-card">
+      <div data-stn-part="card" class="sp-im-card">
         <div class="sp-im-between">
-          <button type="button" ref={node => { timelineStart.current = node; }} class="sp-im-link sp-rg-timeline-toggle" aria-expanded={timelineOpen} onClick={() => setTimelineOpen(!timelineOpen)}>
+          <button type="button" ref={node => { timelineStart.current = node; }} data-stn-part="fold-trigger" class="sp-im-link sp-rg-timeline-toggle" aria-expanded={timelineOpen} onClick={() => setTimelineOpen(!timelineOpen)}>
             <span aria-hidden="true">▸</span>本存档穿搭时间线 ({timeline.length})
           </button>
-          {timeline.length ? <button type="button" class="sp-im-link danger" onClick={() => deleteChatCharacterSnapshot(lookupName)}>清空时间线</button>
+          {timeline.length ? <button data-stn-intent="delete" type="button" class="sp-im-link danger" onClick={() => deleteChatCharacterSnapshot(lookupName)}>清空时间线</button>
             : <span class="sp-im-hint">暂无节点</span>}
         </div>
         {timelineOpen && <div class="sp-rg-timeline">
-          {timeline.map(sn => <div class="sp-im-row" key={sn.mesId}>
+          {timeline.map(sn => <div data-stn-part="subsection" class="sp-im-row" key={sn.mesId}>
             <b>#{sn.mesId}</b>
             <span title={sn.note}>{sn.outfit || sn.hair || sn.extra || sn.note}</span>
-            <button type="button" class="sp-im-btn icon" aria-label={`移除第 #${sn.mesId} 楼穿搭节点`}
+            <button data-stn-intent="remove" data-stn-part="icon" type="button" class="sp-im-btn icon" aria-label={`移除第 #${sn.mesId} 楼穿搭节点`}
               onClick={() => deleteChatCharacterSnapshot(lookupName, sn.mesId)}>✕</button>
           </div>)}
-          {floor >= 0 && lookupName && <button type="button" class="sp-im-link" onClick={async () => {
+          {floor >= 0 && lookupName && <button data-stn-intent="save" type="button" class="sp-im-link" onClick={async () => {
             const value = await askText(`记录「${lookupName}」自第 #${floor} 楼起的新穿搭 Tag`, fields.outfit, '记录换装');
             if (value) recordChatFloorSnapshots([{ name: lookupName, snap: { mesId: floor, outfit: value, note: '手动记录' } }]);
           }}>+ 记当前楼 (#{floor}) 换装</button>}
@@ -565,13 +565,13 @@ function CharacterEditorModal({
   }
 
   const modalNode = (
-    <div
+    <div data-stn-part="overlay"
       class="stm-nai-backdrop stm-roster-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="stn-sheet stm-nai-sheet stm-roster-modal-sheet stn-scope" role="dialog" aria-label="编辑角色设定">
+      <div data-stn-part="dialog" data-stn-frame="viewport" class="stn-sheet stm-nai-sheet stm-roster-modal-sheet stn-scope" role="dialog" aria-label="编辑角色设定">
         <TitleBar
           icon="fa-id-card"
           title={isNew ? '新建角色' : `编辑角色 · ${existing.name}`}
@@ -581,7 +581,7 @@ function CharacterEditorModal({
           {target.readOnlyGlobalFromCard && existing && (
             <div class="stm-roster-lock-banner">
               <span>当前查看的是【全局角色库】模板（跨所有卡生效，AI 不会自动篡改）。若只想在当前角色卡单独换发型或服装，可一键复制进本卡微调：</span>
-              <button
+              <button data-stn-intent="copy"
                 type="button"
                 class="stn-btn stn-btn-small stn-btn-primary"
                 onClick={() => {
@@ -597,17 +597,17 @@ function CharacterEditorModal({
 
           <div class="stm-roster-modal-topbar">
             {isNew && target.canSwitchScope && hasActiveCard ? (
-              <div class="stm-style-view-seg" role="group" aria-label="保存位置">
+              <div data-stn-part="segments" class="stm-style-view-seg" role="group" aria-label="保存位置">
                 <button
                   type="button"
-                  class={draftScope === 'card' ? 'active' : ''}
+                  aria-pressed={draftScope === 'card'} class={draftScope === 'card' ? 'active' : ''}
                   onClick={() => setDraftScope('card')}
                 >
                   本卡角色库
                 </button>
                 <button
                   type="button"
-                  class={draftScope === 'global' ? 'active' : ''}
+                  aria-pressed={draftScope === 'global'} class={draftScope === 'global' ? 'active' : ''}
                   onClick={() => setDraftScope('global')}
                 >
                   全局角色库
@@ -620,17 +620,17 @@ function CharacterEditorModal({
             )}
 
             <div class="stm-sec-act-group">
-              <div class="stm-style-view-seg" role="group" aria-label="填写模式">
+              <div data-stn-part="segments" class="stm-style-view-seg" role="group" aria-label="填写模式">
                 <button
                   type="button"
-                  class={inputMode === 'fields' ? 'active' : ''}
+                  aria-pressed={inputMode === 'fields'} class={inputMode === 'fields' ? 'active' : ''}
                   onClick={() => setInputMode('fields')}
                 >
                   分项填写
                 </button>
                 <button
                   type="button"
-                  class={inputMode === 'raw' ? 'active' : ''}
+                  aria-pressed={inputMode === 'raw'} class={inputMode === 'raw' ? 'active' : ''}
                   onClick={showRawTags}
                 >
                   整串 Tag
@@ -655,7 +655,7 @@ function CharacterEditorModal({
                 <span class="stn-field-label">角色姓名</span>
                 <small class="stn-field-hint">与正文出现名字一致</small>
               </span>
-              <input
+              <input data-stn-part="field"
                 class="text_pole"
                 value={name}
                 placeholder="填写角色或 User 名字"
@@ -667,7 +667,7 @@ function CharacterEditorModal({
                 <span class="stn-field-label">常用称呼 / 别名</span>
                 <small class="stn-field-hint">多个用 | 分隔，选填</small>
               </span>
-              <input
+              <input data-stn-part="field"
                 class="text_pole"
                 value={aliasInput}
                 placeholder="如 小名 | 姓氏称呼 | 头衔"
@@ -679,7 +679,7 @@ function CharacterEditorModal({
           <div class="stm-illust-editor-grid">
             <label class="stn-field">
               <span class="stn-field-head"><span class="stn-field-label">性别主体（防男女乱窜）</span></span>
-              <select
+              <select data-stn-part="field"
                 class="text_pole stn-select"
                 value={fields.sex || '1girl'}
                 onChange={(e) => updateField('sex', (e.currentTarget as HTMLSelectElement).value)}
@@ -706,7 +706,7 @@ function CharacterEditorModal({
                     <span class="stn-field-label">发色与长短发型</span>
                     <small class="stn-field-hint">写清 long/short hair 防变短发</small>
                   </span>
-                  <input
+                  <input data-stn-part="field"
                     class="text_pole"
                     value={fields.hair}
                     placeholder="如 long black hair, hime cut 或 short silver hair"
@@ -718,7 +718,7 @@ function CharacterEditorModal({
                     <span class="stn-field-label">瞳色与眼型</span>
                     <small class="stn-field-hint">核心特征</small>
                   </span>
-                  <input
+                  <input data-stn-part="field"
                     class="text_pole"
                     value={fields.eyes}
                     placeholder="如 golden eyes, narrow eyes"
@@ -733,7 +733,7 @@ function CharacterEditorModal({
                     <span class="stn-field-label">身高体型</span>
                     <small class="stn-field-hint">选填</small>
                   </span>
-                  <input
+                  <input data-stn-part="field"
                     class="text_pole"
                     value={fields.body}
                     placeholder="如 tall slender build / petite girl"
@@ -745,7 +745,7 @@ function CharacterEditorModal({
                     <span class="stn-field-label">肤色</span>
                     <small class="stn-field-hint">选填</small>
                   </span>
-                  <input
+                  <input data-stn-part="field"
                     class="text_pole"
                     value={fields.skin}
                     placeholder="如 pale skin / fair skin / tan skin"
@@ -760,7 +760,7 @@ function CharacterEditorModal({
                     <span class="stn-field-label">标志面部特征</span>
                     <small class="stn-field-hint">泪痣/眼镜/耳饰/疤痕</small>
                   </span>
-                  <input
+                  <input data-stn-part="field"
                     class="text_pole"
                     value={fields.extra}
                     placeholder="如 mole under left eye, glasses"
@@ -772,7 +772,7 @@ function CharacterEditorModal({
                     <span class="stn-field-label">固定常驻着装</span>
                     <small class="stn-field-hint">常换装可留空</small>
                   </span>
-                  <input
+                  <input data-stn-part="field"
                     class="text_pole"
                     value={fields.outfit}
                     placeholder="选填，如 white shirt, black coat"
@@ -786,7 +786,7 @@ function CharacterEditorModal({
                   <span class="stn-field-label">同人原作标识（选填）</span>
                   <small class="stn-field-hint">原创角色留空</small>
                 </span>
-                <input
+                <input data-stn-part="field"
                   class="text_pole"
                   value={fields.fandom}
                   placeholder="同人填 character (series)，原创留空"
@@ -800,7 +800,7 @@ function CharacterEditorModal({
                 <span class="stn-field-label">整串固定外貌 Tag（英文逗号分隔）</span>
                 <small class="stn-field-hint">适合直接粘贴现成人物串</small>
               </span>
-              <textarea
+              <textarea data-stn-part="field"
                 class="text_pole"
                 rows={3}
                 value={rawTags}
@@ -815,7 +815,7 @@ function CharacterEditorModal({
               <span class="stn-field-label">自然语言外貌描述（选填）</span>
               <small class="stn-field-hint">留空会自动由上方特征合成英文人物肖像描述</small>
             </span>
-            <textarea
+            <textarea data-stn-part="field"
               class="text_pole"
               rows={2}
               value={nlLock}
@@ -853,7 +853,7 @@ function CharacterEditorModal({
               <b>角色参考图（可选 · 支持直接 Ctrl+V 粘贴图片）</b>
               <small>对话式生图自动附带此参考立绘；也可点「AI 识图填外貌」自动提取图中人物特征。</small>
               <div class="stm-roster-ref-btns">
-                <button
+                <button data-stn-intent="upload"
                   type="button"
                   class="stn-btn stn-btn-small"
                   disabled={uploadingRef}
@@ -898,7 +898,7 @@ function CharacterEditorModal({
                   </button>
                 )}
                 {refImage && (
-                  <button type="button" class="stn-linkbtn stn-danger" onClick={() => setRefImage('')}>
+                  <button data-stn-intent="remove" type="button" class="stn-linkbtn stn-danger" onClick={() => setRefImage('')}>
                     清除
                   </button>
                 )}
@@ -925,7 +925,7 @@ function CharacterEditorModal({
                     <small class="stn-muted">生图遇到明确换装会自动按楼层记入本存档时间线，回翻前文重绘绝不把后面新衣服穿回去。</small>
                     <span class="stm-sec-act-group">
                       {chatLen > 0 && lookupName && (
-                        <button
+                        <button data-stn-intent="save"
                           type="button"
                           class="stn-linkbtn"
                           onClick={async () => {
@@ -940,7 +940,7 @@ function CharacterEditorModal({
                         </button>
                       )}
                       {timelineSnaps.length > 0 && lookupName && (
-                        <button
+                        <button data-stn-intent="delete"
                           type="button"
                           class="stn-linkbtn danger"
                           onClick={() => {
@@ -979,7 +979,7 @@ function CharacterEditorModal({
                               <code>{sn.outfit || sn.hair || sn.extra}</code>
                             </div>
                           </div>
-                          <button
+                          <button data-stn-intent="remove"
                             type="button"
                             class="stn-linkbtn danger"
                             title={`移除第 #${sn.mesId} 楼穿搭节点`}
@@ -999,12 +999,12 @@ function CharacterEditorModal({
           <div class="stm-roster-foot stm-roster-modal-foot">
             <div class="stm-sec-act-group">
               {!isNew && existing && (
-                <button type="button" class="stn-btn stn-btn-small stn-btn-danger" onClick={() => { void handleRemove(); }}>
+                <button data-stn-intent="delete" type="button" class="stn-btn stn-btn-small stn-btn-danger" onClick={() => { void handleRemove(); }}>
                   删除
                 </button>
               )}
               {!isNew && existing && (
-                <button
+                <button data-stn-intent="copy"
                   type="button"
                   class="stn-btn stn-btn-small stn-btn-quiet"
                   title="复制一份当前角色作为新卡片（方便制作不同时期/换装版本）"
@@ -1037,7 +1037,7 @@ function CharacterEditorModal({
             </div>
             <div class="stm-sec-act-group">
               <button type="button" class="stn-btn stn-btn-small" onClick={onClose}>取消</button>
-              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => handleSave()}>
+              <button data-stn-intent="save" type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => handleSave()}>
                 <i class="fa-solid fa-check" /> 保存
               </button>
             </div>
@@ -1088,25 +1088,25 @@ function RosterChipCard({
       (timelineCount ? `穿搭记录 · ${timelineCount} 条` : scope === 'card' ? '本卡共享' : '跨卡通用');
     const tags = entry.rawTags || composeRosterStaticTags(entry) || entry.nlLock || '待填写外貌';
     return (
-      <article class="sp-rg-person" data-selected={batchMode && batchChecked}>
+      <article data-stn-part="subsection" class="sp-rg-person" data-selected={batchMode && batchChecked}>
         <div class="sp-rg-line">
-          {batchMode && <input type="checkbox" aria-label={`选择 ${entry.name}`} checked={batchChecked} onChange={onToggleBatch} />}
+          {batchMode && <input data-stn-part="check" type="checkbox" aria-label={`选择 ${entry.name}`} checked={batchChecked} onChange={onToggleBatch} />}
           <button type="button" class="sp-rg-identity" onClick={handlePrimaryClick}>
             {entry.refImage
               ? <img class="sp-rg-avatar" src={resolveImgSrc(entry.refImage)} alt="" loading="lazy" />
               : <span class="sp-rg-avatar" aria-hidden="true">{Array.from(entry.name)[0]}</span>}
             <span class="sp-rg-names">
               <span><b title={entry.name}>{entry.name}</b>
-                <em>{!isEnabled ? '已暂停' : overriddenByCard ? '本卡已覆盖' : overridesGlobal ? '覆盖全局' : badge.text}</em>
+                <em data-stn-part="badge">{!isEnabled ? '已暂停' : overriddenByCard ? '本卡已覆盖' : overridesGlobal ? '覆盖全局' : badge.text}</em>
               </span>
               <small title={summary}>{summary}</small>
             </span>
           </button>
-          {!batchMode && <button type="button" class="sp-rg-action" onClick={onEdit}>编辑</button>}
+          {!batchMode && <ToolButton class="sp-rg-action" onClick={onEdit}>编辑</ToolButton>}
         </div>
-        <button type="button" class="sp-rg-tags" onClick={handlePrimaryClick}>{tags}</button>
+        <button data-stn-action="text" type="button" class="sp-rg-tags" onClick={handlePrimaryClick}>{tags}</button>
         {!batchMode && <div class="sp-rg-line">
-          <button type="button" class="sp-rg-ref" data-linked={Boolean(entry.refImage)} onClick={onEdit}>
+          <button data-stn-intent="add" type="button" class="sp-rg-ref" data-linked={Boolean(entry.refImage)} onClick={onEdit}>
             {entry.refImage ? '已绑定参考图' : '+ 添加参考图'}
           </button>
           <span class="sp-rg-enable">启用角色</span>
@@ -1117,7 +1117,7 @@ function RosterChipCard({
   }
 
   if (mobile) return <div class={`sp-roster-row ${!isEnabled ? 'is-off' : ''}`}>
-    {batchMode && <input type="checkbox" aria-label={`选择 ${entry.name}`} checked={batchChecked} onChange={onToggleBatch}/>}
+    {batchMode && <input data-stn-part="check" type="checkbox" aria-label={`选择 ${entry.name}`} checked={batchChecked} onChange={onToggleBatch}/>}
     {entry.refImage ? <img src={resolveImgSrc(entry.refImage)} alt="" loading="lazy"/>
       : <span class="sp-roster-avatar" aria-hidden="true">{Array.from(entry.name)[0]}</span>}
     <div>
@@ -1132,7 +1132,7 @@ function RosterChipCard({
 
   return (
     <div
-      class={`stm-bbi-char-card ${isEnabled ? '' : 'is-off'} ${batchMode ? 'is-batch-mode' : ''} ${
+      data-stn-frame="card" class={`stm-bbi-char-card ${isEnabled ? '' : 'is-off'} ${batchMode ? 'is-batch-mode' : ''} ${
         batchMode && batchChecked ? 'is-batch-checked' : ''
       }`}
       onClick={batchMode ? handlePrimaryClick : undefined}
@@ -1152,7 +1152,7 @@ function RosterChipCard({
           title={batchMode ? '点击勾选或取消勾选此角色' : '点击编辑角色外貌与参考图设定'}
         >
           {batchMode && (
-            <input
+            <input data-stn-part="check"
               type="checkbox"
               class="stm-roster-batch-chk"
               checked={Boolean(batchChecked)}
@@ -1201,7 +1201,7 @@ function RosterChipCard({
         {chips.length > 0 ? (
           <div class="stm-bbi-chips">
             {chips.slice(0, 6).map((ch) => (
-              <span key={`${ch.label}:${ch.value}`} class="stm-bbi-chip" title={ch.label}>
+              <span key={`${ch.label}:${ch.value}`} data-stn-part="badge" class="stm-bbi-chip" title={ch.label}>
                 {ch.value}
               </span>
             ))}
@@ -1426,25 +1426,25 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
       ? [
           {
             icon: 'fa-file-import',
-            text: '导入角色库 JSON 至本卡角色库（支持星港/柏宝绘/智绘姬）',
+            intent: 'import' as const, text: '导入角色库 JSON 至本卡角色库（支持星港/柏宝绘/智绘姬）',
             onClick: () => triggerJsonImport('card'),
           },
           {
             icon: 'fa-file-import',
-            text: '导入角色库 JSON 至全局角色库',
+            intent: 'import' as const, text: '导入角色库 JSON 至全局角色库',
             onClick: () => triggerJsonImport('global'),
           },
         ]
       : [
           {
             icon: 'fa-file-import',
-            text: '导入角色库 JSON 至全局角色库（支持星港/柏宝绘/智绘姬）',
+            intent: 'import' as const, text: '导入角色库 JSON 至全局角色库（支持星港/柏宝绘/智绘姬）',
             onClick: () => triggerJsonImport('global'),
           },
         ]),
     {
       icon: 'fa-file-export',
-      text: hasCard ? '导出全部角色库备份（全局 + 本卡 .json）' : '导出全局角色库备份 (.json)',
+      intent: 'export' as const, text: hasCard ? '导出全部角色库备份（全局 + 本卡 .json）' : '导出全局角色库备份 (.json)',
       onClick: () => exportRosterToJsonFile(hasCard ? 'all' : 'global'),
     },
     {
@@ -1591,7 +1591,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
       );
   const referenceTools = hasCard && char ? (
               <div class="stm-bbi-group-body">
-                <div class="stm-bbi-ref-row">
+                <div data-stn-part="subsection" class="stm-bbi-ref-row">
                   <div class="stm-bbi-ref-lead">
                     {cardThumb && <img class="stm-bbi-mini-ava" src={cardThumb} alt="" loading="lazy" />}
                     <div>
@@ -1600,24 +1600,23 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
                     </div>
                   </div>
                   <div class="stm-sec-act-group">
-                    <button
-                      type="button"
+                    <ToolButton
                       class="stn-btn stn-btn-small stn-btn-quiet"
                       disabled={extractingCover}
                       onClick={() => { void handleExtractCover(); }}
                       title="识别封面与角色设定，提炼发色、瞳色存入本卡角色库"
                     >
                       {extractingCover ? '提炼中' : '提炼入库'}
-                    </button>
+                    </ToolButton>
                     <Toggle
-                      checked={prefs.useCardAvatarRef}
+                      title="直接使用本卡封面原图" checked={prefs.useCardAvatarRef}
                       onChange={(v) => updateCardLockPrefs({ useCardAvatarRef: v }, cardKey)}
                     />
                   </div>
                 </div>
 
                 {prefs.useCardAvatarRef && (isBookTitle || Boolean(prefs.cardAvatarMatchName)) && (
-                  <input
+                  <input type="text" data-stn-part="field"
                     class="text_pole stm-bbi-sub-input"
                     value={matchNameDraft}
                     placeholder={`群像/书名卡请填写封面上对应的人物真名（默认跟随「${char.name}」）`}
@@ -1626,7 +1625,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
                   />
                 )}
 
-                <div class="stm-bbi-ref-row">
+                <div data-stn-part="subsection" class="stm-bbi-ref-row">
                   <div class="stm-bbi-ref-lead">
                     {userThumb ? (
                       <img class="stm-bbi-mini-ava" src={userThumb} alt="" loading="lazy" />
@@ -1639,13 +1638,13 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
                     </div>
                   </div>
                   <Toggle
-                    checked={Boolean(prefs.enableUserLock && prefs.useUserAvatarRef)}
+                    title="附带当前 User 头像垫图" checked={Boolean(prefs.enableUserLock && prefs.useUserAvatarRef)}
                     onChange={(v) => updateCardLockPrefs({ enableUserLock: v ? true : prefs.enableUserLock, useUserAvatarRef: v }, cardKey)}
                   />
                 </div>
 
                 {getIllustConfig().backend === 'novelai' && (
-                  <div class="stm-bbi-ref-row">
+                  <div data-stn-part="subsection" class="stm-bbi-ref-row">
                     <div class="stm-bbi-ref-lead">
                       <div>
                         <b>启用 NAI 4.5 / V5 精准参考垫图</b>
@@ -1653,7 +1652,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
                       </div>
                     </div>
                     <Toggle
-                      checked={Boolean(getIllustConfig().naiPreciseRefEnabled)}
+                      title="启用精准参考垫图" checked={Boolean(getIllustConfig().naiPreciseRefEnabled)}
                       onChange={(v) => updateIllustConfig({ naiPreciseRefEnabled: v })}
                     />
                   </div>
@@ -1676,21 +1675,21 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
       setEditingTarget({ entry, scope: library, canSwitchScope: false, timeline, readOnlyGlobalFromCard: library === 'global' && hasCard });
     };
     const imports: MoreItem[] = [
-      ...(hasCard ? [{ icon: 'fa-file-image', text: '导图建角色 · 本卡', onClick: () => triggerImportImageAsCharacter('card') }] : []),
-      { icon: 'fa-file-image', text: '导图建角色 · 全局', onClick: () => triggerImportImageAsCharacter('global') },
-      { icon: 'fa-user-check', text: extractingUser ? '正在提炼…' : `导入 User · ${user.name}`, onClick: () => { void handleImportCurrentUser('global'); } },
+      ...(hasCard ? [{ icon: 'fa-file-image', intent: 'import' as const, text: '导图建角色 · 本卡', onClick: () => triggerImportImageAsCharacter('card') }] : []),
+      { icon: 'fa-file-image', intent: 'import' as const, text: '导图建角色 · 全局', onClick: () => triggerImportImageAsCharacter('global') },
+      { icon: 'fa-user-check', intent: 'import' as const, text: extractingUser ? '正在提炼…' : `导入 User · ${user.name}`, onClick: () => { void handleImportCurrentUser('global'); } },
       ...transfers,
     ];
     return <div class="stm-draw-roster">
       {fileInputs}
-      <div class="stm-current-search">
+      <div data-stn-part="search-box" class="stm-current-search">
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
         <SearchField type="search" value={searchQuery} placeholder="搜索角色名、别名或外貌" aria-label="搜索绘图角色"
           onSearch={changeQuery} />
-        {searchQuery && <button type="button" class="stm-current-icon" aria-label="清空搜索"
+        {searchQuery && <button data-stn-part="icon" type="button" class="stm-current-icon" aria-label="清空搜索"
           onClick={() => changeQuery('')}><i class="fa-solid fa-xmark" /></button>}
       </div>
-      <div class="stm-draw-scope" role="group" aria-label="角色范围">
+      <div data-stn-part="segments" class="stm-draw-scope" role="group" aria-label="角色范围">
         {([['all','全部'],['card','本卡'],['global','全局']] as const).map(([id, label]) =>
           <button type="button" aria-pressed={shelf === id} disabled={id === 'card' && !hasCard}
             onClick={() => { setShelf(id); setBatchSelectedKeys(new Set()); }}>{label}</button>)}
@@ -1702,7 +1701,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
         </button>
         {batchMode ? <button type="button" disabled={!people.length} onClick={() => toggleBatchKeyGroup(visibleKeys)}>
           {allChecked ? '取消全选' : '全选当前列表'}
-        </button> : <button type="button" onClick={() => openCreateModal(defaultScope)}>
+        </button> : <button data-stn-intent="create" type="button" onClick={() => openCreateModal(defaultScope)}>
           <i class="fa-solid fa-plus" /> 新建角色
         </button>}
       </div>
@@ -1714,7 +1713,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
         {shelf !== 'global' && aiAutoCardEntries.length > 0 && <button type="button"
           onClick={() => toggleBatchKeyGroup(aiAutoCardEntries.map(e => 'card:' + e.id), true)}>仅选 AI 建档</button>}
         {batchSelectedKeys.size > 0 && <button type="button" onClick={() => setBatchSelectedKeys(new Set())}>清空</button>}
-        <button type="button" class="is-danger" disabled={!batchSelectedKeys.size} onClick={() => { void handleBatchDeleteSelected(); }}>
+        <button data-stn-intent="delete" type="button" class="is-danger" disabled={!batchSelectedKeys.size} onClick={() => { void handleBatchDeleteSelected(); }}>
           删除所选 ({batchSelectedKeys.size})
         </button>
       </div>}
@@ -1727,7 +1726,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
           const local = library === 'card';
           const origin = local ? (globalKeySet.has(nameKey) ? '本卡优先' : '本卡') : (seenCardKeys.has(nameKey) ? '全局 · 本卡已覆盖' : '全局');
           const visual = entry.fields.outfit || entry.nlLock || entry.rawTags || composeRosterStaticTags(entry) || entry.aliases.join(' / ');
-          return <div class="stm-draw-person" key={key}>
+          return <div data-stn-part="subsection" class="stm-draw-person" key={key}>
             <button type="button" aria-pressed={batchMode ? selected : undefined}
               onClick={() => batchMode ? toggleBatchKey(key) : edit(entry, library)}>
               {entry.refImage ? <img loading="lazy" alt="" src={resolveImgSrc(entry.refImage)} /> :
@@ -1767,10 +1766,10 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
         onClose={() => setDrawerSheet(null)}>
         <div class="stm-current-sheet-body">
           {drawerSheet === 'imports' ? imports.map(item =>
-            <button type="button" class="stm-draw-option" key={item.text} onClick={() => { setDrawerSheet(null); item.onClick(); }}>
+            <button data-stn-part="menu-item" data-stn-intent={item.intent} type="button" class="stm-draw-option" key={item.text} onClick={() => { setDrawerSheet(null); item.onClick(); }}>
               <i aria-hidden="true" class={'fa-solid ' + item.icon} /><span>{item.text}</span>
             </button>) : people.map(({ entry, library }) =>
-            <button type="button" class="stm-draw-option" key={library + ':' + entry.id} onClick={() => edit(entry, library, true)}>
+            <button type="button" data-stn-part="option" class="stm-draw-option" key={library + ':' + entry.id} onClick={() => edit(entry, library, true)}>
               <span>{entry.name}<small>{library === 'card' ? '本卡' : '全局'} · {getCharacterTimelineSnapshots(entry).length} 条记录</small></span>
               <i class="fa-solid fa-chevron-right" aria-hidden="true" />
             </button>)}
@@ -1792,7 +1791,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
       const options: MoreItem[] = [
         { icon: 'fa-file-image', text: importingImgScope ? '读取中…' : '导图建角色', onClick: () => triggerImportImageAsCharacter(library) },
         ...(!isCard ? [{
-          icon: 'fa-user-check', text: extractingUser ? '正在提炼…' : `导入 User · ${user.name}`,
+          icon: 'fa-user-check', intent: 'import' as const, text: extractingUser ? '正在提炼…' : `导入 User · ${user.name}`,
           onClick: () => { void handleImportCurrentUser('global'); },
         }] : []),
         ...moreItems,
@@ -1802,14 +1801,14 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
           collapsed={isCard ? foldCard : studioGlobalFolded}
           onToggle={() => isCard ? toggleFold('card') : setStudioGlobalFolded(!studioGlobalFolded)}
           actions={<>
-            {isCard && <button type="button" class="sp-rg-action" disabled={extractingAll || !hasCard}
-              onClick={() => { void handleAutoExtractAll(); }}>{extractingAll ? '提取中…' : '提取外貌'}</button>}
-            <button type="button" class="sp-rg-action is-primary" disabled={isCard && !hasCard}
+            {isCard && <ToolButton class="sp-rg-action" disabled={extractingAll || !hasCard}
+              onClick={() => { void handleAutoExtractAll(); }}>{extractingAll ? '提取中…' : '提取外貌'}</ToolButton>}
+            <button data-stn-intent="create" type="button" class="sp-rg-action is-primary" disabled={isCard && !hasCard}
               onClick={() => openCreateModal(library)}>+ 新建</button>
-            <button type="button" class="sp-rg-action" disabled={!total && !selected}
+            <ToolButton class="sp-rg-action" disabled={!total && !selected}
               onClick={() => { setBatchSelectedKeys(new Set()); setStudioBatchScope(selected ? null : library); }}>
               {selected ? '取消' : '多选'}
-            </button>
+            </ToolButton>
           </>}>
           {(!isCard || hasCard) && <div class="sp-rg-line">
             {total > 0 || query ? (
@@ -1819,17 +1818,17 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
             <MoreMenu title={isCard ? '本卡角色库' : '全局角色库'} items={options}>···</MoreMenu>
           </div>}
           {isCard && !hasCard && <small class="sp-rg-note">打开角色卡聊天后可管理本卡角色。常驻角色可在全局角色库新建。</small>}
-          {selected && <div class="sp-rg-batch">
+          {selected && <div data-stn-part="tools" data-stn-frame="none" class="sp-rg-batch">
             <b>已选 {batchSelectedKeys.size} 名</b>
-            <button type="button" class="sp-rg-action" disabled={!keys.length} onClick={() => toggleBatchKeyGroup(keys)}>
+            <ToolButton class="sp-rg-action" disabled={!keys.length} onClick={() => toggleBatchKeyGroup(keys)}>
               {(isCard ? allCardChecked : allGlobalChecked) ? '取消全选' : '全选'}
-            </button>
-            {isCard && aiAutoCardEntries.length > 0 && <button type="button" class="sp-rg-action"
-              onClick={() => toggleBatchKeyGroup(aiAutoCardEntries.map(e => `card:${e.id}`), true)}>仅选 AI</button>}
-            <button type="button" class="sp-rg-action is-danger" disabled={!batchSelectedKeys.size}
+            </ToolButton>
+            {isCard && aiAutoCardEntries.length > 0 && <ToolButton class="sp-rg-action"
+              onClick={() => toggleBatchKeyGroup(aiAutoCardEntries.map(e => `card:${e.id}`), true)}>仅选 AI</ToolButton>}
+            <button data-stn-intent="remove" type="button" class="sp-rg-action is-danger" disabled={!batchSelectedKeys.size}
               onClick={() => { void handleBatchDeleteSelected(); }}>批量移除</button>
-            {batchSelectedKeys.size > 0 && <button type="button" class="sp-rg-action"
-              onClick={() => setBatchSelectedKeys(new Set())}>清空勾选</button>}
+            {batchSelectedKeys.size > 0 && <ToolButton class="sp-rg-action"
+              onClick={() => setBatchSelectedKeys(new Set())}>清空勾选</ToolButton>}
           </div>}
           {total > 0 && !list.length && <small class="sp-rg-note">未找到匹配角色</small>}
           {list.map(entry => {
@@ -1913,7 +1912,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
               {extractingAll ? '识别中…' : mobile ? '提取外貌' : 'AI 识别本卡人物'}
             </button>
           )}
-          {mobile && <button type="button" class="stn-btn stn-btn-small stn-btn-primary"
+          {mobile && <button data-stn-intent="create" type="button" class="stn-btn stn-btn-small stn-btn-primary"
             onClick={()=>openCreateModal(hasCard?'card':'global')}>+ 新建</button>}
           <MoreMenu title="角色库选项" items={moreItems} />
         </span>
@@ -1921,7 +1920,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
     >
       {fileInputs}
 
-      <div class="stm-roster-ctrl-bar">
+      <div data-stn-part="subsection" class="stm-roster-ctrl-bar">
         <div class="stm-roster-auto-lead">
           <b>生图时自动生成新人物</b>
           <small>
@@ -1988,7 +1987,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
             </button>
           )}
           <span style={{ flex: '1 1 auto' }} />
-          <button
+          <button data-stn-intent="delete"
             type="button"
             class="stn-btn stn-btn-small stn-btn-danger"
             disabled={batchSelectedKeys.size === 0}
@@ -2009,9 +2008,9 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
       <div class="stm-bbi-sections">
         {/* 1. 本卡参考图垫图（打开角色卡时左栏星航台与右栏同步展示） */}
         {hasCard && char && (
-          <div class="stm-bbi-group">
+          <div data-stn-part="subsection" class="stm-bbi-group">
             <div class="stm-bbi-group-head">
-              <button type="button" class="stm-bbi-fold-btn" onClick={() => toggleFold('ref')}>
+              <button type="button" data-stn-part="fold-trigger" class="stm-bbi-fold-btn" onClick={() => toggleFold('ref')}>
                 <i class={`fa-solid fa-chevron-down stm-bbi-caret ${foldRef ? 'is-collapsed' : ''}`} />
                 <b>参考图垫图</b>
                 <Tag>{char.name}</Tag>
@@ -2023,11 +2022,11 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
         )}
 
         {/* 2. 全局角色库（适合放固定 User 形象或跨卡主角，每条独立开关） */}
-        <div class="stm-bbi-group">
+        <div data-stn-part="subsection" class="stm-bbi-group">
           <div class="stm-bbi-group-head">
             <button
               type="button"
-              class="stm-bbi-fold-btn"
+              data-stn-part="fold-trigger" class="stm-bbi-fold-btn"
               onClick={() => { if (globalList.length > 0) toggleFold('global'); }}
             >
               {globalList.length > 0 && (
@@ -2037,7 +2036,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
               {globalList.length > 0 && <span class="stm-bbi-count">{globalList.length}</span>}
             </button>
             <span class="stm-sec-act-group">
-              <button
+              <button data-stn-intent="import"
                 type="button"
                 class="stn-btn stn-btn-small stn-btn-quiet"
                 disabled={importingImgScope !== null}
@@ -2047,7 +2046,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
                 <i class={`fa-solid ${importingImgScope === 'global' ? 'fa-spinner fa-spin' : 'fa-file-image'}`} />
                 {importingImgScope === 'global' ? '读取中…' : '导图建角色'}
               </button>
-              <button
+              <button data-stn-intent="import"
                 type="button"
                 class="stn-btn stn-btn-small stn-btn-quiet"
                 disabled={extractingUser}
@@ -2059,7 +2058,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
                   ? '提炼中…'
                   : `导入 User(${user.name.length > 5 ? `${user.name.slice(0, 4)}…` : user.name})`}
               </button>
-              <button
+              <button data-stn-intent="create" data-stn-part="icon"
                 type="button"
                 class="stn-btn stn-btn-small"
                 title="新建全局角色"
@@ -2113,11 +2112,11 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
 
         {/* 3. 本卡角色库（打开角色卡时左栏星航台与右栏同步展示，同卡所有聊天存档共享） */}
         {hasCard ? (
-          <div class="stm-bbi-group">
+          <div data-stn-part="subsection" class="stm-bbi-group">
             <div class="stm-bbi-group-head">
               <button
                 type="button"
-                class="stm-bbi-fold-btn"
+                data-stn-part="fold-trigger" class="stm-bbi-fold-btn"
                 onClick={() => { if (dedupCardList.length > 0) toggleFold('card'); }}
               >
                 {dedupCardList.length > 0 && (
@@ -2128,7 +2127,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
                 {dedupCardList.length > 0 && <span class="stm-bbi-count">{dedupCardList.length}</span>}
               </button>
               <span class="stm-sec-act-group">
-                <button
+                <button data-stn-intent="import"
                   type="button"
                   class="stn-btn stn-btn-small stn-btn-quiet"
                   disabled={importingImgScope !== null}
@@ -2138,7 +2137,7 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
                   <i class={`fa-solid ${importingImgScope === 'card' ? 'fa-spinner fa-spin' : 'fa-file-image'}`} />
                   {importingImgScope === 'card' ? '读取中…' : '导图建角色'}
                 </button>
-                <button
+                <button data-stn-intent="create" data-stn-part="icon"
                   type="button"
                   class="stn-btn stn-btn-small"
                   title="新建本角色卡专属角色"

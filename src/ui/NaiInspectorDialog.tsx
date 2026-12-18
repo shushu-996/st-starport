@@ -431,7 +431,7 @@ export function NaiInspectorDialog() {
     />
   );
   const anchorPane = () => meta && (
-    <div class="stm-nai-pane">
+    <div data-stn-part="subsection" class="stm-nai-pane">
       <div class="stm-nai-target-row">
         <span class="stn-field-label">写入目标：</span>
         <div class="stm-size-pills">
@@ -480,7 +480,7 @@ export function NaiInspectorDialog() {
       <div class="stm-illust-editor-grid">
         <label class="stn-field">
           <span class="stn-field-head"><span class="stn-field-label">人物主体</span></span>
-          <select class="text_pole stn-select" value={subjectTag} onChange={(e) => setSubjectTag((e.currentTarget as HTMLSelectElement).value as '1girl' | '1boy' | '1other')}>
+          <select data-stn-part="field" class="text_pole stn-select" value={subjectTag} onChange={(e) => setSubjectTag((e.currentTarget as HTMLSelectElement).value as '1girl' | '1boy' | '1other')}>
             <option value="1girl">1girl（女性主体）</option>
             <option value="1boy">1boy（男性主体）</option>
             <option value="1other">1other（其他主体）</option>
@@ -488,35 +488,35 @@ export function NaiInspectorDialog() {
         </label>
         <label class="stn-field">
           <span class="stn-field-head"><span class="stn-field-label">人物专属负面词</span><small class="stn-field-hint">选填</small></span>
-          <input class="text_pole" value={charNegTags} onInput={(e) => setCharNegTags((e.currentTarget as HTMLInputElement).value)} placeholder="如 glasses, facial hair" />
+          <input data-stn-part="field" class="text_pole" value={charNegTags} onInput={(e) => setCharNegTags((e.currentTarget as HTMLInputElement).value)} placeholder="如 glasses, facial hair" />
         </label>
       </div>
 
       <label class="stn-field">
         <span class="stn-field-head">
           <span class="stn-field-label">固定外貌特征 Tag</span>
-          <button type="button" class="stn-linkbtn" onClick={() => { void copyText(appTags, '外貌 Tag'); }}>复制</button>
+          <button data-stn-intent="copy" type="button" class="stn-linkbtn" onClick={() => { void copyText(appTags, '外貌 Tag'); }}>复制</button>
         </span>
-        <textarea class="text_pole" rows={3} value={appTags} onInput={(e) => setAppTags((e.currentTarget as HTMLTextAreaElement).value)} />
+        <textarea data-stn-part="field" class="text_pole" rows={3} value={appTags} onInput={(e) => setAppTags((e.currentTarget as HTMLTextAreaElement).value)} />
       </label>
 
       <label class="stn-field">
         <span class="stn-field-head">
           <span class="stn-field-label">常驻代表穿搭 Tag（选填）</span>
-          <button type="button" class="stn-linkbtn" onClick={() => { void copyText(outfitTags, '穿搭 Tag'); }}>复制</button>
+          <button data-stn-intent="copy" type="button" class="stn-linkbtn" onClick={() => { void copyText(outfitTags, '穿搭 Tag'); }}>复制</button>
         </span>
-        <input class="text_pole" value={outfitTags} onInput={(e) => setOutfitTags((e.currentTarget as HTMLInputElement).value)} placeholder="留空则交由剧情导演按当楼层衣服实时生成" />
+        <input data-stn-part="field" class="text_pole" value={outfitTags} onInput={(e) => setOutfitTags((e.currentTarget as HTMLInputElement).value)} placeholder="留空则交由剧情导演按当楼层衣服实时生成" />
       </label>
 
       {dynamicHint && (
         <small class="stn-muted">
           已自动滤除本次临时动作/镜头词：<code>{dynamicHint}</code>{' '}
-          <button type="button" class="stn-linkbtn" onClick={() => setAppTags([appTags, dynamicHint].filter(Boolean).join(', '))}>＋并入外貌框</button>
+          <button data-stn-intent="add" type="button" class="stn-linkbtn" onClick={() => setAppTags([appTags, dynamicHint].filter(Boolean).join(', '))}>＋并入外貌框</button>
         </small>
       )}
 
       <div class="stm-nai-cta-row">
-        <button
+        <button data-stn-intent="save"
           type="button"
           class="stn-btn stn-btn-primary"
           onClick={() => { void onSaveAsRosterChar(); }}
@@ -538,8 +538,8 @@ export function NaiInspectorDialog() {
     </div>
   );
   const paramsPane = () => meta && (
-    <div class="stm-nai-pane">
-      <div class="stm-nai-kv-grid">
+    <div data-stn-part="subsection" class="stm-nai-pane">
+      <div data-stn-part="facts" class="stm-nai-kv-grid">
         <div><span>生图引擎</span><b>{GEN_LABELS[meta.generator]}{meta.source ? ` (${meta.source})` : ''}</b></div>
         <div><span>识别模型</span><b>{meta.inferredNaiModel || '未指定'}</b></div>
         <div><span>画幅尺寸</span><b>{meta.width && meta.height ? `${meta.width} × ${meta.height}` : '未知'}</b></div>
@@ -555,7 +555,7 @@ export function NaiInspectorDialog() {
           <i class="fa-solid fa-sliders" /> 一键同步采样参数到 NovelAI
         </button>
         {typeof meta.seed === 'number' && (
-          <button type="button" class="stn-btn stn-btn-small" onClick={() => { void copyText(String(meta.seed), 'Seed'); }}>
+          <button data-stn-intent="copy" type="button" class="stn-btn stn-btn-small" onClick={() => { void copyText(String(meta.seed), 'Seed'); }}>
             <i class="fa-solid fa-copy" /> 复制 Seed ({meta.seed})
           </button>
         )}
@@ -564,27 +564,27 @@ export function NaiInspectorDialog() {
       <label class="stn-field">
         <span class="stn-field-head">
           <span class="stn-field-label">基础正向提示词 (Base Prompt)</span>
-          <button type="button" class="stn-linkbtn" onClick={() => { void copyText(meta.basePrompt, '正向提示词'); }}>复制全部</button>
+          <button data-stn-intent="copy" type="button" class="stn-linkbtn" onClick={() => { void copyText(meta.basePrompt, '正向提示词'); }}>复制全部</button>
         </span>
-        <textarea class="text_pole stm-mono-area" rows={3} readOnly value={meta.basePrompt} />
+        <textarea data-stn-part="field" class="text_pole stm-mono-area" rows={3} readOnly value={meta.basePrompt} />
       </label>
 
       {meta.charPartitions.map((cp) => (
         <label key={cp.index} class="stn-field">
           <span class="stn-field-head">
             <span class="stn-field-label">角色独立分区 #{cp.index}（中心 {cp.center.x}, {cp.center.y}）</span>
-            <button type="button" class="stn-linkbtn" onClick={() => { void copyText(cp.prompt, `角色分区 #${cp.index}`); }}>复制</button>
+            <button data-stn-intent="copy" type="button" class="stn-linkbtn" onClick={() => { void copyText(cp.prompt, `角色分区 #${cp.index}`); }}>复制</button>
           </span>
-          <textarea class="text_pole stm-mono-area" rows={2} readOnly value={cp.prompt} />
+          <textarea data-stn-part="field" class="text_pole stm-mono-area" rows={2} readOnly value={cp.prompt} />
         </label>
       ))}
 
       <label class="stn-field">
         <span class="stn-field-head">
           <span class="stn-field-label">负面提示词 (Undesired Content / UC)</span>
-          <button type="button" class="stn-linkbtn" onClick={() => { void copyText(meta.negativePrompt, '负面提示词'); }}>复制全部</button>
+          <button data-stn-intent="copy" type="button" class="stn-linkbtn" onClick={() => { void copyText(meta.negativePrompt, '负面提示词'); }}>复制全部</button>
         </span>
-        <textarea class="text_pole stm-mono-area" rows={3} readOnly value={meta.negativePrompt} />
+        <textarea data-stn-part="field" class="text_pole stm-mono-area" rows={3} readOnly value={meta.negativePrompt} />
       </label>
     </div>
   );
@@ -595,7 +595,7 @@ export function NaiInspectorDialog() {
     return <IllustMobileSheet title="NAI 原图解析台" onClose={closeNaiInspector} busy={savingStyle}
       footer={<button type="button" class="sp-im-btn" disabled={savingStyle} onClick={closeNaiInspector}>关闭</button>}>
       {fileInput}
-      <div class="sp-im-card" {...dropHandlers}>
+      <div data-stn-part="card" class="sp-im-card" {...dropHandlers}>
         {st.previewUrl || st.loading ? <div class="sp-im-between">
           <div class="sp-im-item-text">
             <b title={st.fileName}>{st.fileName||'已载入图片'}</b>
@@ -608,50 +608,50 @@ export function NaiInspectorDialog() {
           <button type="button" class="sp-im-btn primary" onClick={pickFile}>选择 PNG / WebP 原图</button>
         </>}
         {!st.loading && st.error && <div role="alert" class="sp-im-sub">{st.error}</div>}
-        <div class="sp-im-seg" role="group" aria-label="解析方式">
+        <div data-stn-part="segments" class="sp-im-seg" role="group" aria-label="解析方式">
           {([['params','隐写参数'],['style','提取画风'],['strip','抹除水印']] as const).map(([id,label])=>
             <button type="button" key={id} aria-pressed={shownTab===id}
               onClick={()=>{setStrip(id==='strip');if (id!=='strip') setTab(id);}}>{label}</button>)}
         </div>
       </div>
-      {ready && meta && shownTab==='params' && <div class="sp-im-card">
+      {ready && meta && shownTab==='params' && <div data-stn-part="card" class="sp-im-card">
         <div class="sp-im-grid" style={{gridTemplateColumns:'repeat(3,minmax(0,1fr))'}}>
           {[['Steps',meta.steps],['CFG',meta.cfgScale],['Seed',meta.seed?.toString().slice(-5)]].map(([key,value])=>
             <div class="sp-im-item" key={key} style={{flexDirection:'column',alignItems:'flex-start'}}>
               <span class="sp-im-hint">{key}</span><b>{value??'未知'}</b>
             </div>)}
         </div>
-        <label class="sp-im-field">完整正面词<textarea class="sp-im-input" value={meta.fullPrompt} readOnly/></label>
+        <label class="sp-im-field">完整正面词<textarea data-stn-part="field" class="sp-im-input" value={meta.fullPrompt} readOnly/></label>
         <details class="sp-im-extra"><summary>完整参数、分区与同步</summary>{paramsPane()}</details>
         <details class="sp-im-extra" open={tab==='anchor'}><summary>角色与玩家外貌锚点</summary>{anchorPane()}</details>
       </div>}
-      {ready && meta && shownTab==='style' && <div class="sp-im-card">
-        <label class="sp-im-field">识别出的画师串<textarea class="sp-im-input" value={prefixTags} onInput={e=>setPrefixTags(e.currentTarget.value)}/></label>
-        <label class="sp-im-field">负面词<textarea class="sp-im-input" style={{minHeight:54}} value={negTags} onInput={e=>setNegTags(e.currentTarget.value)}/></label>
-        <button class="sp-im-btn primary" type="button" style={{height:34}} disabled={savingStyle||refiningStyle||!(prefixTags.trim()||suffixTags.trim())}
+      {ready && meta && shownTab==='style' && <div data-stn-part="card" class="sp-im-card">
+        <label class="sp-im-field">识别出的画师串<textarea data-stn-part="field" class="sp-im-input" value={prefixTags} onInput={e=>setPrefixTags(e.currentTarget.value)}/></label>
+        <label class="sp-im-field">负面词<textarea data-stn-part="field" class="sp-im-input" style={{minHeight:54}} value={negTags} onInput={e=>setNegTags(e.currentTarget.value)}/></label>
+        <button data-stn-intent="import" class="sp-im-btn primary" type="button" style={{height:34}} disabled={savingStyle||refiningStyle||!(prefixTags.trim()||suffixTags.trim())}
           onClick={()=>void onSaveStyle()}>{savingStyle?'正在保存…':'一键导入为新画风预设'}</button>
         <details class="sp-im-extra"><summary>画风名称、质量词与封面</summary><div>
-          <label class="sp-im-field">新画风预设名称<input class="sp-im-input" value={styleName} onInput={e=>setStyleName(e.currentTarget.value)}/></label>
-          <label class="sp-im-field">正面提示词 / 质量词<textarea class="sp-im-input" value={suffixTags} onInput={e=>setSuffixTags(e.currentTarget.value)}/></label>
-          <label class="sp-im-check"><input type="checkbox" checked={withThumb} onChange={e=>setWithThumb(e.currentTarget.checked)}/> 附带原图轻量缩略封面</label>
+          <label class="sp-im-field">新画风预设名称<input data-stn-part="field" class="sp-im-input" value={styleName} onInput={e=>setStyleName(e.currentTarget.value)}/></label>
+          <label class="sp-im-field">正面提示词 / 质量词<textarea data-stn-part="field" class="sp-im-input" value={suffixTags} onInput={e=>setSuffixTags(e.currentTarget.value)}/></label>
+          <label class="sp-im-check"><input data-stn-part="check" type="checkbox" checked={withThumb} onChange={e=>setWithThumb(e.currentTarget.checked)}/> 附带原图轻量缩略封面</label>
           <div class="sp-im-chips">
             <button type="button" class="sp-im-btn tint sm" disabled={refiningStyle} onClick={()=>void onAiRefineStyle()}>{refiningStyle?'AI 精筛中…':'AI 精筛纯画风'}</button>
             {([['画师串',prefixTags],['正面提示词',suffixTags],['负面词',negTags]] as const).map(([key,val])=>
-              <button type="button" key={key} class="sp-im-btn sm" onClick={()=>void copyText(val,key)}>复制{key}</button>)}
+              <button data-stn-intent="copy" type="button" key={key} class="sp-im-btn sm" onClick={()=>void copyText(val,key)}>复制{key}</button>)}
           </div>
         </div></details>
       </div>}
-      {ready && shownTab==='strip' && <div class="sp-im-card">
+      {ready && shownTab==='strip' && <div data-stn-part="card" class="sp-im-card">
         <div class="sp-im-sub">{carrierInfo?`已检测到 ${carrierInfo.text}。`:'未识别到可解析的生图参数。'}导出时移除文件头元数据与像素隐写信息，保留画面内容。</div>
-        <button type="button" class="sp-im-btn primary" style={{height:34}} onClick={()=>void downloadCleanImage(st.blob??st.previewUrl,st.fileName||'clean_image')}>导出无水印纯净原图</button>
+        <button data-stn-intent="export" type="button" class="sp-im-btn primary" style={{height:34}} onClick={()=>void downloadCleanImage(st.blob??st.previewUrl,st.fileName||'clean_image')}>导出无水印纯净原图</button>
       </div>}
       {rosterName!==undefined && <IllustMobileSheet title="存入角色库" onClose={()=>setRosterName(undefined)}
         footer={<>
           <button type="button" class="sp-im-btn" onClick={()=>setRosterName(undefined)}>取消</button>
-          <button type="button" class="sp-im-btn primary" disabled={!rosterName.trim()} onClick={()=>void onSaveAsRosterChar(rosterName.trim())}>存入角色库</button>
+          <button data-stn-intent="save" type="button" class="sp-im-btn primary" disabled={!rosterName.trim()} onClick={()=>void onSaveAsRosterChar(rosterName.trim())}>存入角色库</button>
         </>}>
-        <div class="sp-im-card"><label class="sp-im-field">角色姓名
-          <input class="sp-im-input" value={rosterName} onInput={e=>setRosterName(e.currentTarget.value)}/>
+        <div data-stn-part="card" class="sp-im-card"><label class="sp-im-field">角色姓名
+          <input data-stn-part="field" class="sp-im-input" value={rosterName} onInput={e=>setRosterName(e.currentTarget.value)}/>
         </label></div>
       </IllustMobileSheet>}
     </IllustMobileSheet>;
@@ -659,8 +659,8 @@ export function NaiInspectorDialog() {
 
   return (
     <>
-      <div class="stn-sheet-backdrop stm-nai-backdrop" onMouseDown={closeNaiInspector} {...dropHandlers} />
-      <section class="stn-sheet stn-scope stm-nai-sheet" role="dialog" aria-modal="true" aria-label="解析 NovelAI 原图" {...dropHandlers}>
+      <div data-stn-part="overlay" class="stn-sheet-backdrop stm-nai-backdrop" onMouseDown={closeNaiInspector} {...dropHandlers} />
+      <section data-stn-part="dialog" data-stn-frame="viewport" class="stn-sheet stn-scope stm-nai-sheet" role="dialog" aria-modal="true" aria-label="解析 NovelAI 原图" {...dropHandlers}>
         <TitleBar
           class="stn-sheet-bar"
           icon="fa-wand-magic-sparkles"
@@ -685,7 +685,7 @@ export function NaiInspectorDialog() {
 
           {/* 已选图片概览条 */}
           {(st.previewUrl || st.loading) && (
-            <div class="stm-nai-summary">
+            <div data-stn-part="subsection" class="stm-nai-summary">
               {st.previewUrl && (
                 <div class="stm-nai-thumb-box">
                   <img src={st.previewUrl} alt={st.fileName} />
@@ -696,7 +696,7 @@ export function NaiInspectorDialog() {
                   <b class="stm-nai-fname" title={st.fileName}>{st.fileName || '已载入图片'}</b>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     {st.previewUrl && !st.loading && (
-                      <button
+                      <button data-stn-intent="download"
                         type="button"
                         class="stn-btn stn-btn-small"
                         title="剥离文件头参数块与透明通道/RGB像素隐写水印，导出可安全晒图的纯净 PNG"
@@ -752,7 +752,7 @@ export function NaiInspectorDialog() {
           {!st.loading && meta && (
             <>
               <div class="stn-header-tabs stm-nai-tabs">
-                <div class="stn-tabs" role="tablist">
+                <div data-stn-part="segments" class="stn-tabs" role="tablist">
                   <button type="button" role="tab" aria-selected={tab === 'style'} class={tab === 'style' ? 'active' : ''} onClick={() => setTab('style')}>
                     🎨 存为画风预设
                   </button>
@@ -767,7 +767,7 @@ export function NaiInspectorDialog() {
 
               {/* Tab 1: 存为画风预设 */}
               {tab === 'style' && (
-                <div class="stm-nai-pane">
+                <div data-stn-part="subsection" class="stm-nai-pane">
                   <div class="stm-nai-pane-bar">
                     <small class="stn-muted">已自动从原串拆出「画师串」与「正面提示词 / 质量词」；保存前可自由增删。</small>
                     <button type="button" class="stn-btn stn-btn-small" disabled={refiningStyle} onClick={() => { void onAiRefineStyle(); }}>
@@ -777,15 +777,15 @@ export function NaiInspectorDialog() {
 
                   <label class="stn-field">
                     <span class="stn-field-head"><span class="stn-field-label">新画风预设名称</span></span>
-                    <input class="text_pole" value={styleName} onInput={(e) => setStyleName((e.currentTarget as HTMLInputElement).value)} placeholder="例如 NAI 画风 · 清透厚涂" />
+                    <input data-stn-part="field" class="text_pole" value={styleName} onInput={(e) => setStyleName((e.currentTarget as HTMLInputElement).value)} placeholder="例如 NAI 画风 · 清透厚涂" />
                   </label>
 
                   <label class="stn-field">
                     <span class="stn-field-head">
                       <span class="stn-field-label">画师串</span>
-                      <button type="button" class="stn-linkbtn" onClick={() => { void copyText(prefixTags, '画师串'); }}>复制</button>
+                      <button data-stn-intent="copy" type="button" class="stn-linkbtn" onClick={() => { void copyText(prefixTags, '画师串'); }}>复制</button>
                     </span>
-                    <textarea
+                    <textarea data-stn-part="field"
                       class="text_pole"
                       rows={3}
                       value={prefixTags}
@@ -797,9 +797,9 @@ export function NaiInspectorDialog() {
                   <label class="stn-field">
                     <span class="stn-field-head">
                       <span class="stn-field-label">正面提示词 / 质量词</span>
-                      <button type="button" class="stn-linkbtn" onClick={() => { void copyText(suffixTags, '正面提示词'); }}>复制</button>
+                      <button data-stn-intent="copy" type="button" class="stn-linkbtn" onClick={() => { void copyText(suffixTags, '正面提示词'); }}>复制</button>
                     </span>
-                    <textarea
+                    <textarea data-stn-part="field"
                       class="text_pole"
                       rows={3}
                       value={suffixTags}
@@ -811,9 +811,9 @@ export function NaiInspectorDialog() {
                   <label class="stn-field">
                     <span class="stn-field-head">
                       <span class="stn-field-label">负面提示词 (Negative / UC)</span>
-                      <button type="button" class="stn-linkbtn" onClick={() => { void copyText(negTags, '负面提示词'); }}>复制</button>
+                      <button data-stn-intent="copy" type="button" class="stn-linkbtn" onClick={() => { void copyText(negTags, '负面提示词'); }}>复制</button>
                     </span>
-                    <textarea
+                    <textarea data-stn-part="field"
                       class="text_pole"
                       rows={3}
                       value={negTags}
@@ -831,8 +831,8 @@ export function NaiInspectorDialog() {
                   </div>
 
                   <div class="stm-nai-cta-row sp-nai-style-actions">
-                    <button type="button" class="stn-btn" onClick={()=>void copyText(prefixTags, '画师串')}>仅复制画师串</button>
-                    <button type="button" class="stn-btn stn-btn-primary" disabled={savingStyle} onClick={() => { void onSaveStyle(); }}>
+                    <button data-stn-intent="copy" type="button" class="stn-btn" onClick={()=>void copyText(prefixTags, '画师串')}>仅复制画师串</button>
+                    <button data-stn-intent="save" type="button" class="stn-btn stn-btn-primary" disabled={savingStyle} onClick={() => { void onSaveStyle(); }}>
                       <i class={`fa-solid ${savingStyle ? 'fa-spinner fa-spin' : 'fa-bookmark'}`} /> {savingStyle ? '正在保存…' : '+ 存为画风预设'}
                     </button>
                   </div>

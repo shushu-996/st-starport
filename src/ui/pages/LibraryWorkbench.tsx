@@ -148,12 +148,12 @@ function MoveDestinations({ folders, move }: { folders: string[]; move: (folder:
     {folders.length >= 6 && <ImeSearchInput value={query} placeholder="搜索目标分组…"
       onSearch={text => { setQuery(text); setLimit(40); }} />}
     {matches.slice(0, limit).map(folder => (
-      <button key={folder} type="button" class="stm-move-sheet-row" onClick={() => move(folder)}>
+      <button key={folder} type="button" data-stn-part="option" class="stm-move-sheet-row" onClick={() => move(folder)}>
         <span>{folder}</span>
       </button>
     ))}
     {key && !matches.length && <div class="stm-lib-empty-inline">未找到该分组</div>}
-    {matches.length > limit && <button type="button" class="stm-move-sheet-row" onClick={() => setLimit(n => n + 40)}>
+    {matches.length > limit && <button type="button" data-stn-part="option" class="stm-move-sheet-row" onClick={() => setLimit(n => n + 40)}>
       加载更多（{limit} / {matches.length}）
     </button>}
   </>;
@@ -184,7 +184,7 @@ export function BottomSheetDrawer({
 
   if (!open) return null;
   return createPortal(
-    <div
+    <div data-stn-part="overlay"
       class="stn-scope stm-drawer-backdrop"
       role="dialog"
       aria-modal="true"
@@ -197,7 +197,7 @@ export function BottomSheetDrawer({
         <div class="stm-drawer-grab" aria-hidden="true" />
         <div class="stm-drawer-head">
           <strong class="stm-drawer-title">{title}</strong>
-          <button type="button" class="stm-icon-32" aria-label="关闭" onClick={onClose}>
+          <button data-stn-part="icon" type="button" class="stm-icon-32" aria-label="关闭" onClick={onClose}>
             {CLEAR_SVG}
           </button>
         </div>
@@ -239,7 +239,7 @@ export function FullScreenPicker({
 
   if (!open) return null;
   return createPortal(
-    <div
+    <div data-stn-part="overlay"
       class="stn-scope stm-fsp-backdrop"
       role="dialog"
       aria-modal="true"
@@ -250,7 +250,7 @@ export function FullScreenPicker({
     >
       <div data-stn-part="drawer" class="stm-fsp-overlay">
         <div class="stm-fsp-header">
-          <button type="button" class="stm-fsp-back" aria-label="返回" onClick={onClose}>
+          <button type="button" data-stn-action="tool" class="stm-fsp-back" aria-label="返回" onClick={onClose}>
             {BACK_SVG}
           </button>
           <h3 class="stm-fsp-title">{title}</h3>
@@ -282,11 +282,11 @@ export function CollapsibleSectionCard({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section class={`stm-flat-card stm-acc-card ${open ? 'is-open' : ''}`}>
+    <section data-stn-part="card" class={`stm-flat-card stm-acc-card ${open ? 'is-open' : ''}`}>
       <div class="stm-acc-head">
         <button
           type="button"
-          class="stm-acc-toggle"
+          data-stn-part="fold-trigger" class="stm-acc-toggle"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >
@@ -306,6 +306,7 @@ export function CollapsibleSectionCard({
 // ----------------------------------------- Symmetric Detail Header ---
 
 export interface DetailOverflowItem {
+  intent?: import('../Menu').CommandIntent;
   key: string;
   label: string;
   danger?: boolean;
@@ -355,7 +356,7 @@ export function SymmetricDetailHead({
   const hasActions = Boolean(primaryAction || secondaryAction || (overflowItems && overflowItems.length > 0));
 
   return (
-    <section class="stm-flat-card stm-detail-sym-card">
+    <section data-stn-part="card" class="stm-flat-card stm-detail-sym-card">
       <div class="stm-detail-sym-top">
         <h2 class="stm-detail-sym-title">{title}</h2>
         {tags && <div class="stm-detail-sym-tags">{tags}</div>}
@@ -370,7 +371,7 @@ export function SymmetricDetailHead({
           </div>
           {overflowItems && overflowItems.length > 0 && (
             <div ref={menuWrapRef} class="stm-overflow-wrap">
-              <button
+              <button data-stn-part="icon"
                 type="button"
                 class="stm-icon-32 stm-overflow-btn"
                 aria-label="更多操作"
@@ -381,9 +382,9 @@ export function SymmetricDetailHead({
                 {DOTS_SVG}
               </button>
               {menuOpen && (
-                <div class="stm-overflow-menu" role="menu">
+                <div data-stn-part="menu" class="stm-overflow-menu" role="menu">
                   {overflowItems.map((it) => (
-                    <button
+                    <button data-stn-part="menu-item" data-stn-intent={it.intent} data-stn-action={it.danger ? 'danger' : undefined}
                       key={it.key}
                       type="button"
                       role="menuitem"
@@ -532,16 +533,16 @@ function ThemeOrderMenu({ order, choose, unknown }: {
     <div class="stm-overflow-wrap stm-theme-sort" ref={ref} onFocusOut={(e) => {
       if (e.relatedTarget && !ref.current?.contains(e.relatedTarget as Node)) setOpen(false);
     }}>
-      <button type="button" class="stn-btn stn-btn-small stm-theme-sort-trigger" ref={trigger}
+      <button data-stn-part="filter" type="button" class="stn-btn stn-btn-small stm-theme-sort-trigger" ref={trigger}
         aria-label={`主题排序：${selected[2]}`} aria-expanded={open}
         onClick={() => setOpen(!open)}>
         <i class="fa-solid fa-arrow-down-short-wide" aria-hidden="true" />
         {selected[1]}<i class={`fa-solid fa-chevron-${open ? 'up' : 'down'}`} aria-hidden="true" />
       </button>
       {open && (
-        <div class="stm-overflow-menu stm-theme-sort-list" role="group" aria-label="主题排序">
+        <div data-stn-part="menu" class="stm-overflow-menu stm-theme-sort-list" role="group" aria-label="主题排序">
           {THEME_ORDERS.map(([id, , title]) => (
-            <button type="button" class="stm-overflow-item" key={id} aria-pressed={order === id}
+            <button data-stn-part="option" type="button" class="stm-overflow-item" key={id} aria-pressed={order === id}
               onClick={() => {
                 choose(id);
                 setOpen(false);
@@ -1191,7 +1192,7 @@ export function LazyFolderList({
     return (
       <div
         key={n}
-        class={`stm-org-row ${checked ? 'is-checked' : ''}`}
+        data-stn-part="subsection" class={`stm-org-row ${checked ? 'is-checked' : ''}`}
         data-org-item={n}
       >
         {!exportOnly && <button
@@ -1204,16 +1205,16 @@ export function LazyFolderList({
           {GRIP_SVG}
         </button>}
         <label class="stm-org-check-main">
-          <input type="checkbox" disabled={exporting} checked={checked} onChange={() => togglePick(n)} />
+          <input data-stn-part="check" type="checkbox" disabled={exporting} checked={checked} onChange={() => togglePick(n)} />
           <span class="stm-org-texts">
             <span class="stm-org-title">{n}</span>
             {(why || sub(n)) && <small class="stm-org-sub">{why ?? sub(n)}</small>}
           </span>
         </label>
         {!exportOnly && <div class="stm-org-quick-moves">
-          <button type="button" class="stm-move-mini" disabled={idx === 0} title="置顶" aria-label="置顶" onClick={() => reorderItemInFolder(folderName, n, 0)}>⤒</button>
-          <button type="button" class="stm-move-mini" disabled={idx === 0} title="上移" aria-label="上移" onClick={() => reorderItemInFolder(folderName, n, idx - 1)}>↑</button>
-          <button type="button" class="stm-move-mini" disabled={idx >= total - 1} title="下移" aria-label="下移" onClick={() => reorderItemInFolder(folderName, n, idx + 1)}>↓</button>
+          <button data-stn-intent="move" data-stn-part="icon" type="button" class="stm-move-mini" disabled={idx === 0} title="置顶" aria-label="置顶" onClick={() => reorderItemInFolder(folderName, n, 0)}>⤒</button>
+          <button data-stn-intent="move" data-stn-part="icon" type="button" class="stm-move-mini" disabled={idx === 0} title="上移" aria-label="上移" onClick={() => reorderItemInFolder(folderName, n, idx - 1)}>↑</button>
+          <button data-stn-intent="move" data-stn-part="icon" type="button" class="stm-move-mini" disabled={idx >= total - 1} title="下移" aria-label="下移" onClick={() => reorderItemInFolder(folderName, n, idx + 1)}>↓</button>
         </div>}
       </div>
     );
@@ -1277,7 +1278,7 @@ export function LazyFolderList({
               {themeSelection && (
                 <button
                   type="button"
-                  role="checkbox"
+                  role="checkbox" data-stn-part="check"
                   class="stm-theme-group-check"
                   aria-label={groupLabel}
                   title={groupLabel}
@@ -1285,7 +1286,7 @@ export function LazyFolderList({
                   disabled={busy || exporting || !f.items.length}
                   onClick={() => setPicked((cur) => toggleThemeGroup(cur, f.items))}
                 >
-                  <span aria-hidden="true">
+                  <span data-stn-part="check-indicator" aria-hidden="true">
                     {groupState && (
                       <svg viewBox="0 0 20 20" width="18" height="18" fill="none">
                         <path d={groupState === true ? 'M5 10l3.2 3.5L15 6.5' : 'M5 10h10'}
@@ -1308,18 +1309,18 @@ export function LazyFolderList({
               </button>
               {managing && exportOnly ? null : managing ? (
                 <div class="stm-org-quick-moves">
-                  <button type="button" class="stm-move-mini" disabled={fIdx === 0} title="置顶分组" onClick={() => reorderFolder(f.series, 0)}>⤒</button>
-                  <button type="button" class="stm-move-mini" disabled={fIdx === 0} title="上移分组" onClick={() => reorderFolder(f.series, fIdx - 1)}>↑</button>
-                  <button type="button" class="stm-move-mini" disabled={fIdx >= manualFolders.length - 1} title="下移分组" onClick={() => reorderFolder(f.series, fIdx + 1)}>↓</button>
+                  <button data-stn-intent="move" data-stn-part="icon" type="button" class="stm-move-mini" disabled={fIdx === 0} title="置顶分组" onClick={() => reorderFolder(f.series, 0)}>⤒</button>
+                  <button data-stn-intent="move" data-stn-part="icon" type="button" class="stm-move-mini" disabled={fIdx === 0} title="上移分组" onClick={() => reorderFolder(f.series, fIdx - 1)}>↑</button>
+                  <button data-stn-intent="move" data-stn-part="icon" type="button" class="stm-move-mini" disabled={fIdx >= manualFolders.length - 1} title="下移分组" onClick={() => reorderFolder(f.series, fIdx + 1)}>↓</button>
                 </div>
               ) : (
                 <MoreMenu
                   title={f.series}
                   items={[
-                    {icon:'fa-file-import',text:'导入到本组',onClick:()=>importIntoFolder(kind,f.series)},
-                    ...(onExportSelected && f.items.length ? [{icon:'fa-file-export',text:q?'导出本组搜索结果':'导出本组',onClick:()=>{void exportPicked(f.items);}}] : []),
-                    { icon: 'fa-pen', text: '重命名', onClick: () => { void renameFolder(f.series); } },
-                    { icon: 'fa-trash-can', text: '删除分组', danger: true, onClick: () => { void removeFolder(f.series, f.items.length); } },
+                    {icon:'fa-file-import',intent:'import',text:'导入到本组',onClick:()=>importIntoFolder(kind,f.series)},
+                    ...(onExportSelected && f.items.length ? [{icon:'fa-file-export',intent:'export' as const,text:q?'导出本组搜索结果':'导出本组',onClick:()=>{void exportPicked(f.items);}}] : []),
+                    { icon: 'fa-pen', intent: 'rename', text: '重命名', onClick: () => { void renameFolder(f.series); } },
+                    { icon: 'fa-trash-can', intent: 'delete' as const, text: '删除分组', danger: true, onClick: () => { void removeFolder(f.series, f.items.length); } },
                   ]}
                 />
               )}
@@ -1377,7 +1378,7 @@ export function LazyFolderList({
                   <span class="stm-lib-loose-left">
                     {CHEV_SVG}
                     <span>未分组{label}</span>
-                    <span class="stm-lib-loose-cnt">{singleLoose.length} {unit}</span>
+                    <span data-stn-part="badge" class="stm-lib-loose-cnt">{singleLoose.length} {unit}</span>
                   </span>
                   <span class="stm-lib-loose-action">{isLooseExpanded ? '收起' : '展开'}</span>
                 </button>
@@ -1415,7 +1416,7 @@ export function LazyFolderList({
   );
 
   const filterBar = filters && (
-    <div class="stm-filter-chips" role="tablist">
+    <div data-stn-part="segments" class="stm-filter-chips" role="tablist">
       {filters.map((f, i) => (
         <button
           key={f.label}
@@ -1438,7 +1439,7 @@ export function LazyFolderList({
         <div class="stm-org-topbar">
           <span class="stm-org-stat">{exportOnly && '导出主题 · '}已选 <b>{picked.length}</b> {unit}</span>
           <div class="stm-org-top-acts">
-            {!exportOnly && <button type="button" class="stn-btn stn-btn-small" onClick={() => void createEmptyFolder(false)}>+ 新建分组</button>}
+            {!exportOnly && <button data-stn-intent="create" type="button" class="stn-btn stn-btn-small" onClick={() => void createEmptyFolder(false)}>+ 新建分组</button>}
             <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={exporting} onClick={doneOrganize}>完成</button>
           </div>
         </div>
@@ -1453,7 +1454,7 @@ export function LazyFolderList({
         )}
         {filterBar && <div class="stm-org-filters">{filterBar}</div>}
         {listContent}
-        <div class="stm-org-bottombar" data-preview-selection={(!exportOnly && !!onPreviewSelected) || undefined} role="toolbar" aria-label={`批量整理${label}`}>
+        <div data-stn-part="action-dock" class="stm-org-bottombar" data-preview-selection={(!exportOnly && !!onPreviewSelected) || undefined} role="toolbar" aria-label={`批量整理${label}`}>
           {!exportOnly && onPreviewSelected && (
             <button type="button" class="stn-btn stn-btn-small stm-org-preview" disabled={!picked.length || busy || exporting}
               onClick={() => onPreviewSelected(picked)}>
@@ -1463,14 +1464,14 @@ export function LazyFolderList({
           <button type="button" class="stn-btn stn-btn-small" disabled={exporting || !names.length} onClick={() => setPicked(allPicked ? [] : names)}>
             {allPicked ? '取消全选' : '全选'}
           </button>
-          {!exportOnly && <button type="button" class="stn-btn stn-btn-small" disabled={!picked.length || exporting} onClick={() => setMoveSheetOpen(true)}>
+          {!exportOnly && <button data-stn-intent="move" type="button" class="stn-btn stn-btn-small" disabled={!picked.length || exporting} onClick={() => setMoveSheetOpen(true)}>
             移入分组
           </button>}
-          {onExportSelected && <button type="button" class="stn-btn stn-btn-small stn-btn-primary stm-org-export"
+          {onExportSelected && <button data-stn-intent="export" type="button" class="stn-btn stn-btn-small stn-btn-primary stm-org-export"
             disabled={!picked.length || busy || exporting} onClick={() => void exportPicked()}>
             {exporting ? '导出中…' : '导出'}
           </button>}
-          {!exportOnly && <button type="button" class="stn-btn stn-btn-small stn-btn-danger" disabled={!deletable.length || busy || exporting} onClick={() => void deletePicked()}>
+          {!exportOnly && <button data-stn-intent="delete" type="button" class="stn-btn stn-btn-small stn-btn-danger" disabled={!deletable.length || busy || exporting} onClick={() => void deletePicked()}>
             {busy ? '删除中…' : `删除(${deletable.length})`}
           </button>}
           {!onExportSelected && <button type="button" class="stn-btn stn-btn-small stn-btn-primary stm-org-done-push" onClick={doneOrganize}>
@@ -1480,10 +1481,10 @@ export function LazyFolderList({
 
         <BottomSheetDrawer open={moveSheetOpen} title={`将 ${picked.length} ${unit}${label}移入分组`} onClose={() => setMoveSheetOpen(false)}>
           <div class="stm-move-sheet-list">
-            <button type="button" class="stm-move-sheet-row is-accent" onClick={() => void createEmptyFolder(true)}>
+            <button data-stn-intent="create" data-stn-part="menu-item" type="button" class="stm-move-sheet-row is-accent" onClick={() => void createEmptyFolder(true)}>
               <span>+ 新建分组并移入</span>
             </button>
-            <button type="button" class="stm-move-sheet-row" onClick={() => movePickedTo('')}>
+            <button type="button" data-stn-part="option" class="stm-move-sheet-row" onClick={() => movePickedTo('')}>
               <span>移至未分组</span>
             </button>
             <MoveDestinations folders={allManualFolderNames} move={movePickedTo} />
@@ -1494,22 +1495,22 @@ export function LazyFolderList({
   }
 
   return (
-    <section class="stm-flat-card stm-lib-card">
+    <section data-stn-part="card" class="stm-flat-card stm-lib-card">
       <div class="stm-lib-card-head">
         <div class="stm-lib-card-title-wrap">
           <h3 class="stm-lib-card-title">{title}</h3>
           <span class="stm-lib-card-count">{allNames.length} {unit}</span>
         </div>
-        <div class="stm-lib-card-acts">
-          <button type="button" class="stn-btn stn-btn-small" onClick={() => void openImport()}>
+        <div data-stn-part="tools" class="stm-lib-card-acts">
+          <button data-stn-intent="import" type="button" class="stn-btn stn-btn-small" onClick={() => void openImport()}>
             ↑ 导入
           </button>
-          <button type="button" class="stn-btn stn-btn-small" onClick={org.start}>
+          <button data-stn-intent="organize" type="button" class="stn-btn stn-btn-small" onClick={org.start}>
             整理
           </button>
           {(showOverflowMenu || (extraOverflowItems && extraOverflowItems.length > 0)) && (
             <div ref={overflowRef} class="stm-overflow-wrap">
-              <button
+              <button data-stn-part="icon"
                 type="button"
                 class="stm-icon-32 stm-overflow-btn"
                 aria-label="更多"
@@ -1520,9 +1521,9 @@ export function LazyFolderList({
                 {suggestions.length > 0 && <i class="stm-dot-badge" aria-hidden="true" />}
               </button>
               {overflowOpen && (
-                <div class="stm-overflow-menu" role="menu">
+                <div data-stn-part="menu" class="stm-overflow-menu" role="menu">
                   {showOverflowMenu && (
-                    <button
+                    <button data-stn-part="menu-item"
                       type="button"
                       role="menuitem"
                       class="stm-overflow-item"
@@ -1534,7 +1535,7 @@ export function LazyFolderList({
                       <span>智能系列归类建议{suggestions.length > 0 ? ` (${suggestions.length})` : ''}</span>
                     </button>
                   )}
-                  <button
+                  <button data-stn-intent="create" data-stn-part="menu-item"
                     type="button"
                     role="menuitem"
                     class="stm-overflow-item"
@@ -1546,7 +1547,7 @@ export function LazyFolderList({
                     <span>+ 新建分组</span>
                   </button>
                   {extraOverflowItems?.map((it) => (
-                    <button
+                    <button data-stn-part="menu-item" data-stn-intent={it.intent} data-stn-action={it.danger ? 'danger' : undefined}
                       key={it.key}
                       type="button"
                       role="menuitem"
@@ -1675,7 +1676,7 @@ export function FullScreenCharacterPicker({
       open={open}
       title={title}
       onClose={onClose}
-      rightAction={<span class="stm-fsp-badge">已绑 {boundCount}</span>}
+      rightAction={<span data-stn-part="badge" class="stm-fsp-badge">已绑 {boundCount}</span>}
       subHeader={
         <div class="stm-fsp-tools">
           <ImeSearchInput value={query} onSearch={setQuery} placeholder={`搜索 ${chars.length} 张角色卡…`} />
@@ -1712,7 +1713,7 @@ export function FullScreenCharacterPicker({
                 key={c.avatar}
                 type="button"
                 disabled={disabled}
-                class={`stm-char-card ${isBound ? 'is-bound' : ''} ${fixed ? 'is-fixed' : ''}`}
+                data-stn-part="artwork" class={`stm-char-card ${isBound ? 'is-bound' : ''} ${fixed ? 'is-fixed' : ''}`}
                 onClick={async () => {
                   if (isBound && fixed) return;
                   setBusyAvatar(c.avatar);
@@ -1789,7 +1790,7 @@ export function FullScreenGlobalWorldPicker({
       open={open}
       title="添加全局世界书"
       onClose={onClose}
-      rightAction={<span class="stm-fsp-badge">全局 {globalSet.size}</span>}
+      rightAction={<span data-stn-part="badge" class="stm-fsp-badge">全局 {globalSet.size}</span>}
       subHeader={
         <div class="stm-fsp-tools">
           <ImeSearchInput value={query} onSearch={setQuery} placeholder={`搜索 ${allBooks.length} 本世界书…`} />
@@ -2039,7 +2040,7 @@ export function FullScreenPresetModelPicker({
       <div class="stm-mp-model-tools">
         <ImeSearchInput value={modelQuery} onSearch={setModelQuery} placeholder="搜索模型名称或 ID…" />
         {activeEndpoint?.url && (
-          <button
+          <button data-stn-intent="refresh"
             type="button"
             class="stn-btn stn-btn-small"
             disabled={fetchingId === activeEndpoint.id}
@@ -2056,7 +2057,7 @@ export function FullScreenPresetModelPicker({
             <button
               key={m.id}
               type="button"
-              class={`stm-mp-model-card ${isSelected ? 'is-selected' : ''}`}
+              data-stn-frame="card" class={`stm-mp-model-card ${isSelected ? 'is-selected' : ''}`}
               onClick={async () => {
                 if (!activeEndpoint) return;
                 await onPick({ source: activeEndpoint.source, model: m.id });
@@ -2223,7 +2224,7 @@ export function ChatBackgroundSection() {
             <div class="stm-bg-hero-name">{cur.name || '跟随酒馆默认背景'}</div>
             <div class="stm-bg-hero-sub">{cur.locked ? '已锁定到当前聊天' : '全局背景'}</div>
             <div class="stm-bg-hero-acts">
-              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={uploading} onClick={() => fileRef.current?.click()}>
+              <button data-stn-intent="upload" type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={uploading} onClick={() => fileRef.current?.click()}>
                 {uploading ? '上传中…' : '上传新图'}
               </button>
               {char?.avatar && (
@@ -2338,7 +2339,7 @@ function FullScreenBgGallery({
       title="选择聊天背景"
       onClose={onClose}
       rightAction={
-        <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={uploading} onClick={onUpload}>
+        <button data-stn-intent="upload" type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={uploading} onClick={onUpload}>
           {uploading ? '上传中…' : '+ 上传'}
         </button>
       }

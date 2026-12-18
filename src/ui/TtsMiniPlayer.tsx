@@ -18,7 +18,7 @@ export function TtsMiniPlayer({ floating = false }: { floating?: boolean }) {
   if (st.status === 'idle') {
     if (floating || mobile) return null;
     return (
-      <div class="stm-voice-player is-idle">
+      <div data-stn-frame="card" class="stm-voice-player is-idle">
         <i class="fa-solid fa-microphone-lines" aria-hidden="true" />
         <span class="stm-voice-player-text">还没有在朗读。点聊天楼层右上角的 <i class="fa-solid fa-volume-high" aria-hidden="true" />、或框选文字点「朗读」即可开播。</span>
       </div>
@@ -31,7 +31,7 @@ export function TtsMiniPlayer({ floating = false }: { floating?: boolean }) {
 
   return (
     <div
-      class={`stm-voice-player ${floating ? 'is-floating stn-scope' : ''} ${isError ? 'is-error' : ''}`}
+      data-stn-frame="card" class={`stm-voice-player ${floating ? 'is-floating stn-scope' : ''} ${isError ? 'is-error' : ''}`}
       role="region"
       aria-label={`${VOICE_NAME}播放控制`}
     >
@@ -80,7 +80,7 @@ export function TtsMiniPlayer({ floating = false }: { floating?: boolean }) {
         >
           <i class="fa-solid fa-forward-step" />
         </button>
-        <button
+        <button data-stn-intent="stop" data-stn-part="icon"
           type="button"
           class="stn-titlebar-btn"
           title="停止朗读"

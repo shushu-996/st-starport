@@ -1,5 +1,5 @@
 import { SearchField } from '../SearchField';
-import { CardLocalNav, registerCardLocalGuard } from './CardLocalNav';
+import { CardLocalNav, confirmDiscard, registerCardLocalGuard } from './CardLocalNav';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { buildGreetingPreviewText, serializeGreetingMetaAndBody } from '../../core/greetings';
 import { matchSearch } from '../../core/text';
@@ -63,11 +63,13 @@ function GreetingEditor({ avatar }: { avatar: string }) {
 
   const activeSwipe = activeGreetingSwipeId();
   const dirty = items.some((x) => x.modified);
+  const latestItems = useRef(items);
+  latestItems.current = items;
   const local = useContext(CardLocalNav);
   useLayoutEffect(() => {
     if (!local || (!dirty && !saving)) return;
-    return registerCardLocalGuard(() => !saving && window.confirm('开场白还没有保存，放弃修改？'));
-  }, [local, dirty, saving]);
+    return registerCardLocalGuard(() => !saving && confirmDiscard('开场白'));
+  }, [local, dirty, saving, items]);
 
   const groups = useMemo(() => {
     const map = new Map<string, number>();
@@ -182,7 +184,7 @@ function GreetingEditor({ avatar }: { avatar: string }) {
 
   return (
     <div class="stn-page stm-greetings-page">
-      <section class="stm-detail-hero-card">
+      <section data-stn-part="card" class="stm-detail-hero-card">
         <div class="stm-detail-hero-row">
           <div class="stm-detail-hero-title">
             <h2>开场白导航</h2>
@@ -190,24 +192,25 @@ function GreetingEditor({ avatar }: { avatar: string }) {
             {activeSwipe >= 0 && <span class="stm-count-pill accent">当前 #{activeSwipe + 1}</span>}
           </div>
           <div class="stm-detail-hero-acts">
-            <button type="button" class="stm-ghost-pill" disabled={loading || saving} onClick={() => {
-              if (!dirty || window.confirm('放弃未保存的开场白修改并刷新？')) {
-                setGroupFilter('ALL'); setExpandedIdx(null); void reload();
-              }
+            <button data-stn-intent="refresh" type="button" class="stm-ghost-pill" disabled={loading || saving} onClick={async e => {
+              const button = e.currentTarget;
+              if (dirty && !await confirmText('刷新开场白？', '刷新会丢失未保存的修改。', '放弃并刷新', '继续编辑')) return;
+              if (!button.isConnected || latestItems.current !== items || currentCharacter()?.avatar !== avatar) return;
+              setGroupFilter('ALL'); setExpandedIdx(null); void reload();
             }}>
               <i class="fa-solid fa-rotate-right" aria-hidden="true" /> 刷新
             </button>
-            <button type="button" class="stm-ghost-pill" disabled={loading} onClick={addGreeting}>
+            <button data-stn-intent="create" type="button" class="stm-ghost-pill" disabled={loading} onClick={addGreeting}>
               <i class="fa-solid fa-plus" aria-hidden="true" /> 新建
             </button>
             {dirty && (
-              <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving || loading} onClick={() => void saveAll()}>
+              <button data-stn-intent="save" type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving || loading} onClick={() => void saveAll()}>
                 <i class="fa-solid fa-floppy-disk" aria-hidden="true" /> {saving ? '保存中…' : '保存修改'}
               </button>
             )}
           </div>
         </div>
-        <label class="stn-search stm-studio-search">
+        <label data-stn-part="search-box" class="stn-search stm-studio-search">
           <i class="fa-solid fa-magnifying-glass" />
           <SearchField type="search"
             placeholder="搜索开场白标题、分组、简介或正文…"
@@ -235,9 +238,9 @@ function GreetingEditor({ avatar }: { avatar: string }) {
         {selectedCount > 0 && groupFilter !== 'ALL' && groupFilter !== '__NONE__' && (
           <fieldset class="stm-group-tools" disabled={saving || loading}>
             <legend>整组 · {selectedCount} 条</legend>
-            <button type="button" onClick={() => void manageGroup('rename')}>重命名</button>
+            <button data-stn-intent="rename" type="button" onClick={() => void manageGroup('rename')}>重命名</button>
             <button type="button" onClick={() => void manageGroup('clear')}>解散分组</button>
-            <button type="button" disabled={selectedCount === items.length} title="至少保留一条开场白"
+            <button data-stn-intent="delete" type="button" disabled={selectedCount === items.length} title="至少保留一条开场白"
               onClick={() => void manageGroup('delete')}>删除整组</button>
           </fieldset>
         )}
@@ -254,13 +257,13 @@ function GreetingEditor({ avatar }: { avatar: string }) {
             const open = expandedIdx === it.index;
             const heading = it.title || (it.index === 0 ? '主开场白' : `备选开场白 #${it.index + 1}`);
             return (
-              <article key={it.index} ref={open ? editor : null} class={`stm-greet-card ${isNow ? 'is-now' : ''} ${open ? 'is-open' : ''}`}>
+              <article key={it.index} ref={open ? editor : null} data-stn-frame="card" class={`stm-greet-card ${isNow ? 'is-now' : ''} ${open ? 'is-open' : ''}`}>
                 <div class="stm-greet-head" onClick={() => setExpandedIdx(open ? null : it.index)}>
                   <div class="stm-greet-main">
                     <div class="stm-greet-title-row">
                       <span class="stm-greet-idx">#{it.index + 1}</span>
                       <b class="stm-greet-title">{heading}</b>
-                      {it.group && <span class="stm-greet-grp">{it.group}</span>}
+                      {it.group && <span data-stn-part="badge" class="stm-greet-grp">{it.group}</span>}
                       {isNow && <span class="stm-greet-now">当前</span>}
                       {it.modified && <span class="stm-greet-dirty">未保存</span>}
                     </div>
@@ -328,15 +331,15 @@ function GreetingEditor({ avatar }: { avatar: string }) {
                       />
                     </label>
                     <div class="stm-greet-foot">
-                      <button type="button" class="stm-ghost-pill" onClick={() => duplicateItem(it)}>
+                      <button data-stn-intent="copy" type="button" class="stm-ghost-pill" onClick={() => duplicateItem(it)}>
                         <i class="fa-solid fa-copy" aria-hidden="true" /> 复制成新条
                       </button>
                       {items.length > 1 && (
-                        <button type="button" class="stm-ghost-pill danger" onClick={() => void removeItem(it)}>
+                        <button data-stn-intent="delete" type="button" class="stm-ghost-pill danger" onClick={() => void removeItem(it)}>
                           <i class="fa-solid fa-trash-can" aria-hidden="true" /> 删除此条
                         </button>
                       )}
-                      <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving || loading} onClick={() => void saveAll()}>
+                      <button data-stn-intent="save" type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={saving || loading} onClick={() => void saveAll()}>
                         {saving ? '保存中…' : '保存到角色卡'}
                       </button>
                     </div>

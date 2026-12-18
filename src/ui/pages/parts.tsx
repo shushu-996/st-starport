@@ -26,9 +26,9 @@ import { Chip } from '../common';
 import { SourceLine } from '../SourceEditor';
 import { sourceFor, sourcesTick, updateSource, type SourceKind } from '../../tools/sources';
 import { openDrawer, openNativeDrawerFromSheet } from '../../shell/drawers';
-import { panelOpen } from '../Panel';
+import { closePanelThen } from '../Panel';
 import { backCurrent, openCurrent } from '../current/navigation';
-import { CardLocalNav, registerCardLocalGuard } from './CardLocalNav';
+import { CardLocalNav, confirmDiscard, registerCardLocalGuard } from './CardLocalNav';
 import { deleteCharacters, listCharacters } from '../../shell/characters';
 import { closeSheet, openCharFolderManager, openGlobal, openStarWriter, useFocusSection } from '../views';
 import { charDropdownOption, charEditableTabs, exportCharacterCard, hasNativeCharacterForm, isWelcomePageAssistant, nativeCardExport, readCharEditableFields, saveCharEditableFields, triggerCharDropdownAction, triggerNativeCharButton, type CharEditableFields } from '../../st/charActions';
@@ -54,7 +54,7 @@ export function LongText({ text, limit = 400 }: { text: string; limit?: number }
   const [open, setOpen] = useState(false);
   const long = text.length > limit;
   return (
-    <div class="stn-pre">
+    <div data-stn-part="card" data-stn-frame="card" class="stn-pre">
       <LinkText text={long && !open ? `${text.slice(0, limit)}…` : text} />
       {long && <div><button class="stn-btn stn-btn-small" onClick={() => setOpen(!open)}>{open ? '收起' : '展开全部'}</button></div>}
     </div>
@@ -87,11 +87,11 @@ export function useOrganize(id: string) {
  * 分区：标题在左上，打开酒馆对应编辑面板的按钮（「编辑」「预设设置」…）统一放在右上，
  * 和卡面的「编辑角色」同一个位置（DESIGN.md「按钮」）。
  */
-export function Section({ title, tag, hint, actions, children, lintSpacing, sub, bookmark }: { bookmark?: boolean; title: string; /** 标题右边紧跟的小标签，比如「推荐」 */ tag?: ComponentChildren; hint?: string; actions?: ComponentChildren; children: ComponentChildren; /** 里面有小标题、故意留不一样的间距（ui-audit 不查） */ lintSpacing?: 'ok'; /** 放在另一张卡片里的一组：没有自己的底色，标题小一号 */ sub?: boolean }) {
+export function Section({ title, tag, hint, actions, children, lintSpacing, sub, bookmark, embedded }: { embedded?: boolean; bookmark?: boolean; title: string; /** 标题右边紧跟的小标签，比如「推荐」 */ tag?: ComponentChildren; hint?: string; actions?: ComponentChildren; children: ComponentChildren; /** 里面有小标题、故意留不一样的间距（ui-audit 不查） */ lintSpacing?: 'ok'; /** 放在另一张卡片里的一组：没有自己的底色，标题小一号 */ sub?: boolean }) {
   const ref = useRef<HTMLElement>(null);
   useFocusSection(title, ref);
   return (
-    <section ref={ref} data-stn-bookmark={bookmark ? 'heading' : undefined} data-stn-part={sub ? 'subsection' : 'card'} class={`stn-card-section ${sub ? 'stn-subsec' : ''}`} data-lint-spacing={lintSpacing}>
+    <section ref={ref} data-stn-bookmark={bookmark ? 'heading' : undefined} data-stn-part={sub || embedded ? 'subsection' : 'card'} class={`stn-card-section ${sub ? 'stn-subsec' : ''}`} data-lint-spacing={lintSpacing}>
       <div class="stn-card-section-head">
         <div class="stn-card-section-top">
           <h3 class="stn-card-section-title">{title}{tag}</h3>
@@ -125,7 +125,7 @@ export function NotesSection({ kind, id, sub, startEditing, onDone }: { kind: So
     return (
       <div class="stm-slim-action-row">
         <span class="stm-slim-label"><i class="fa-solid fa-note-sticky" aria-hidden="true" /> 来源与版本备注</span>
-        <button type="button" class="stm-ghost-pill" onClick={start}><i class="fa-solid fa-plus" aria-hidden="true" /> 添加备注</button>
+        <button data-stn-intent="create" type="button" class="stm-ghost-pill" onClick={start}><i class="fa-solid fa-plus" aria-hidden="true" /> 添加备注</button>
       </div>
     );
   }
@@ -143,7 +143,7 @@ export function NotesSection({ kind, id, sub, startEditing, onDone }: { kind: So
           </label>
           <div class="stn-row stn-notes-btns">
             <button type="button" class="stn-btn stn-btn-small" onClick={() => setEditing(false)}>取消</button>
-            <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={save}>完成</button>
+            <button data-stn-intent="save" type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={save}>完成</button>
           </div>
         </div>
       ) : (
@@ -225,7 +225,7 @@ export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onToggleD
             rest.length ? (
               <details class="stn-inline-details stm-card-ver-details">
                 <summary class="stm-card-hero-meta">{metaParts.join(' · ')}（+{rest.length} 行记录）</summary>
-                <div class="stn-pre">{rest.join('\n')}</div>
+                <div data-stn-part="card" data-stn-frame="card" class="stn-pre">{rest.join('\n')}</div>
               </details>
             ) : (
               <div class="stm-card-hero-meta">{metaParts.join(' · ')}</div>
@@ -234,11 +234,11 @@ export function CardHeader({ info, embedded, onToggleNotes, notesOpen, onToggleD
           {(cFolders.length > 0 || info.tags.length > 0) && (
             <div class="stm-card-hero-tags">
               {cFolders.map((f) => (
-                <button key={`f:${f}`} type="button" class="stm-hero-tag folder" title="管理角色分类" onClick={() => openCharFolderManager(f)}>
+                <button key={`f:${f}`} type="button" data-stn-part="badge" class="stm-hero-tag folder" title="管理角色分类" onClick={() => openCharFolderManager(f)}>
                   <i class="fa-solid fa-folder" aria-hidden="true" /> {f}
                 </button>
               ))}
-              {info.tags.slice(0, Math.max(0, 6 - cFolders.length)).map((t) => <span key={t} class="stm-hero-tag">{t}</span>)}
+              {info.tags.slice(0, Math.max(0, 6 - cFolders.length)).map((t) => <span key={t} data-stn-part="badge" class="stm-hero-tag">{t}</span>)}
               {info.tags.length + cFolders.length > 6 && <span class="stm-hero-tag more">+{info.tags.length + cFolders.length - 6}</span>}
             </div>
           )}
@@ -332,7 +332,7 @@ export function CardActionsMenu({ info, onAvatarRotation, inline }: {
   };
   const assistantOn = (open || inline) && isWelcomePageAssistant(info.avatar);
   const item = (icon: string, label: string, action: () => void, options?: { hint?: string; danger?: boolean }) => (
-    <button type="button" class={`stm-more-item${options?.danger ? ' is-danger' : ''}`} role="menuitem" onClick={action}>
+    <button data-stn-part="menu-item" type="button" class={`stm-more-item${options?.danger ? ' is-danger' : ''}`} role="menuitem" onClick={action}>
       <span><i class={`fa-solid ${icon} fa-fw`} aria-hidden="true" /> {label}</span>
       {options?.hint && <small>{options.hint}</small>}
     </button>
@@ -365,8 +365,8 @@ export function CardActionsMenu({ info, onAvatarRotation, inline }: {
     <div class="stm-card-export-row">
       <span>导出角色卡</span>
       <span class="stm-card-export-pills">
-        <button type="button" role="menuitem" class="stm-export-pill" onClick={() => exportCard('png')}>PNG</button>
-        <button type="button" role="menuitem" class="stm-export-pill" onClick={() => exportCard('json')}>JSON</button>
+        <button data-stn-intent="export" data-stn-part="menu-item" type="button" role="menuitem" class="stm-export-pill" onClick={() => exportCard('png')}>PNG</button>
+        <button data-stn-intent="export" data-stn-part="menu-item" type="button" role="menuitem" class="stm-export-pill" onClick={() => exportCard('json')}>JSON</button>
       </span>
     </div>
     {charDropdownOption('replace_update') && item('fa-arrows-rotate', '替换 / 更新角色卡', () => native(() => triggerCharDropdownAction('replace_update')), { hint: '保留存档' })}
@@ -378,8 +378,7 @@ export function CardActionsMenu({ info, onAvatarRotation, inline }: {
     {!inline && item('fa-image', '更换封面头像', () => native(() => triggerNativeCharButton('#add_avatar_button')))}
     {charDropdownOption('set_as_assistant') && item('fa-user-graduate', assistantOn ? '取消欢迎页助理' : '设为欢迎页助理', () => native(() => triggerCharDropdownAction('set_as_assistant')))}
     {inline ? item('fa-arrow-up-right-from-square', '酒馆原生角色卡管理', () => {
-      panelOpen.value = false;
-      openNativeDrawerFromSheet('characters');
+      closePanelThen(() => openNativeDrawerFromSheet('characters'));
     }) : item('fa-arrow-up-right-from-square', '跳转酒馆原卡', () => native(() => openDrawer('characters')))}
     {!info.isCurrent && item('fa-comment', '去聊天', () => run(() => withCardOpen(info, () => {})))}
     <div class="stm-more-div" />
@@ -389,7 +388,7 @@ export function CardActionsMenu({ info, onAvatarRotation, inline }: {
     }), { danger: true })}
   </div>;
 
-  if (inline) return <div role="menu" aria-label={info.name}>{content}</div>;
+  if (inline) return <div data-stn-part="menu" role="menu" aria-label={info.name}>{content}</div>;
   return <div class="stm-card-more-wrap">
     <button type="button" ref={anchor} class={`stm-ghost-pill stm-card-more-btn ${open ? 'active' : ''}`}
       title="更多角色卡操作" aria-label="更多角色卡操作" aria-haspopup="menu" aria-expanded={open}
@@ -398,7 +397,7 @@ export function CardActionsMenu({ info, onAvatarRotation, inline }: {
     </button>
     {content && (isPhone()
       ? <Menu title={info.name} cls="stm-card-more-pop" menuRef={menu} onClose={() => setOpen(false)}>{content}</Menu>
-      : createPortal(<div class="stn-float-menu stm-card-more-pop" role="menu" aria-label={info.name} ref={menu}>{content}</div>, document.body))}
+      : createPortal(<div data-stn-part="menu" class="stn-float-menu stm-card-more-pop" role="menu" aria-label={info.name} ref={menu}>{content}</div>, document.body))}
   </div>;
 }
 
@@ -422,9 +421,9 @@ function CardEditableForm({ info, onClose, fields, original }: { info: CardInfo;
   useLayoutEffect(() => {
     if (!local) return;
     return registerCardLocalGuard(() => saved.current || (!saving && (
-      !dirty || window.confirm('角色设定还没有保存，放弃修改？')
+      !dirty || confirmDiscard('角色设定')
     )));
-  }, [local, saving, dirty]);
+  }, [local, saving, dirty, draft, displayName]);
   const label = charEditableTabs.find((entry) => entry.key === tab)?.label;
 
   const onSave = async () => {
@@ -457,7 +456,7 @@ function CardEditableForm({ info, onClose, fields, original }: { info: CardInfo;
       {error && <div class="stm-desc-error" role="alert">{error}</div>}
       <div class="stm-current-save">
         <button type="button" class="stm-ghost-pill" disabled={saving} onClick={onClose}>取消</button>
-        <button type="button" class="stm-ghost-pill primary" disabled={saving || !dirty || !displayName.trim()} onClick={() => void onSave()}>
+        <button data-stn-intent="save" type="button" class="stm-ghost-pill primary" disabled={saving || !dirty || !displayName.trim()} onClick={() => void onSave()}>
           {saving ? '保存中…' : '保存原卡'}
         </button>
       </div>
@@ -466,7 +465,7 @@ function CardEditableForm({ info, onClose, fields, original }: { info: CardInfo;
 
   return (
     <div class="stm-card-desc-editor">
-      <div class="stm-desc-tab-group">
+      <div data-stn-part="segments" class="stm-desc-tab-group">
         {charEditableTabs.map(({ key, label: title }) => (
           <button key={key} type="button" class={`stm-desc-tab ${tab === key ? 'active' : ''}`} aria-pressed={tab === key} onClick={() => setTab(key)}>
             {title}
@@ -480,7 +479,7 @@ function CardEditableForm({ info, onClose, fields, original }: { info: CardInfo;
         <span class="stm-desc-count">{draft[tab].length} 字</span>
         <div class="stm-desc-foot-acts">
           <button type="button" class="stm-ghost-pill" disabled={saving} onClick={onClose}>{local ? '返回' : '收起'}</button>
-          <button type="button" class="stm-ghost-pill primary" disabled={saving} onClick={() => { void onSave(); }}>
+          <button data-stn-intent="save" type="button" class="stm-ghost-pill primary" disabled={saving} onClick={() => { void onSave(); }}>
             {saving ? '保存中…' : '保存设定'}
           </button>
         </div>
@@ -530,8 +529,8 @@ export function SourceSection({ info, bare }: { info: CardInfo; bare?: boolean }
     const l = links[i];
     openFloatMenu(anchor, l.label, [
       { label: '编辑', icon: 'fa-pen', run: () => { setEditLabel(l.label); setEditUrl(l.url); setEditIdx(i); } },
-      { label: '复制链接', icon: 'fa-copy', run: async () => { try { await navigator.clipboard.writeText(l.url); toast('success', '已复制链接。'); } catch { toast('error', '没能复制。请手动选中链接复制。'); } } },
-      { label: '删除', icon: 'fa-trash-can', danger: true, run: () => removeLink(i) },
+      { intent: 'copy' as const, label: '复制链接', icon: 'fa-copy', run: async () => { try { await navigator.clipboard.writeText(l.url); toast('success', '已复制链接。'); } catch { toast('error', '没能复制。请手动选中链接复制。'); } } },
+      { intent: 'delete' as const, label: '删除', icon: 'fa-trash-can', danger: true, run: () => removeLink(i) },
     ]);
   };
 
@@ -564,7 +563,7 @@ export function SourceSection({ info, bare }: { info: CardInfo; bare?: boolean }
               <div key={i} class="stn-form-row stn-linkitem-edit">
                 <input class="text_pole stn-input stn-w-label" placeholder="名称，如发布帖" aria-label="链接名称" value={editLabel} onInput={(e) => setEditLabel(inputValue(e))} />
                 <input class="text_pole stn-input" placeholder="https://…" aria-label="网址" value={editUrl} autoFocus onInput={(e) => setEditUrl(inputValue(e))} onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditIdx(null); }} />
-                <button class="stn-btn stn-btn-primary" disabled={!editOk} onClick={saveEdit}>保存</button>
+                <button data-stn-intent="save" class="stn-btn stn-btn-primary" disabled={!editOk} onClick={saveEdit}>保存</button>
                 <button class="stn-btn" onClick={() => setEditIdx(null)}>取消</button>
               </div>
             ) : (
@@ -585,11 +584,11 @@ export function SourceSection({ info, bare }: { info: CardInfo; bare?: boolean }
           <div class="stn-form-row">
             <input class="text_pole stn-input stn-w-label" placeholder="名称，如发布帖" value={label} onInput={(e) => setLabel(inputValue(e))} />
             <input class="text_pole stn-input" placeholder="https://…" value={url} autoFocus onInput={(e) => setUrl(inputValue(e))} onKeyDown={(e) => { if (e.key === 'Enter') addLink(); if (e.key === 'Escape') setAdding(false); }} />
-            <button class="stn-btn stn-btn-primary" disabled={!urlOk} onClick={addLink}>添加</button>
+            <button data-stn-intent="create" class="stn-btn stn-btn-primary" disabled={!urlOk} onClick={addLink}>添加</button>
             <button class="stn-btn" onClick={() => { setAdding(false); setLabel(''); setUrl(''); }}>取消</button>
           </div>
         ) : (
-          <button type="button" class="stn-linkbtn stn-self-start" onClick={() => setAdding(true)}>＋ 添加链接</button>
+          <button data-stn-intent="create" type="button" class="stn-linkbtn stn-self-start" onClick={() => setAdding(true)}>＋ 添加链接</button>
         )}
       </div>
 
@@ -604,11 +603,11 @@ export function SourceSection({ info, bare }: { info: CardInfo; bare?: boolean }
           <>
             <textarea class="text_pole stn-textarea" rows={10} value={draft} placeholder="把发布帖里的推荐设置、玩法和注意事项粘进来。网址会自动变成链接。" onInput={(e) => setDraft((e.currentTarget as HTMLTextAreaElement).value)} />
             <div class="stn-row">
-              <button class="stn-btn stn-btn-primary" onClick={() => { updateRecord(info.avatar, info.name, { notes: draft }); setEditing(false); }}>保存</button>
+              <button data-stn-intent="save" class="stn-btn stn-btn-primary" onClick={() => { updateRecord(info.avatar, info.name, { notes: draft }); setEditing(false); }}>保存</button>
               <button class="stn-btn" onClick={() => setEditing(false)}>取消</button>
             </div>
           </>
-        ) : rec?.notes ? <LongText text={rec.notes} limit={600} /> : <button type="button" class="stn-linkbtn stn-self-start" onClick={() => { setDraft(''); setEditing(true); }}>＋ 添加作者说明</button>}
+        ) : rec?.notes ? <LongText text={rec.notes} limit={600} /> : <button data-stn-intent="create" type="button" class="stn-linkbtn stn-self-start" onClick={() => { setDraft(''); setEditing(true); }}>＋ 添加作者说明</button>}
       </div>
     </>
   );
@@ -624,7 +623,7 @@ export function OpenBtn({ label, title, onClick }: { label: string; title: strin
 
 /** 一个只有图标的按钮（有边框，看得出能点）。 */
 function IconBtn({ icon, title, onClick }: { icon: string; title: string; onClick: () => void }) {
-  return <button type="button" class="stn-iconbtn" title={title} aria-label={title} onClick={onClick}><i class={`fa-solid ${icon}`} /></button>;
+  return <button data-stn-part="icon" type="button" class="stn-iconbtn" title={title} aria-label={title} onClick={onClick}><i class={`fa-solid ${icon}`} /></button>;
 }
 
 export const personaTick = signal(0);
@@ -778,7 +777,7 @@ export function ExtSection({ info, bare }: { info: CardInfo; bare?: boolean }) {
             <span class="stn-env-name">{st.match?.name ?? l.req.name}</span>
             {l.auto && <small class="stn-muted">{l.reason}</small>}
             {st.status === 'missing' && l.req.url && <a href={l.req.url} target="_blank" rel="noopener noreferrer">安装地址</a>}
-            {!l.auto && <button class="stn-btn stn-btn-small stn-push" title="从列表里删除" onClick={() => updateRecord(info.avatar, info.name, { extensions: manual.filter((m) => m !== l.req) })}>删除</button>}
+            {!l.auto && <button data-stn-intent="delete" class="stn-btn stn-btn-small stn-push" title="从列表里删除" onClick={() => updateRecord(info.avatar, info.name, { extensions: manual.filter((m) => m !== l.req) })}>删除</button>}
           </div>
           {st.match && <SourceLine kind="plugin" id={st.match.id} />}
           </div>
@@ -790,13 +789,13 @@ export function ExtSection({ info, bare }: { info: CardInfo; bare?: boolean }) {
           {installed.filter((e) => !listed.has(e.id)).map((e) => <option key={e.id} value={e.id}>{e.name}{e.enabled ? '' : '（未启用）'}</option>)}
           <option value="__other">没装的插件（手动填写）…</option>
         </select>
-        {pick && pick !== '__other' && <button class="stn-btn" onClick={add}>添加</button>}
+        {pick && pick !== '__other' && <button data-stn-intent="create" class="stn-btn" onClick={add}>添加</button>}
       </div>
       {pick === '__other' && (
         <div class="stn-form-row">
           <input class="text_pole stn-input stn-w-label" placeholder="插件名" value={name} onInput={(e) => setName(inputValue(e))} />
           <input class="text_pole stn-input" placeholder="安装地址（选填）" value={url} onInput={(e) => setUrl(inputValue(e))} />
-          <button class="stn-btn" disabled={!name.trim()} onClick={add}>添加</button>
+          <button data-stn-intent="create" class="stn-btn" disabled={!name.trim()} onClick={add}>添加</button>
         </div>
       )}
     </Wrap>

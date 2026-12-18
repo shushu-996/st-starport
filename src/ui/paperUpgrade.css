@@ -1,0 +1,23 @@
+dialog.stn-paper-upgrade.stn-scope {
+  --upgrade-ink:var(--page-ink,var(--stm-ink-1,var(--stnd-text1,#f4f6fc)));
+  --upgrade-accent:var(--page-accent,var(--stnd-accent,#739bf2));
+  box-sizing:border-box;position:fixed;inset:0;margin:auto;
+  width:min(390px,calc(100vw - 32px));height:fit-content;max-width:none;max-height:calc(100dvh - 40px);
+  overflow:auto;overscroll-behavior:contain;text-align:left;
+  padding:clamp(18px,5vw,26px);border-radius:var(--stn-ui-radius,16px);
+  border:1px solid color-mix(in srgb,var(--upgrade-ink) 14%,transparent);
+  background:var(--page-portal-paper,var(--stm-surface-1,var(--stnd-bg1,#171e2b)));
+  color:var(--upgrade-ink);font:400 15px/1.65 var(--page-type,system-ui,sans-serif);
+  overflow-wrap:anywhere;white-space:normal;
+}
+dialog.stn-paper-upgrade::backdrop {background:rgb(15 20 32 / .46)}
+dialog.stn-paper-upgrade small {display:block;font-size:13px;letter-spacing:.03em}
+dialog.stn-paper-upgrade h2 {color:inherit;font:650 21px/1.45 var(--page-type,system-ui,sans-serif);margin:6px 0 12px}
+dialog.stn-paper-upgrade p {color:inherit;margin:0 0 12px;text-align:left;font:inherit}
+dialog.stn-paper-upgrade p+p {font-size:14px;opacity:.84}
+dialog.stn-paper-upgrade [role=alert] {font-weight:600;opacity:1}
+dialog.stn-paper-upgrade footer {display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:20px}
+dialog.stn-paper-upgrade footer button.stn-btn {cursor:pointer;min-height:40px;padding:6px 12px;border:0;border-radius:9px;font:550 14px/1.4 var(--page-type,system-ui,sans-serif);color:inherit;background:none}
+dialog.stn-paper-upgrade footer button.stn-btn-primary {background:var(--upgrade-accent);color:var(--stnd-on-accent,#fff)}
+dialog.stn-paper-upgrade footer button:focus-visible {outline:1px dashed currentColor;outline-offset:1px}
+dialog.stn-paper-upgrade footer button:disabled {cursor:wait;opacity:.68}

@@ -1,6 +1,7 @@
 import { shellActive } from '../ui/views';
-import { thoughtClock } from './fufuMotion';
-import { pauseThoughts, fufuActive } from './storePolicy';
+import { thoughtClock } from './paperMotion';
+import { paperProfile } from './paperLayout';
+import { pauseThoughts } from './storePolicy';
 import { decorateFold, normalizeThought } from './thoughtDesign';
 import { ctx, settings, saveSettings } from '../st/st';
 import { completedThoughtTime } from './thoughtTiming';
@@ -54,25 +55,25 @@ export function installThoughtLook(): void {
       text = completedThoughtTime(tagged ? 'tagged' : 'native', host, id >= 0 ? c.chat?.[id]?.extra : undefined, generating);
     }
     const state=thinking?'thinking':tagged?head.dataset.stnThoughtState:fold.dataset.state;
-    if(fufuActive.peek()){
+    if(paperProfile.peek().clock){
       const id=fold.dataset.stnMesid??fold.closest('.mes')?.getAttribute('mesid')??'live';
-      if(head.dataset.art!=='fufu'){
-        head.dataset.art='fufu';
+      if(head.dataset.art!=='paper'){
+        head.dataset.art='paper';
         head.classList.add('stm-fold-bar');
         head.innerHTML='<span class="stm-fold-text"></span><time><i class="chev"></i></time>';
         head.removeAttribute('aria-label');
       }
-      if(fold.dataset.stmFold!=='fufu')fold.dataset.stmFold='fufu';
+      if(fold.dataset.stmFold!=='paper')fold.dataset.stmFold='paper';
       // The host can replace the summary on every token. Start the new
       // layers at the same phase and never touch them on ordinary ticks.
       const summary=header.closest('summary');
-      if (thinking && summary && !summary.querySelector(':scope > .stm-yarn')) {
-        const yarn=document.createElement('span');
-        yarn.className='stm-yarn';
-        yarn.setAttribute('aria-hidden','true');
-        yarn.style.setProperty('--yarn-delay',-(performance.now()%2500)+'ms');
-        summary.append(yarn);
-      } else if (!thinking) summary?.querySelector(':scope > .stm-yarn')?.remove();
+      if (thinking && summary && !summary.querySelector(':scope > .stn-thought-art')) {
+        const art=document.createElement('span');
+        art.className='stn-thought-art';
+        art.setAttribute('aria-hidden','true');
+        art.style.setProperty('--stn-thought-delay',-(performance.now()%paperProfile.peek().cycle)+'ms');
+        summary.append(art);
+      } else if (!thinking) summary?.querySelector(':scope > .stn-thought-art')?.remove();
       fold.toggleAttribute('data-busy',thinking);
       clock.update((tagged?'tag:':'native:')+id,head.querySelector<HTMLElement>('.stm-fold-text')!,state||'',text);
       return;
@@ -142,11 +143,22 @@ export function installThoughtLook(): void {
     header.click();
   });
   const sync = () => {
-    if(!fufuActive.peek()){
+    const themed = paperProfile.peek().clock && shellActive.peek() && !pauseThoughts.peek();
+    if(!themed){
       clock.clear();
-      chat.querySelectorAll('summary > .stm-yarn').forEach(el=>el.remove());
+      chat.querySelectorAll('summary > .stn-thought-art').forEach(el=>el.remove());
+      chat.querySelectorAll<HTMLElement>('details[data-stm-fold=paper]').forEach(fold=>{
+        fold.removeAttribute('data-busy');
+        fold.removeAttribute('data-stm-fold');
+        const head=fold.querySelector<HTMLElement>(HEAD+'[data-art=paper]');
+        if(head){
+          delete head.dataset.art;
+          head.classList.remove('stm-fold-bar');
+          head.replaceChildren();
+        }
+      });
     }
-    const next = shellActive.peek() && !pauseThoughts.value && (fufuActive.peek() || root.classList.contains('stn-look') || !!settings().thoughtOptions);
+    const next = shellActive.peek() && !pauseThoughts.value && (paperProfile.peek().clock || root.classList.contains('stn-look') || !!settings().thoughtOptions);
     if (next === on) return; // Switching between built-in styles is CSS-only.
     on = next;
     if (on) {

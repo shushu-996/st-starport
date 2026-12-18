@@ -1,4 +1,4 @@
-import { floorStatsValues } from '../../core/floorUsage';
+import { completedCharCount, floorStatsValues } from '../../core/floorUsage';
 import { fmtDuration } from '../../core/usage';
 import { metaLine } from '../../shell/metaLine';
 import { parseTime } from '../../shell/recent';
@@ -17,7 +17,7 @@ export function paperTime(value: unknown, stamp: string) {
 
 // One local display row. The native nodes stay intact for the host and for
 // switching away. Read cached history only, never ask a tokenizer on scroll.
-export function renderPaperFloor(el: Element, id: number, m: Any, busy: boolean) {
+export function renderPaperFloor(el: Element, id: number, m: Any, busy: boolean, footer = false) {
   const row = metaLine(el, true);
   if (!row) return;
   const count = !busy && floorVisible('tokens');
@@ -31,6 +31,24 @@ export function renderPaperFloor(el: Element, id: number, m: Any, busy: boolean)
     timer: timer && usage?.duration != null ? fmtDuration(usage.duration) : '',
     timestamp: time,
   };
+  const block = el.querySelector(':scope > .mes_block');
+  let summary = block?.querySelector<HTMLButtonElement>(':scope > .stn-reply-stats');
+  if (footer && block && !m.is_user && !busy && (timer || count)) {
+    const chars = count ? completedCharCount(m) : 0;
+    const line = [chars ? chars + ' 字' : '', values.tokens, values.timer && '耗时 ' + values.timer].filter(Boolean).join('  ·  ');
+    if (line) {
+      if (!summary) {
+        summary = document.createElement('button');
+        summary.type = 'button';
+        summary.title = '查看本楼用量明细';
+        summary.className = 'stn-reply-stats';
+      }
+      if (summary.textContent !== line) summary.textContent = line;
+      const actions = block.querySelector(':scope > .stn-mes-actions');
+      if (!summary.isConnected || summary.nextElementSibling !== actions) block.insertBefore(summary, actions);
+      values.tokens = values.timer = '';
+    } else summary?.remove();
+  } else summary?.remove();
   for (const field of Object.keys(values) as FloorField[]) {
     const text = values[field];
     let node = row.querySelector<HTMLElement>(':scope > [data-paper-field="' + field + '"]');

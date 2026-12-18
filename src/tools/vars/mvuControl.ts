@@ -583,6 +583,46 @@ export function readScopeVarTree(scope: MvuEditScope, floorIdx: number | null): 
   };
 }
 
+// 只有未指定楼层时才默认取最新楼。明确选中的楼层失效时绝不能换个目标写入。
+function writeFloor(chat: Any[], requested?: number | null): number {
+  const floor = requested ?? chat.length - 1;
+  if (!Number.isInteger(floor) || floor < 0 || !chat[floor]) throw new Error('目标楼层已不存在，请重新选择。');
+  return floor;
+}
+
+/** UI 等待确认时，宿主仍可换档、切换回复或在原对象上修改变量。 */
+export function captureVariableTarget(scope: MvuEditScope, floorIdx: number | null, throughLatest = false) {
+  const { chat, characterId, groupId } = ctx();
+  const chatKey = currentChatSnapshotKey();
+  const length = chat?.length;
+  const floor = scope === 'message' ? writeFloor(chat ?? [], floorIdx) : null;
+  const version = (index: number | null) => JSON.stringify(readScopeVarTree(scope, index));
+  const single = floor === null ? version(null) : undefined;
+  // 顺延删除与重演会改动后续整段。按楼保存版本，批量写入过程中只复核将要写的楼。
+  const rows: { row: Any; swipe: unknown; body: unknown; data: string }[] = [];
+  if (floor !== null) {
+    const end = throughLatest ? length : floor + 1;
+    for (let i = floor; i < end; i++) {
+      const row = chat[i];
+      rows.push({ row, swipe: row?.swipe_id, body: row?.mes, data: version(i) });
+    }
+  }
+  return (only?: number) => {
+    const now = ctx();
+    if (now.characterId !== characterId || now.groupId !== groupId ||
+        currentChatSnapshotKey() !== chatKey || now.chat !== chat) return false;
+    if (floor === null) return version(null) === single;
+    if (chat.length !== length) return false;
+    const matches = (i: number) => {
+      const saved = rows[i - floor];
+      const row = chat[i];
+      return !!saved && row === saved.row && row?.swipe_id === saved.swipe &&
+        row?.mes === saved.body && version(i) === saved.data;
+    };
+    return only === undefined ? rows.every((_, k) => matches(floor + k)) : matches(only);
+  };
+}
+
 async function writeSingleFloorVariables(
   floorIdx: number,
   updater: (prevFloorContainer: Record<string, unknown>, isMvu: boolean) => Record<string, unknown>,
@@ -692,17 +732,16 @@ export async function writeScopeVarAtPath(opts: {
   }
 
   const chat: Any[] = Array.isArray(ctx().chat) ? ctx().chat : [];
-  const targetFloor = opts.floorIdx !== null && opts.floorIdx >= 0 && opts.floorIdx < chat.length
-    ? opts.floorIdx
-    : chat.length - 1;
-  if (targetFloor < 0) throw new Error('当前聊天还没有可写入的楼层');
+  const targetFloor = writeFloor(chat, opts.floorIdx);
 
   const endFloor = opts.propagateForward ? chat.length - 1 : targetFloor;
+  const stillCurrent = endFloor > targetFloor ? captureVariableTarget('message', targetFloor, true) : null;
   let updatedFloors = 0;
   let latestStat: Record<string, unknown> | null = null;
   let latestDisplay: Record<string, unknown> | null = null;
 
   for (let idx = targetFloor; idx <= endFloor; idx++) {
+    if (stillCurrent && !stillCurrent(idx)) throw new Error('后续楼层已变化，已停止顺延。');
     // 顺延后续楼层时，仅更新本来就有变量快照的楼层，避免把纯空楼层全塞满残缺树
     if (idx > targetFloor) {
       const existing = messageVars(chat[idx]);
@@ -757,17 +796,16 @@ export async function deleteScopeVarAtPath(opts: {
   }
 
   const chat: Any[] = Array.isArray(ctx().chat) ? ctx().chat : [];
-  const targetFloor = opts.floorIdx !== null && opts.floorIdx >= 0 && opts.floorIdx < chat.length
-    ? opts.floorIdx
-    : chat.length - 1;
-  if (targetFloor < 0) throw new Error('当前聊天还没有楼层');
+  const targetFloor = writeFloor(chat, opts.floorIdx);
 
   const endFloor = opts.propagateForward ? chat.length - 1 : targetFloor;
+  const stillCurrent = endFloor > targetFloor ? captureVariableTarget('message', targetFloor, true) : null;
   let updatedFloors = 0;
   let latestStat: Record<string, unknown> | null = null;
   let latestDisplay: Record<string, unknown> | null = null;
 
   for (let idx = targetFloor; idx <= endFloor; idx++) {
+    if (stillCurrent && !stillCurrent(idx)) throw new Error('后续楼层已变化，已停止顺延。');
     if (idx > targetFloor) {
       const existing = messageVars(chat[idx]);
       if (!existing || Object.keys(existing).length === 0) continue;
@@ -824,10 +862,7 @@ export async function replaceScopeTreeJson(opts: {
   }
 
   const chat: Any[] = Array.isArray(ctx().chat) ? ctx().chat : [];
-  const targetFloor = opts.floorIdx !== null && opts.floorIdx >= 0 && opts.floorIdx < chat.length
-    ? opts.floorIdx
-    : chat.length - 1;
-  if (targetFloor < 0) throw new Error('当前聊天还没有楼层');
+  const targetFloor = writeFloor(chat, opts.floorIdx);
 
   let latestStat: Record<string, unknown> | null = null;
   let latestDisplay: Record<string, unknown> | null = null;
@@ -887,7 +922,9 @@ export async function reparseMvuFloorMessage(floorIdx: number): Promise<{ change
     : (messageVars(chat[0]) ? cloneJson(messageVars(chat[0])!) : { stat_data: {}, display_data: {}, delta_data: {} });
 
   const mesText = String(chat[floorIdx]?.mes ?? '');
+  const stillCurrent = captureVariableTarget('message', floorIdx);
   const nextData = await mvu.parseMessage(mesText, cloneJson(baseData));
+  if (!stillCurrent()) throw new Error('目标楼层已变化，未写入重算结果。');
   const resolved = isPlainRecord(nextData) ? nextData : baseData;
 
   if (typeof mvu.replaceMvuData === 'function' && isPlainRecord(resolved.stat_data)) {
@@ -916,7 +953,9 @@ export async function retryMvuExtraModelOnLatestFloor(): Promise<{ updateText: s
   const latestIdx = chat.length - 1;
   if (latestIdx < 0) throw new Error('当前聊天还没有消息楼层');
 
+  const stillCurrent = captureVariableTarget('message', latestIdx);
   const updateBlock = await mvu.invokeExtraModelWithStrategy();
+  if (!stillCurrent()) throw new Error('最新楼层已变化，未写入解析结果。');
   if (!updateBlock || !String(updateBlock).trim()) {
     throw new Error('副 API 本次没有返回可用的变量更新内容（请检查副 API 连通性或楼层正文是否包含状态变化）');
   }
@@ -926,6 +965,7 @@ export async function retryMvuExtraModelOnLatestFloor(): Promise<{ updateText: s
     : (messageVars(chat[0]) ? cloneJson(messageVars(chat[0])!) : { stat_data: {}, display_data: {}, delta_data: {} });
 
   const nextData = await mvu.parseMessage(String(updateBlock), cloneJson(baseData));
+  if (!stillCurrent()) throw new Error('最新楼层已变化，未写入解析结果。');
   const resolved = isPlainRecord(nextData) ? nextData : baseData;
 
   if (typeof mvu.replaceMvuData === 'function' && isPlainRecord(resolved.stat_data)) {
@@ -1003,10 +1043,13 @@ export async function replayMvuFromFloorToLatest(startFloorIdx: number): Promise
 
   let runningData: Record<string, unknown> = cloneJson(startVars);
   let replayedFloors = 0;
-
-  for (let idx = startFloorIdx + 1; idx < chat.length; idx++) {
+  const end = chat.length;
+  const stillCurrent = captureVariableTarget('message', startFloorIdx, true);
+  for (let idx = startFloorIdx + 1; idx < end; idx++) {
+    if (!stillCurrent(idx)) throw new Error('后续楼层已变化，已停止重演。');
     const mesText = String(chat[idx]?.mes ?? '');
     const parsed = await mvu.parseMessage(mesText, cloneJson(runningData));
+    if (!stillCurrent(idx)) throw new Error('后续楼层已变化，已停止重演。');
     if (isPlainRecord(parsed) && isPlainRecord(parsed.stat_data)) {
       runningData = cloneJson(parsed);
     } else {
@@ -1086,10 +1129,7 @@ export async function applyChatMvuSnapshotToFloor(snapshotId: string, targetFloo
   if (!hit) throw new Error('未找到该变量快照存档');
 
   const chat: Any[] = Array.isArray(ctx().chat) ? ctx().chat : [];
-  const floorIdx = targetFloorIdx !== undefined && targetFloorIdx !== null && targetFloorIdx >= 0 && targetFloorIdx < chat.length
-    ? targetFloorIdx
-    : chat.length - 1;
-  if (floorIdx < 0) throw new Error('当前聊天还没有可恢复的楼层');
+  const floorIdx = writeFloor(chat, targetFloorIdx);
 
   let latestStat: Record<string, unknown> | null = null;
   let latestDisplay: Record<string, unknown> | null = null;

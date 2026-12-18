@@ -16,6 +16,7 @@ export function openThemePreview(theme:StTheme, mods:Partial<PreviewPalette>|und
   let local:ReturnType<typeof preparePreview>|undefined;
   let draftTimer:ReturnType<typeof setTimeout>|undefined;
   const dialog = document.createElement('dialog');
+  dialog.setAttribute('data-stn-part', 'viewer');
   dialog.dataset.stnThemePreview = '';
   dialog.setAttribute('aria-label','主题预览');
   dialog.style.cssText = 'position:fixed!important;inset:0!important;margin:auto!important;padding:0!important;border:0!important;width:min(100vw,1000px)!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;overflow:hidden!important;z-index:2147483647!important;background:#182535!important;transform:none!important';

@@ -142,11 +142,12 @@
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* On compact Fufu screens use the host's actual Font Awesome glyphs.
+/* Apply currentColor and hide the glyph only for icons with a real mask below.
+   When a theme requests font icons, use the host's actual Font Awesome glyphs.
    Unmasked solid backgrounds on these buttons obscure the entire icon. */
-:where(html:not([data-stm-fufu]),body:not(.stn-compact)) {
-.st-ps-window i.fa-solid,
-.st-ps-async-dialog i.fa-solid {
+:where(html:not([data-stn-preset-icons=font]),body:not(.stn-compact)) {
+.st-ps-window i.fa-solid:where(.fa-scissors,.fa-folder-open,.fa-rotate,.fa-xmark,.fa-chevron-down,.fa-chevron-up,.fa-chevron-right,.fa-layer-group,.fa-plus,.fa-grip-vertical,.fa-arrow-up,.fa-arrow-down,.fa-angles-up,.fa-angles-down,.fa-pen-to-square,.fa-clock-rotate-left,.fa-pen,.fa-link-slash,.fa-folder,.fa-file-import,.fa-trash-can),
+.st-ps-async-dialog i.fa-solid:where(.fa-file-import,.fa-trash-can) {
   display: inline-block;
   width: 13.5px;
   height: 13.5px;
@@ -159,10 +160,7 @@
   mask-size: contain;
   vertical-align: -2px;
   flex-shrink: 0;
-}
-.st-ps-window i.fa-solid::before,
-.st-ps-async-dialog i.fa-solid::before {
-  content: none !important;
+  &::before { content: none !important; }
 }
 
 .st-ps-window .fa-scissors {
@@ -255,7 +253,7 @@
 }
 
 }
-html[data-stm-fufu] body.stn-compact :is(.st-ps-window,.st-ps-async-dialog) i.fa-solid {
+html[data-stn-preset-icons=font] body.stn-compact :is(.st-ps-window,.st-ps-async-dialog) i.fa-solid {
   display:inline-flex; align-items:center; justify-content:center;
   flex:none; font-size:13px; vertical-align:middle;
 }

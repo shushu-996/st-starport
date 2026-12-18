@@ -162,7 +162,7 @@ export function OrbitPage() {
 
   return (
     <div class="stn-page stm-orbit-workspace">
-      <SheetDock class="stm-resource-tabs" role="group" aria-label="星轨工作台">
+      <SheetDock class="stm-resource-tabs" role="tablist" aria-label="星轨工作台">
         {(
           [
             ['feed', '动态', 'pulse'],
@@ -174,7 +174,7 @@ export function OrbitPage() {
           <button
             type="button"
             key={id}
-            aria-pressed={tab === id}
+            role="tab" aria-selected={tab === id}
             onClick={() => switchTab(id)}
           >
             <OrbitIcon name={icon} class="orb-tab-icon" />
@@ -185,10 +185,10 @@ export function OrbitPage() {
 
       <div class="orb-root">
         {!hasChat && tab !== 'settings' ? (
-          <div class="orb-group orb-pad">
+          <div data-stn-part="card" class="orb-group orb-pad">
             <Empty>请先打开一段角色或群聊对话，星轨会自动识别离场人物与世界动态。</Empty>
             <div class="orb-inline-end">
-              <button type="button" class="orb-link-btn" onClick={() => switchTab('settings')}>
+              <button type="button" data-stn-action="text" class="orb-link-btn" onClick={() => switchTab('settings')}>
                 先去配置独立副 API ›
               </button>
             </div>
@@ -277,7 +277,7 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
 
   return (
     <>
-      <section class="orb-group orb-status-card" aria-label="自动运行状态">
+      <section data-stn-part="card" class="orb-group orb-status-card" aria-label="自动运行状态">
         <div class="orb-status-top">
           <div class="orb-status-meta">
             <div class="orb-status-switch">
@@ -298,7 +298,7 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
 
           <div class="orb-status-actions">
             {busy ? (
-              <button type="button" class="stn-btn stn-btn-small stn-btn-danger" onClick={stopOrbit}>
+              <button data-stn-intent="stop" type="button" class="stn-btn stn-btn-small stn-btn-danger" onClick={stopOrbit}>
                 停止
               </button>
             ) : (
@@ -332,7 +332,7 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
         {err && (
           <div class="orb-alert is-err" role="alert">
             <span>副 API 请求异常：{err}</span>
-            <button type="button" class="orb-link-btn" onClick={() => onSwitchTab('settings')}>
+            <button type="button" data-stn-action="text" class="orb-link-btn" onClick={() => onSwitchTab('settings')}>
               查看记录 ›
             </button>
           </div>
@@ -364,7 +364,7 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
       <div class="orb-sec-head">
         <b>正在发生的事件</b>
         {persistedFacts.length > 0 && (
-          <div class="orb-seg" role="group" aria-label="按事件阶段筛选">
+          <div data-stn-part="segments" class="orb-seg" role="group" aria-label="按事件阶段筛选">
             {(
               [
                 ['all', `全部 ${counts.all}`],
@@ -386,7 +386,7 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
         )}
       </div>
 
-      <section class="orb-group" aria-label="世界动态列表">
+      <section data-stn-part="card" class="orb-group" aria-label="世界动态列表">
         {filteredFacts.length === 0 ? (
           <div class="orb-empty-box">
             <b>{persistedFacts.length === 0 ? '尚无离场事件记录' : '该分类下暂无记录'}</b>
@@ -415,11 +415,11 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
                   <div class="orb-badges">
                     <Tag tone={lifecycleTone(fact.lifecycle)}>{ORBIT_LIFECYCLE_LABELS[fact.lifecycle]}</Tag>
                     {fact.isSecret ? (
-                      <span class="orb-mini-tag is-secret">
+                      <span data-stn-part="badge" class="orb-mini-tag is-secret">
                         <OrbitIcon name="lock" /> 秘密
                       </span>
                     ) : fact.surfacingChannel !== 'none' ? (
-                      <span class="orb-mini-tag">{ORBIT_SURFACING_LABELS[fact.surfacingChannel]}</span>
+                      <span data-stn-part="badge" class="orb-mini-tag">{ORBIT_SURFACING_LABELS[fact.surfacingChannel]}</span>
                     ) : null}
                   </div>
                 </div>
@@ -440,7 +440,7 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
                   </div>
                   <p class="orb-summary">{fact.summary}</p>
                   {fact.isSecret && (
-                    <small class="orb-trace">
+                    <small data-stn-part="subsection" class="orb-trace">
                       {safeTrace ? `表面可观察痕迹：${safeTrace}` : '无外露痕迹（对正文与局外人完全隐藏）'}
                     </small>
                   )}
@@ -462,7 +462,7 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
                     hidden={fact.lifecycle === 'candidate' || fact.id.endsWith('_inf')}
                     onClick={() => { requestedOrbitTimeline.value = 'orbit:' + fact.id; openStarMemory('archive'); }}
                   >时间树</button>
-                  <button type="button" class="orb-link-btn" hidden={!!fact.world}
+                  <button type="button" data-stn-action="text" class="orb-link-btn" hidden={!!fact.world}
                     onClick={() => {
                       if (isEditing) {
                         setEditingFactId('');
@@ -478,7 +478,7 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
                 </div>
 
                 {isEditing && (
-                  <div class="orb-drawer">
+                  <div data-stn-part="subsection" class="orb-drawer">
                     <div class="orb-field-grid">
                       <label class="orb-field">
                         <span>地点</span>
@@ -517,7 +517,7 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
                     </label>
                     <div class="orb-drawer-actions">
                       <label class="orb-inline-check">
-                        <input
+                        <input data-stn-part="check"
                           type="checkbox"
                           class="stn-cb"
                           checked={fact.isSecret}
@@ -525,8 +525,8 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
                         />
                         <span>设为秘密（不直接公开真相）</span>
                       </label>
-                      <div class="orb-btn-row">
-                        <button
+                      <div data-stn-part="tools" class="orb-btn-row">
+                        <button data-stn-intent="delete"
                           type="button"
                           class="stn-btn stn-btn-small"
                           onClick={() => {
@@ -536,7 +536,7 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
                         >
                           删除此条
                         </button>
-                        <button
+                        <button data-stn-intent="save"
                           type="button"
                           class="stn-btn stn-btn-small stn-btn-primary"
                           onClick={() => {
@@ -558,12 +558,12 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
 
       <div class="orb-sec-head">
         <b>人物近况</b>
-        <button type="button" class="orb-link-btn" onClick={() => onSwitchTab('actors')}>
+        <button type="button" data-stn-action="text" class="orb-link-btn" onClick={() => onSwitchTab('actors')}>
           全部 {allRoster.length} 人 ›
         </button>
       </div>
 
-      <section class="orb-group" aria-label="离场人物近况">
+      <section data-stn-part="card" class="orb-group" aria-label="离场人物近况">
         {offscreen.length === 0 ? (
           <div class="orb-empty-box">
             <small>
@@ -590,7 +590,7 @@ function OrbitFeedSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) =>
                     <Tag tone={tierTone(actor.tier)}>{ORBIT_TIER_LABELS[actor.tier ?? 'normal']}</Tag>
                     <b>{actor.name}</b>
                     <span class="orb-place">{actor.place}</span>
-                    {actor.paused && <span class="orb-mini-tag">已暂停</span>}
+                    {actor.paused && <span data-stn-part="badge" class="orb-mini-tag">已暂停</span>}
                   </div>
                   <p class="orb-person-sub">
                     {latestFact
@@ -662,7 +662,7 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
   return (
     <>
       <div class="orb-filter-bar">
-        <div class="orb-seg is-wrap" role="group" aria-label="人物筛选">
+        <div data-stn-part="segments" class="orb-seg is-wrap" role="group" aria-label="人物筛选">
           {(
             [
               ['offscreen', `离场 ${offscreenCount}`],
@@ -688,7 +688,7 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
         )}
       </div>
 
-      <section class="orb-group" aria-label="人物调度名册">
+      <section data-stn-part="card" class="orb-group" aria-label="人物调度名册">
         {filtered.length === 0 ? (
           <div class="orb-empty-box">
             <small>当前筛选下暂无人物。星轨会自动从星忆档案与对话正文中提取已登场人物。</small>
@@ -715,8 +715,8 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
                       <Tag tone={tierTone(actor.tier)}>{ORBIT_TIER_LABELS[actor.tier ?? 'normal']}</Tag>
                       <b>{actor.name}</b>
                       <span class="orb-place">{actor.present ? `在场 · ${actor.place}` : actor.place}</span>
-                      {actor.paused && <span class="orb-mini-tag">已暂停</span>}
-                      {!actor.present && (actor.waitFloors ?? 0) > 0 && <span class="orb-mini-tag">等待中</span>}
+                      {actor.paused && <span data-stn-part="badge" class="orb-mini-tag">已暂停</span>}
+                      {!actor.present && (actor.waitFloors ?? 0) > 0 && <span data-stn-part="badge" class="orb-mini-tag">等待中</span>}
                     </div>
                     <p class="orb-person-sub">{current && task
                       ? (task.blockedBy ? '受阻' : (done + 1) + '/' + task.stages.length) + ' · ' + current
@@ -726,7 +726,7 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
                 </button>
 
                 {isOpen && (
-                  <div class="orb-drawer">
+                  <div data-stn-part="subsection" class="orb-drawer">
                     <div class="orb-kv-list">
                       {actor.identity && (
                         <div>
@@ -774,7 +774,7 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
 
                     <div class="orb-tier-row">
                       <span>调度分级</span>
-                      <div class="orb-seg" role="group" aria-label={`${actor.name}调度分级`}>
+                      <div data-stn-part="segments" class="orb-seg" role="group" aria-label={`${actor.name}调度分级`}>
                         <button
                           type="button"
                           aria-pressed={!actor.tierLocked}
@@ -795,8 +795,8 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
                       </div>
                     </div>
 
-                    <div class="orb-btn-row is-spread">
-                      <div class="orb-btn-row">
+                    <div data-stn-part="tools" class="orb-btn-row is-spread">
+                      <div data-stn-part="tools" class="orb-btn-row">
                         {!actor.present && (
                           <button
                             type="button"
@@ -848,7 +848,7 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
                     </div>
 
                     {isEdit && (
-                      <div class="orb-sub-form">
+                      <div data-stn-part="subsection" class="orb-sub-form">
                         <label class="orb-field">
                           <span>所在地点</span>
                           <input
@@ -878,9 +878,9 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
                           {taskInvalid && <small role="alert">请检查阶段数量、重复内容和字数。</small>}
                           {taskChanged && task && <small>{title ? '保存后将从第一阶段重新开始。' : '保存后将移除这条任务线。'}</small>}
                         </label>
-                        <div class="orb-btn-row">
+                        <div data-stn-part="tools" class="orb-btn-row">
                           {actor.manual && (
-                            <button
+                            <button data-stn-intent="remove"
                               type="button"
                               class="stn-btn stn-btn-small"
                               onClick={() => {
@@ -891,7 +891,7 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
                               移除手动人物
                             </button>
                           )}
-                          <button
+                          <button data-stn-intent="save"
                             type="button"
                             class="stn-btn stn-btn-small stn-btn-primary"
                             disabled={busy || taskInvalid}
@@ -916,10 +916,10 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
         )}
       </section>
 
-      <section class="orb-group">
+      <section data-stn-part="card" class="orb-group">
         <button
           type="button"
-          class="orb-row orb-disclosure-btn"
+          data-stn-part="fold-trigger" class="orb-row orb-disclosure-btn"
           aria-expanded={showAddDrawer}
           onClick={() => setShowAddDrawer(!showAddDrawer)}
         >
@@ -927,7 +927,7 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
           <OrbitIcon name="chevron" class={`orb-row-arrow ${showAddDrawer ? 'is-down' : ''}`} />
         </button>
         {showAddDrawer && (
-          <div class="orb-drawer">
+          <div data-stn-part="subsection" class="orb-drawer">
             <div class="orb-field-grid">
               <label class="orb-field">
                 <span>姓名</span>
@@ -963,15 +963,15 @@ function OrbitActorsSection({ onSwitchTab }: { onSwitchTab: (t: OrbitStudioTab) 
                 onInput={(e) => setNewGoal(e.currentTarget.value)}
               />
             </label>
-            <div class="orb-btn-row is-spread">
-              <div class="orb-seg">
+            <div data-stn-part="tools" class="orb-btn-row is-spread">
+              <div data-stn-part="segments" class="orb-seg">
                 {(['core', 'normal', 'minor'] as const).map((t) => (
                   <button type="button" key={t} aria-pressed={newTier === t} onClick={() => setNewTier(t)}>
                     {ORBIT_TIER_LABELS[t]}
                   </button>
                 ))}
               </div>
-              <button
+              <button data-stn-intent="add"
                 type="button"
                 class="stn-btn stn-btn-small stn-btn-primary"
                 disabled={busy || !newName.trim() || !newGoal.trim()}
@@ -1036,7 +1036,7 @@ function OrbitKnowingSection() {
         <small class="orb-num">{previewCues.length} / 3 条</small>
       </div>
 
-      <section class="orb-group" aria-label="自然回流预览">
+      <section data-stn-part="card" class="orb-group" aria-label="自然回流预览">
         {previewCues.length === 0 ? (
           <div class="orb-empty-box">
             <small>
@@ -1062,7 +1062,7 @@ function OrbitKnowingSection() {
 
       <div class="orb-sec-head">
         <b>事件与知情</b>
-        <div class="orb-seg" role="group" aria-label="知情查看维度">
+        <div data-stn-part="segments" class="orb-seg" role="group" aria-label="知情查看维度">
           <button
             type="button"
             aria-pressed={viewMode === 'by_person'}
@@ -1083,7 +1083,7 @@ function OrbitKnowingSection() {
       {viewMode === 'by_person' ? (
         <>
           {allRoster.length > 0 && (
-            <div class="orb-seg is-wrap" role="group" aria-label="选择人物视角">
+            <div data-stn-part="segments" class="orb-seg is-wrap" role="group" aria-label="选择人物视角">
               {allRoster.map((a) => (
                 <button
                   type="button"
@@ -1097,7 +1097,7 @@ function OrbitKnowingSection() {
             </div>
           )}
 
-          <section class="orb-group" aria-label="人物知情明细">
+          <section data-stn-part="card" class="orb-group" aria-label="人物知情明细">
             {!activeHolder ? (
               <div class="orb-empty-box">
                 <small>暂无可查看知情范围的人物。</small>
@@ -1127,7 +1127,7 @@ function OrbitKnowingSection() {
                       <div class="orb-event-head">
                         <div class="orb-badges">
                           <Tag tone={natureTone(g.nature)}>{ORBIT_NATURE_LABELS[g.nature]}</Tag>
-                          <span class="orb-mini-tag">{ORBIT_SOURCE_LABELS[g.sourceType]}</span>
+                          <span data-stn-part="badge" class="orb-mini-tag">{ORBIT_SOURCE_LABELS[g.sourceType]}</span>
                         </div>
                         <span class="orb-meta orb-num">
                           可信度 {Math.round(g.credibility * 100)}%
@@ -1136,7 +1136,7 @@ function OrbitKnowingSection() {
                       </div>
                       <p class="orb-summary">{shown}</p>
                       {hasDistortion && (
-                        <small class="orb-trace">客观原貌（该角色并不知晓）：{fact.summary}</small>
+                        <small data-stn-part="subsection" class="orb-trace">客观原貌（该角色并不知晓）：{fact.summary}</small>
                       )}
                       <small class="orb-meta">
                         路径：{g.path.join(' → ')} · #{g.floor} 楼
@@ -1149,7 +1149,7 @@ function OrbitKnowingSection() {
           </section>
         </>
       ) : (
-        <section class="orb-group" aria-label="事件传播路径">
+        <section data-stn-part="card" class="orb-group" aria-label="事件传播路径">
           {facts.filter((f) => f.origin !== 'starmem').length === 0 ? (
             <div class="orb-empty-box">
               <small>尚无后台事件传播记录。</small>
@@ -1169,7 +1169,7 @@ function OrbitKnowingSection() {
                       <div class="orb-badges">
                         <Tag tone={lifecycleTone(fact.lifecycle)}>{ORBIT_LIFECYCLE_LABELS[fact.lifecycle]}</Tag>
                         {fact.isSecret && (
-                          <span class="orb-mini-tag is-secret">
+                          <span data-stn-part="badge" class="orb-mini-tag is-secret">
                             <OrbitIcon name="lock" /> 秘密
                           </span>
                         )}
@@ -1178,7 +1178,7 @@ function OrbitKnowingSection() {
                     <p class="orb-summary">{fact.summary}</p>
                     <div class="orb-holder-list">
                       {factGrants.map((g) => (
-                        <span key={g.id} class="orb-holder-chip orb-num">
+                        <span key={g.id} data-stn-part="badge" class="orb-holder-chip orb-num">
                           <b>{g.holder}</b> · {ORBIT_SOURCE_LABELS[g.sourceType]} · {ORBIT_NATURE_LABELS[g.nature]}（
                           {Math.round(g.credibility * 100)}%）
                         </span>
@@ -1255,10 +1255,10 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
         <small>一次配置跨存档生效 · 不回退主 API</small>
       </div>
 
-      <section class="orb-group" aria-label="副 API 连接设置">
+      <section data-stn-part="card" class="orb-group" aria-label="副 API 连接设置">
         <button
           type="button"
-          class="orb-row orb-disclosure-btn"
+          data-stn-part="fold-trigger" class="orb-row orb-disclosure-btn"
           aria-expanded={pickerOpen}
           onClick={() => setPickerOpen(!pickerOpen)}
         >
@@ -1274,7 +1274,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
         </button>
 
         {pickerOpen && (
-          <div class="orb-drawer stm-mem-root">
+          <div data-stn-part="subsection" class="orb-drawer stm-mem-root">
             <MemoryModelPicker options={channels} value={eff.channel} choose={handleChooseChannel} />
           </div>
         )}
@@ -1284,7 +1284,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
         <b>自动运行与回流策略</b>
       </div>
 
-      <section class="orb-group" aria-label="自动调度策略">
+      <section data-stn-part="card" class="orb-group" aria-label="自动调度策略">
         <div class="orb-row orb-setting-row">
           <div class="orb-setting-text">
             <b>后台自动推进</b>
@@ -1301,7 +1301,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
             <b>推进步频</b>
             <small>核心人物优先，常驻轮转，边缘人物低频休眠</small>
           </div>
-          <div class="orb-seg" role="group" aria-label="自动推进间隔">
+          <div data-stn-part="segments" class="orb-seg" role="group" aria-label="自动推进间隔">
             {(
               [
                 [0, '手动'],
@@ -1369,13 +1369,13 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
         </small>
       </div>
 
-      <section class="orb-group" aria-label="频率与预算守卫">
+      <section data-stn-part="card" class="orb-group" aria-label="频率与预算守卫">
         <div class="orb-row orb-setting-row">
           <div class="orb-setting-text">
             <b>单轮最大请求次数</b>
             <small>选 3 次时，同地第三人也可回应公开行动</small>
           </div>
-          <div class="orb-seg">
+          <div data-stn-part="segments" class="orb-seg">
             {([1, 2, 3] as const).map((n) => (
               <button
                 type="button"
@@ -1394,7 +1394,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
             <b>最小冷却间隔</b>
             <small>两次自动推演之间的最短时间间隔</small>
           </div>
-          <div class="orb-seg">
+          <div data-stn-part="segments" class="orb-seg">
             {(
               [
                 [0, '不限'],
@@ -1456,7 +1456,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
             <b>手动干预与存档纠错</b>
           </div>
 
-          <section class="orb-group" aria-label="手动干预">
+          <section data-stn-part="card" class="orb-group" aria-label="手动干预">
             <div class="orb-row orb-setting-row">
               <div class="orb-setting-text">
                 <b>本存档剧情时间覆盖</b>
@@ -1474,7 +1474,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
 
             <button
               type="button"
-              class="orb-row orb-disclosure-btn"
+              data-stn-part="fold-trigger" class="orb-row orb-disclosure-btn"
               aria-expanded={manualOpen}
               onClick={() => setManualOpen(!manualOpen)}
             >
@@ -1483,7 +1483,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
             </button>
 
             {manualOpen && (
-              <div class="orb-drawer">
+              <div data-stn-part="subsection" class="orb-drawer">
                 {offscreenActors.length === 0 ? (
                   <small>当前没有离场人物，请先在「人物」页补充或等角色离场。</small>
                 ) : (
@@ -1537,7 +1537,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
                 <b>撤回与重置</b>
                 <small>支持撤回上一轮推演快照，或清空本聊天存档的星轨记录</small>
               </div>
-              <div class="orb-btn-row">
+              <div data-stn-part="tools" class="orb-btn-row">
                 <button
                   type="button"
                   class="stn-btn stn-btn-small"
@@ -1547,7 +1547,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
                   <OrbitIcon name="undo" /> 撤回上轮
                 </button>
                 {!confirmReset ? (
-                  <button
+                  <button data-stn-intent="delete"
                     type="button"
                     class="stn-btn stn-btn-small"
                     disabled={busy}
@@ -1556,7 +1556,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
                     清空本档
                   </button>
                 ) : (
-                  <button
+                  <button data-stn-intent="delete"
                     type="button"
                     class="stn-btn stn-btn-small stn-btn-danger"
                     onClick={() => {
@@ -1576,7 +1576,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
             <small class="orb-num">{logs.length} 条</small>
           </div>
 
-          <section class="orb-group" aria-label="运行日志">
+          <section data-stn-part="card" class="orb-group" aria-label="运行日志">
             {logs.length === 0 ? (
               <div class="orb-empty-box">
                 <small>本存档暂无运行记录。推演、回滚、预算拦截与请求报错都会记录于此。</small>

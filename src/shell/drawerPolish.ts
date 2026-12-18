@@ -167,12 +167,13 @@ function installExtensionsSearch(): void {
 
   const topRow = block.querySelector<HTMLElement>(':scope > .flex-container');
   const row = document.createElement('div');
+  row.dataset.stnPart = 'tools';
   row.className = 'stm-ext-search-row';
   row.innerHTML = `
-    <label class="stm-ext-search-box">
+    <label data-stn-part="search-box" class="stm-ext-search-box">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-      <input type="search" class="stm-ext-search-input" placeholder="搜索扩展或内置功能（如：正则、酒馆助手、柏宝、小白X）…" autocomplete="off" />
-      <button type="button" class="stm-ext-search-clear" title="清空搜索" aria-label="清空搜索" hidden>
+      <input data-stn-part="search" type="search" class="stm-ext-search-input" placeholder="搜索扩展或内置功能（如：正则、酒馆助手、柏宝、小白X）…" autocomplete="off" />
+      <button data-stn-part="icon" type="button" class="stm-ext-search-clear" title="清空搜索" aria-label="清空搜索" hidden>
         <i class="fa-solid fa-xmark" aria-hidden="true"></i>
       </button>
     </label>

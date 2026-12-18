@@ -3,7 +3,7 @@ import type { Plugin, Rule } from 'postcss';
 // Map legacy labels at their declaration, so a tool keeps its own specificity
 // and portals work outside the sheet. Only the desktop paper shell defines
 // these variables. Other layouts get the exact original value.
-const component = /\.(?:stm-|stn-|st-ps-|st-pw-|sp-v-|sp-im-|sp-gr\b|mem-|ff-palette-)/;
+const component = /\.(?:stm-|stn-|st-ps-|st-pw-|sp-v-|sp-im-|sp-gr\b|mem-)/;
 const artwork = /::(?:before|after)|\.(?:fa[srbld]?\b|fa-)|(?:^|[ >+~])(?:i|svg)\b|-(?:icon|ico|glyph|emoji|art|sticker|chevron|chev)(?:\b|$)/;
 
 export const paperMenu: Plugin = {

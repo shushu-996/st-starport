@@ -3,17 +3,17 @@ import type { ComponentChildren } from 'preact';
 import { buildSent, type SentItem, type SentView } from '../core/sentItems';
 import { captures, currentChat, flowFocus, previewBusy, previewNextPrompt, type Capture } from '../tools/flow/capture';
 import { fmtMoney, sideCost } from '../core/usage';
-import { currentStack, resetCurrent, openCurrent, backCurrent, openCardLocal, replaceCurrent, type UsageDetail } from './current/navigation';
+import { currentStack, openCurrent, backCurrent, openCardLocal, replaceCurrent, type UsageDetail } from './current/navigation';
 import { CurrentLine } from './current/Line';
 import { useFloors } from './FlowChat';
 import './current/dataViews.css';
 import { ctx, toast } from '../st/st';
 import { paperStats } from '../look/paperLayout';
-import { fufuReady } from '../look/fufuPalette';
+import { paperProfile } from '../look/paperLayout';
 import { timestampsOn, setTimestampsOn, birdOn, costOn, floorOn, setBirdOn, setCostOn, setFloorOn, setTimerOn, setTokensOn, timerOn, tokensOn, usageTick } from '../tools/flow/usage';
 import { isPhone } from './Menu';
 import { jumpToChatFloor } from '../tools/perfEngine';
-import { panelOpen } from './Panel';
+import { closePanel } from './Panel';
 import { lookShown } from '../look/look';
 import { Banner, Big, WholeChatGroup, WholeChatPage, ContextSection, ContextZoom, OutputSection, RoundCostSection, TimeSection, UnitToggle, bannerFor, cacheBreak, previousCapture, roundTitle, showPct, vsLast, timingOf, sec, useReplyTokens, floorsOf, pctText } from './FlowRound';
 import { USAGE_COPY as U } from './copy';
@@ -112,7 +112,7 @@ export function ShowInChat({ expanded }: { expanded?: boolean }) {
       </summary>
       <div class="stn-show-body">
       <div class="stn-show-block">
-      <div class="stn-show-group"><PlaceIcon at="avatar" phone={phone} />{journal ? (fufuReady.value ? '猫爪旁的消息信息' : '消息信息栏') : U.showUnderAvatar(phone || ours)}</div>
+      <div class="stn-show-group"><PlaceIcon at="avatar" phone={phone} />{journal ? (paperProfile.value.floorLabel || '消息信息栏') : U.showUnderAvatar(phone || ours)}</div>
       <div class="stn-show-list">
         <ShowRow label={U.showFloor} sample={journal ? '第 23 楼' : '#23'} checked={floor} onChange={setFloorOn} />
         {journal && <ShowRow label="发送时间" sample="19:39" checked={timestampsOn()} onChange={setTimestampsOn} />}
@@ -188,7 +188,7 @@ function RoundExport({ cap }: { cap: Capture }) {
     <textarea class="text_pole" style={{width:'100%',boxSizing:'border-box'}} aria-label="本轮诊断预览" rows={9} readOnly value={text} />
     <div class="stn-row">
       <button type="button" class="stn-btn" onClick={()=>setOpen(false)}>收起</button>
-      <button type="button" class="stn-btn" onClick={async()=>{
+      <button data-stn-intent="export" type="button" class="stn-btn" onClick={async()=>{
         try { await saveSingleBlob(new Blob([text],{type:'text/plain;charset=utf-8'}), 'starport-round-' + cap.id + '.txt', 'txt'); }
         catch(err) { toast('error', '导出失败 · ' + err); }
       }}>导出文本</button>
@@ -252,7 +252,7 @@ function ReadFloor({ floor }: { floor?: number | null }) {
     const found = await jumpToChatFloor(floor).catch(() => false);
     if (from !== currentStack.peek() || chat !== currentChat.peek()) return;
     if (!found) toast('warning', '未能定位到第 ' + floor + ' 楼。');
-    else if (isPhone() && resetCurrent()) panelOpen.value = false;
+    else if (isPhone()) closePanel();
   };
   return <CurrentLine icon="book-open" label="阅读这一楼" value={'第 ' + floor + ' 楼'} onClick={() => void locate()} />;
 }
@@ -262,7 +262,7 @@ function ChatUsage() {
   const [metric, setMetric] = useState<'input' | 'cost' | 'time'>('input');
   const canShow = floors.some(f => metric === 'input' ? f.input > 0 : metric === 'cost' ? f.cost != null : !!f.timing);
   return <div class="stm-data stn-flow">
-    <div class="stm-data-seg" role="tablist" aria-label="趋势类型">
+    <div data-stn-part="segments" class="stm-data-seg" role="tablist" aria-label="趋势类型">
       {([['input', '输入 Token'], ['cost', '花费'], ['time', '耗时']] as const).map(([key, title]) =>
         <button type="button" role="tab" key={key} aria-selected={metric === key} onClick={() => setMetric(key)}>{title}</button>)}
     </div>
@@ -362,7 +362,7 @@ export function FlowView({ detail }: { detail?: UsageDetail } = {}) {
     const siblings=item && opener?.view==='order' ? sent.groups.find(g=>g.items.some(it=>it.key===item.key))?.items
       : item ? sent.items.filter(it=>it.part===item.part) : undefined;
     const go=(key:string)=>{
-      if (detail && replaceCurrent(detail,{...detail,item:key}) && from) from.returnKey=key;
+      if (detail) replaceCurrent(detail, { ...detail, item: key }, () => { if (from) from.returnKey = key; });
     };
     return <div class="stm-data stn-flow"><section class="stn-sec">{item
       ? <>{siblings && <ItemPager rows={siblings} item={item} go={go}/>}
@@ -431,7 +431,7 @@ export function FlowView({ detail }: { detail?: UsageDetail } = {}) {
         <p class="stm-data-note">{ctx().mainApi === 'openai' ? '发一条消息后，这里会显示输入、回复和耗时。' : '本轮明细只支持 Chat Completion 接口。'}</p>
       </div>}
     {banner && <Banner data={banner} onOpenSent={() => open('input')} />}
-    {globalWI > 0 && <div class="stn-warn">全局世界书「{globalBooks.join('、')}」也发给了 AI，约 {globalWI} tokens。不是这张卡用的话，请把它关掉。</div>}
+    {globalWI > 0 && <div data-stn-part="card" data-stn-frame="focus" class="stn-warn">全局世界书「{globalBooks.join('、')}」也发给了 AI，约 {globalWI} tokens。不是这张卡用的话，请把它关掉。</div>}
     <div class="stm-current-section"><b>整份聊天</b></div>
     <div class="stm-current-box">
       <CurrentLine icon="sliders" label="用量趋势" value={floors ? floors + ' 楼' : ''} onClick={() => open('chat')} />

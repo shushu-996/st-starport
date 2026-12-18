@@ -28,16 +28,23 @@ export const activeTab = signal<TabId>('card');
 const loadPanelBody = () => import('./PanelBody');
 
 function chooseTab(tab: TabId) {
-  if (!resetCurrent()) return;
-  batch(() => {
+  resetCurrent(() => batch(() => {
     // 保持现有快捷命令可用：开场白现在归入本卡，不多占一个一级标签。
     activeTab.value = tab === 'greetings' ? 'card' : tab;
     if (tab === 'greetings') currentStack.value = [{ id: 'greetings' }];
+  }));
+}
+
+export function closePanelThen(after?: () => void) {
+  if (!panelOpen.peek()) { after?.(); return; }
+  resetCurrent(() => {
+    panelOpen.value = false;
+    after?.();
   });
 }
 
-function closePanel() {
-  if (resetCurrent()) panelOpen.value = false;
+export function closePanel() {
+  closePanelThen();
 }
 
 function isOverlay(page?: CurrentPage) {
@@ -221,7 +228,7 @@ export function Panel() {
             <path d="M5 3h14v18l-7-5-7 5ZM10 7h4" />
           </svg>
         ) : <i class="fa-solid fa-book-bookmark" />}</button>}
-        {global && <button type="button" class="stn-titlebar-btn" aria-label="导出诊断文件" onClick={() => { void exportDiagnostics(); }}><i class="fa-solid fa-file-arrow-down" /></button>}
+        {global && <button data-stn-intent="export" data-stn-part="icon" type="button" class="stn-titlebar-btn" aria-label="导出诊断文件" onClick={() => { void exportDiagnostics(); }}><i class="fa-solid fa-file-arrow-down" /></button>}
         {!global && page?.id !== 'find' && <button type="button" class="stn-titlebar-btn" title="找功能" aria-label="找功能" onClick={() => openCurrent({ id: 'find' })}>
           <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true">
             <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
@@ -229,7 +236,7 @@ export function Panel() {
           </svg>
         </button>}
       </TitleBar>
-      {root && selected === 'flow' && <div class="stm-current-tabs" role="tablist" aria-label="数据分区">
+      {root && selected === 'flow' && <div data-stn-part="segments" class="stm-current-tabs" role="tablist" aria-label="数据分区">
         <button type="button" role="tab" aria-selected={tab === 'flow'} onClick={() => chooseTab('flow')}>用量明细</button>
         <button type="button" role="tab" aria-selected={tab === 'vars'} onClick={() => chooseTab('vars')}>变量状态</button>
       </div>}
@@ -246,7 +253,7 @@ export function Panel() {
         )}
       </div>
       {root && <div class="stm-current-bottom">
-        <nav aria-label="当前对话分区">
+        <nav data-stn-part="dock" aria-label="当前对话分区">
           <SideChoices side="right" extra={<>
             <button type="button" key="世界书" onClick={()=>openCurrent({id:'worlds'})}>世界书</button>
             <button type="button" key="预设" onClick={()=>openCurrent({id:'pick',field:'对话预设'})}>预设</button>
@@ -264,9 +271,9 @@ export function Panel() {
           </SideChoices>
         </nav>
       </div>}
-      {overlay && Body && <div class="stm-current-shade" onClick={(e) => { if (e.target === e.currentTarget) backCurrent(); }}>
+      {overlay && Body && <div data-stn-part="overlay" class="stm-current-shade" onClick={(e) => { if (e.target === e.currentTarget) backCurrent(); }}>
         <section data-stn-part="drawer" class="stm-current-sheet" role="dialog" aria-modal="true" aria-label={currentTitle(overlay)}>
-          <header><b>{currentTitle(overlay)}</b><button type="button" class="stm-current-icon" aria-label="关闭" onClick={backCurrent}><i class="fa-solid fa-xmark" /></button></header>
+          <header><b>{currentTitle(overlay)}</b><button data-stn-part="icon" type="button" class="stm-current-icon" aria-label="关闭" onClick={backCurrent}><i class="fa-solid fa-xmark" /></button></header>
           <div class="stm-current-sheet-body">
             <ViewErrorBoundary resetKey={currentTitle(overlay)} onClose={backCurrent}><Body tab={tab} page={overlay} /></ViewErrorBoundary>
           </div>

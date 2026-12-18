@@ -111,7 +111,7 @@ function WeaverChoice({ title, value, options, onPick, kind }: {
     </span>
   </>;
   return <>
-    <button type="button" ref={trigger} class={`stm-pw-choice ${kind ? 'is-' + kind : ''}`}
+    <button type="button" ref={trigger} data-stn-part="field" class={`stm-pw-choice ${kind ? 'is-' + kind : ''}`}
       disabled={!options.length} aria-haspopup="dialog" aria-expanded={open}
       aria-label={`${title}：${current?.label ?? '未选择'}`} title={title}
       onClick={() => { search(''); setOpen(true); }}>
@@ -123,19 +123,19 @@ function WeaverChoice({ title, value, options, onPick, kind }: {
       <div class="stm-pw-choices">
         {(persona || options.length > 6) && <ImeSearchInput value={query} onSearch={search}
           placeholder={persona ? '搜索人设名字或设定名称' : '搜索选项'} />}
-        <div class="stm-pw-options" ref={list} onScroll={e => {
+        <div data-stn-part="options" class="stm-pw-options" ref={list} onScroll={e => {
           const el = e.currentTarget;
           if (limit < matches.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 96) setLimit(limit + 40);
         }}>
           {matches.slice(0, limit).map(item => (
-            <button type="button" key={item.value} class="stm-pw-option"
+            <button type="button" key={item.value} data-stn-part="option" class="stm-pw-option"
               aria-pressed={item.value === value} onClick={() => { onPick(item.value); close(); }}>
               {renderItem(item)}
               {item.value === value && <i class="fa-solid fa-check" aria-hidden="true" />}
             </button>
           ))}
           {!matches.length && <p role="status">{persona ? '没找到这个人设，换个名字试试' : '没有匹配的选项'}</p>}
-          {matches.length > limit && <button type="button" class="stm-pw-option" onClick={() => setLimit(limit + 40)}>
+          {matches.length > limit && <button type="button" data-stn-part="option" class="stm-pw-option" onClick={() => setLimit(limit + 40)}>
             加载更多（{limit} / {matches.length}）
           </button>}
         </div>
@@ -175,10 +175,10 @@ function WeaverDiffMergeEditor({
         </span>
         {diffCount > 0 && (
           <div class="stm-pw-diff-quick">
-            <button type="button" class="stm-pw-link-btn" onClick={() => setAllSide('old')}>
+            <button type="button" data-stn-action="tool" class="stm-pw-link-btn" onClick={() => setAllSide('old')}>
               全留旧版
             </button>
-            <button type="button" class="stm-pw-link-btn" onClick={() => setAllSide('new')}>
+            <button type="button" data-stn-action="tool" class="stm-pw-link-btn" onClick={() => setAllSide('new')}>
               全用新版
             </button>
           </div>
@@ -577,7 +577,7 @@ export function PersonaWeaverPage({
     if (!isNpc) {
       items.push({
         icon: 'fa-user-plus',
-        text: '另存为新人设',
+        intent: 'save', text: '另存为新人设',
         onClick: () => {
           void (async () => {
             const defName = charMat.charName ? `${personaName(effectivePersonaId) || '旅人'}·${charMat.charName}` : '新人设';
@@ -592,7 +592,7 @@ export function PersonaWeaverPage({
       if (effectivePersonaId) {
         items.push({
           icon: 'fa-camera-retro',
-          text: `存为「${personaName(effectivePersonaId)}」衣柜状态快照`,
+          intent: 'save', text: `存为「${personaName(effectivePersonaId)}」衣柜状态快照`,
           onClick: () => {
             void (async () => {
               const defSnap = charMat.charName ? `${charMat.charName}线` : 'AI 编织态';
@@ -606,7 +606,7 @@ export function PersonaWeaverPage({
       }
       items.push({
         icon: 'fa-copy',
-        text: '复制设定全文',
+        intent: 'copy' as const, text: '复制设定全文',
         onClick: () => {
           void navigator.clipboard?.writeText(draft.result).then(() => toast('success', '已复制到剪贴板'));
         },
@@ -670,7 +670,7 @@ export function PersonaWeaverPage({
   const contextHeading = activeContextTab && (
     <div class="stm-pw-row-between">
       <strong>{{ template: '模版块', vision: '形象看图', chat: '聊天推断', sources: '参考来源' }[activeContextTab]}</strong>
-      <button type="button" class="stm-icon-32" aria-label="收起参考项" onClick={() => setActiveContextTab(null)}>
+      <button data-stn-part="icon" type="button" class="stm-icon-32" aria-label="收起参考项" onClick={() => setActiveContextTab(null)}>
         <i class="fa-solid fa-xmark" aria-hidden="true" />
       </button>
     </div>
@@ -682,7 +682,7 @@ export function PersonaWeaverPage({
 
       {/* 三个创作模式和一个共用设置页；模型渠道和记录只在创作时显示 */}
       <div class="stm-pw-topbar">
-        <div class="stm-pw-mode-seg" role="tablist" aria-label="编织类型">
+        <div data-stn-part="segments" class="stm-pw-mode-seg" role="tablist" aria-label="编织类型">
           <button
             type="button"
             role="tab"
@@ -724,7 +724,7 @@ export function PersonaWeaverPage({
         </div>
 
         {!settingsOpen && (
-          <div class="stm-pw-topbar-right stm-flat-card stm-pw-channel-card">
+          <div data-stn-part="card" class="stm-pw-topbar-right stm-flat-card stm-pw-channel-card">
             <WeaverChoice title="生成使用的模型渠道" kind="channel" value={cfg.channelId}
               options={channels.map(ch => ({ value: ch.id, label: ch.shortLabel }))}
               onPick={channelId => updateWeaverConfig(prev => ({ ...prev, channelId }))} />
@@ -745,7 +745,7 @@ export function PersonaWeaverPage({
 
       {/* ==================== 模式 A / B：User 设定 & NPC 设定 ==================== */}
       {settingsOpen ? null : !isOpening ? (
-        <section class="stm-flat-card stm-pw-main-card">
+        <section data-stn-part="card" class="stm-flat-card stm-pw-main-card">
           {/* User 模式下：紧凑目标人设选择 + 一键读入现有设定 */}
           {!isNpc ? (
             <div class="stm-pw-persona-bar">
@@ -756,7 +756,7 @@ export function PersonaWeaverPage({
               {effectivePersonaId && (
                 <button
                   type="button"
-                  class="stm-pw-link-btn"
+                  data-stn-action="tool" class="stm-pw-link-btn"
                   onClick={() => handleLoadPersonaIntoEditor(effectivePersonaId)}
                 >
                   读入现有设定
@@ -770,10 +770,10 @@ export function PersonaWeaverPage({
           )}
 
           {/* 单行按需展开芯片条：模版块 / 形象看图 / 聊天推断 / 参考来源 */}
-          <div class="stm-pw-chip-strip" role="toolbar" aria-label="生成参考项">
+          <div data-stn-part="tools" class="stm-pw-chip-strip" role="toolbar" aria-label="生成参考项">
             <button
               type="button"
-              class={`stm-pw-ctx-chip ${activeContextTab === 'template' ? 'is-open' : ''}`}
+              data-stn-action="choice" class={`stm-pw-ctx-chip ${activeContextTab === 'template' ? 'is-open' : ''}`}
               title={`模版块 · ${templateChips.length} 项`}
               aria-expanded={activeContextTab === 'template'}
               onClick={() => toggleContextDrawer('template')}
@@ -785,7 +785,7 @@ export function PersonaWeaverPage({
 
             <button
               type="button"
-              class={`stm-pw-ctx-chip ${activeRefCount > 0 ? 'is-active' : ''} ${activeContextTab === 'vision' ? 'is-open' : ''}`}
+              data-stn-action="choice" class={`stm-pw-ctx-chip ${activeRefCount > 0 ? 'is-active' : ''} ${activeContextTab === 'vision' ? 'is-open' : ''}`}
               title={`形象看图 · ${activeRefCount} 张`}
               aria-expanded={activeContextTab === 'vision'}
               onClick={() => toggleContextDrawer('vision')}
@@ -797,7 +797,7 @@ export function PersonaWeaverPage({
 
             <button
               type="button"
-              class={`stm-pw-ctx-chip ${cfg.chatFilter.enabled ? 'is-active' : ''} ${activeContextTab === 'chat' ? 'is-open' : ''}`}
+              data-stn-action="choice" class={`stm-pw-ctx-chip ${cfg.chatFilter.enabled ? 'is-active' : ''} ${activeContextTab === 'chat' ? 'is-open' : ''}`}
               title={`聊天推断 · ${cfg.chatFilter.enabled ? cfg.chatFilter.preset === 'all' ? '全部' : cfg.chatFilter.preset === 'custom' ? '指定层' : cfg.chatFilter.preset + ' 楼' : '关闭'}`}
               aria-expanded={activeContextTab === 'chat'}
               onClick={() => toggleContextDrawer('chat')}
@@ -809,7 +809,7 @@ export function PersonaWeaverPage({
 
             <button
               type="button"
-              class={`stm-pw-ctx-chip ${activeContextTab === 'sources' ? 'is-open' : ''}`}
+              data-stn-action="choice" class={`stm-pw-ctx-chip ${activeContextTab === 'sources' ? 'is-open' : ''}`}
               title={sourcesSummaryLabel}
               aria-expanded={activeContextTab === 'sources'}
               onClick={() => toggleContextDrawer('sources')}
@@ -822,7 +822,7 @@ export function PersonaWeaverPage({
 
           {/* 展开面板 1：YAML 模版块 & AI 定制世界观模版 */}
           {activeContextTab === 'template' && (
-            <div class="stm-pw-drawer-panel">
+            <div data-stn-part="subsection" class="stm-pw-drawer-panel">
               {contextHeading}
               <div class="stm-pw-drawer-head">
                 <small class="stn-muted">
@@ -832,7 +832,7 @@ export function PersonaWeaverPage({
                   {isNpc && !editingTemplate && (
                     <button
                       type="button"
-                      class="stm-pw-link-btn"
+                      data-stn-action="tool" class="stm-pw-link-btn"
                       onClick={() => {
                         updateWeaverConfig((prev) => ({
                           ...prev,
@@ -846,7 +846,7 @@ export function PersonaWeaverPage({
                   )}
                   <button
                     type="button"
-                    class="stm-pw-link-btn"
+                    data-stn-action="tool" class="stm-pw-link-btn"
                     onClick={() => {
                       if (!editingTemplate) setTemplateDraft(draft.template);
                       setEditingTemplate((v) => !v);
@@ -863,7 +863,7 @@ export function PersonaWeaverPage({
                     <button
                       key={chip.key}
                       type="button"
-                      class="stm-pw-tpl-pill"
+                      data-stn-action="tool" class="stm-pw-tpl-pill"
                       onClick={() => handleInsertChip(chip.snippet)}
                     >
                       + {chip.key}
@@ -896,7 +896,7 @@ export function PersonaWeaverPage({
                     onInput={(e) => setTemplateDraft((e.currentTarget as HTMLTextAreaElement).value)}
                   />
                   <div class="stm-pw-tpl-foot">
-                    <button
+                    <button data-stn-intent="reset"
                       type="button"
                       class="stm-pw-link-btn"
                       onClick={() => {
@@ -907,7 +907,7 @@ export function PersonaWeaverPage({
                     >
                       恢复默认模版
                     </button>
-                    <button
+                    <button data-stn-intent="save"
                       type="button"
                       class="stn-btn stn-btn-primary stn-btn-small"
                       onClick={() => {
@@ -931,11 +931,11 @@ export function PersonaWeaverPage({
 
           {/* 展开面板 2：多模态形象看图参考 */}
           {activeContextTab === 'vision' && (
-            <div class="stm-pw-drawer-panel">
+            <div data-stn-part="subsection" class="stm-pw-drawer-panel">
               {contextHeading}
               <div class="stm-pw-drawer-head">
                 <small class="stn-muted">点选参考图后，多模态模型会直接看图提炼发型、瞳色与穿搭写进外貌栏</small>
-                <button
+                <button data-stn-intent="upload"
                   type="button"
                   class="stm-pw-link-btn"
                   onClick={() => fileInputRef.current?.click()}
@@ -963,22 +963,22 @@ export function PersonaWeaverPage({
                 {!isNpc && effectivePersonaId && (
                   <button
                     type="button"
-                    class={`stm-pw-vision-item ${cfg.useCurrentAvatarRef ? 'is-selected' : ''}`}
+                    data-stn-part="option" aria-pressed={cfg.useCurrentAvatarRef} class={`stm-pw-vision-item ${cfg.useCurrentAvatarRef ? 'is-selected' : ''}`}
                     onClick={() =>
                       updateWeaverConfig((prev) => ({ ...prev, useCurrentAvatarRef: !prev.useCurrentAvatarRef }))
                     }
                   >
-                    <img src={personaImage(effectivePersonaId)} alt="" />
+                    <img data-stn-part="artwork" src={personaImage(effectivePersonaId)} alt="" />
                     <span>人设头像</span>
                   </button>
                 )}
                 {modeRefImages.map((img) => {
                   const sel = cfg.selectedRefImageIds.includes(img.id);
                   return (
-                    <div key={img.id} class={`stm-pw-vision-item ${sel ? 'is-selected' : ''}`}>
+                    <div key={img.id} data-stn-part="option" data-selected={sel} class={`stm-pw-vision-item ${sel ? 'is-selected' : ''}`}>
                       <button
                         type="button"
-                        class="stm-pw-vision-pick"
+                        data-stn-frame="none" aria-pressed={sel} class="stm-pw-vision-pick"
                         onClick={() =>
                           updateWeaverConfig((prev) => ({
                             ...prev,
@@ -988,10 +988,10 @@ export function PersonaWeaverPage({
                           }))
                         }
                       >
-                        <img src={img.dataUrl} alt={img.name} />
+                        <img data-stn-part="artwork" src={img.dataUrl} alt={img.name} />
                         <span>{img.name}</span>
                       </button>
-                      <button
+                      <button data-stn-intent="remove" data-stn-part="icon"
                         type="button"
                         class="stm-pw-vision-del"
                         aria-label={`删除参考图 ${img.name}`}
@@ -1011,7 +1011,7 @@ export function PersonaWeaverPage({
 
           {/* 展开面板 3：聊天记录注入与标签过滤 */}
           {activeContextTab === 'chat' && (
-            <div class="stm-pw-drawer-panel">
+            <div data-stn-part="subsection" class="stm-pw-drawer-panel">
               {contextHeading}
               <div class="stm-pw-row-between">
                 <div>
@@ -1075,7 +1075,7 @@ export function PersonaWeaverPage({
                     )}
                     <button
                       type="button"
-                      class="stm-pw-link-btn"
+                      data-stn-action="tool" class="stm-pw-link-btn"
                       onClick={() => {
                         const found = scanCurrentChatXmlTags(30);
                         setScannedTags(found);
@@ -1107,7 +1107,7 @@ export function PersonaWeaverPage({
                             <button
                               key={tag}
                               type="button"
-                              class={`stm-pw-tag-chip ${isExc ? 'is-exc' : isInc ? 'is-inc' : ''}`}
+                              data-stn-action="choice" aria-pressed={isExc ? "mixed" : isInc} class={`stm-pw-tag-chip ${isExc ? 'is-exc' : isInc ? 'is-inc' : ''}`}
                               onClick={() =>
                                 updateWeaverConfig((prev) => {
                                   const exc = new Set(prev.chatFilter.excludeTags);
@@ -1167,7 +1167,7 @@ export function PersonaWeaverPage({
 
           {/* 展开面板 4：预设策略、参考开场白与世界书条目勾选 */}
           {activeContextTab === 'sources' && (
-            <div class="stm-pw-drawer-panel">
+            <div data-stn-part="subsection" class="stm-pw-drawer-panel">
               {contextHeading}
               <div class="stm-pw-sources-grid">
                 <label class="stn-field">
@@ -1201,7 +1201,7 @@ export function PersonaWeaverPage({
                       const charKey = charMat.charAvatar || '__global__';
                       const savedUids = cfg.wiSelections[charKey]?.[book];
                       return (
-                        <div key={book} class="stm-pw-wi-book">
+                        <div key={book} data-stn-part="subsection" class="stm-pw-wi-book">
                           <div class="stm-pw-wi-book-head">
                             <button
                               type="button"
@@ -1213,7 +1213,7 @@ export function PersonaWeaverPage({
                               {Array.isArray(savedUids) && <small>已选 {savedUids.length} 条</small>}
                             </button>
                             {isExtra && (
-                              <button
+                              <button data-stn-intent="remove"
                                 type="button"
                                 class="stm-pw-link-btn"
                                 onClick={() =>
@@ -1239,12 +1239,12 @@ export function PersonaWeaverPage({
                                     : ent.enabled;
                                   return (
                                     <label key={ent.uid} class="stm-pw-wi-entry-row">
-                                      <input
+                                      <input data-stn-part="check"
                                         type="checkbox"
                                         checked={checked}
                                         onChange={() => handleToggleWorldEntry(book, ent.uid, defaultEnabledUids)}
                                       />
-                                      <span class="stm-pw-wi-pos">{ent.positionLabel}</span>
+                                      <span data-stn-part="badge" class="stm-pw-wi-pos">{ent.positionLabel}</span>
                                       <span class="stm-pw-wi-title">{ent.title}</span>
                                     </label>
                                   );
@@ -1267,7 +1267,7 @@ export function PersonaWeaverPage({
                       ...allWorldBooks.filter(b => !activeBooks.includes(b)).map(value => ({ value, label: value })),
                     ]} />
                   {addBookPick && (
-                    <button
+                    <button data-stn-intent="add"
                       type="button"
                       class="stn-btn stn-btn-small"
                       onClick={() => {
@@ -1302,7 +1302,7 @@ export function PersonaWeaverPage({
             onInput={(e) => setDraftField({ request: (e.currentTarget as HTMLTextAreaElement).value })}
           />
 
-          <button
+          <button data-stn-intent={busy ? 'stop' : undefined}
             type="button"
             class={`stn-btn ${busy ? 'stn-btn-danger' : 'stn-btn-primary'} stm-pw-primary-cta`}
             onClick={() => { void handlePrimaryGenerate(); }}
@@ -1372,7 +1372,7 @@ export function PersonaWeaverPage({
                     <div class="stm-pw-quote-hint">
                       <button
                         type="button"
-                        class="stm-pw-link-btn"
+                        data-stn-action="tool" class="stm-pw-link-btn"
                         onClick={() => {
                           const line = `把「${selectedQuote}」改为：`;
                           setRefineInput((cur) => (cur.trim() ? `${cur}\n${line}` : line));
@@ -1444,7 +1444,7 @@ export function PersonaWeaverPage({
                         </>
                       ) : (
                         <>
-                          <button
+                          <button data-stn-intent="copy"
                             type="button"
                             class="stn-btn stn-btn-small"
                             onClick={() => {
@@ -1473,7 +1473,7 @@ export function PersonaWeaverPage({
         </section>
       ) : (
         /* ==================== 模式 C：AI 定制开场白（四选一轮播卡片） ==================== */
-        <section class="stm-flat-card stm-pw-main-card">
+        <section data-stn-part="card" class="stm-flat-card stm-pw-main-card">
           <div class="stm-pw-npc-hint">
             自动结合人设「{effectivePersonaId ? personaName(effectivePersonaId) : '当前人设'}」、角色卡「{charMat.charName || '未开卡'}」与世界书，一次生成 4 版不同情境的开场白。
           </div>
@@ -1490,7 +1490,7 @@ export function PersonaWeaverPage({
             }}
           />
 
-          <button
+          <button data-stn-intent={busy ? 'stop' : undefined}
             type="button"
             class={`stn-btn ${busy ? 'stn-btn-danger' : 'stn-btn-primary'} stm-pw-primary-cta`}
             onClick={() => { void handleGenerateOpenings(); }}
@@ -1581,7 +1581,7 @@ export function PersonaWeaverPage({
                     },
                     {
                       icon: 'fa-copy',
-                      text: '复制此条开场白',
+                      intent: 'copy' as const, text: '复制此条开场白',
                       onClick: () => {
                         void navigator.clipboard
                           ?.writeText(cfg.openingSlides[slideIdx] ?? '')
@@ -1598,7 +1598,7 @@ export function PersonaWeaverPage({
                   >
                     {openingRefineOpen ? '收起润色' : '微调此版'}
                   </button>
-                  <button
+                  <button data-stn-intent="add"
                     type="button"
                     class="stn-btn stn-btn-primary stn-btn-small"
                     onClick={() => {
@@ -1695,7 +1695,7 @@ export function PersonaWeaverPage({
 
             <div class="stm-pw-auto-targets">
               <label class="stm-pw-check-inline">
-                <input
+                <input data-stn-part="check"
                   type="checkbox"
                   checked={cfg.autoUpdate.targets.user.enabled}
                   onChange={(e) => {
@@ -1714,7 +1714,7 @@ export function PersonaWeaverPage({
               {cfg.autoUpdate.targets.user.enabled && (
                 <>
                   <label class="stm-pw-check-inline">
-                    <input
+                    <input data-stn-part="check"
                       type="checkbox"
                       checked={cfg.autoUpdate.targets.user.applyPersona}
                       onChange={(e) => {
@@ -1734,7 +1734,7 @@ export function PersonaWeaverPage({
                     <span>覆盖当前人设描述</span>
                   </label>
                   <label class="stm-pw-check-inline">
-                    <input
+                    <input data-stn-part="check"
                       type="checkbox"
                       checked={cfg.autoUpdate.targets.user.syncWorldBook}
                       onChange={(e) => {
@@ -1756,7 +1756,7 @@ export function PersonaWeaverPage({
                 </>
               )}
               <label class="stm-pw-check-inline">
-                <input
+                <input data-stn-part="check"
                   type="checkbox"
                   checked={cfg.autoUpdate.targets.npc.enabled}
                   onChange={(e) => {
@@ -1774,17 +1774,17 @@ export function PersonaWeaverPage({
               </label>
             </div>
 
-            <div class="stm-pw-auto-status-bar">
+            <div data-stn-part="subsection" class="stm-pw-auto-status-bar">
               <small class="stn-muted">
                 当前第 {autoSummary.currentFloor} 楼 · 锚点：
                 {autoSummary.anchorFloor !== null ? `第 ${autoSummary.anchorFloor} 楼` : '未设定'}
                 {autoSummary.nextFloor !== null ? ` · 下次触发：第 ${autoSummary.nextFloor} 楼` : ''}
               </small>
               <div class="stm-pw-drawer-acts">
-                <button type="button" class="stm-pw-link-btn" onClick={setCurrentFloorAsWeaverAnchor}>
+                <button type="button" data-stn-action="tool" class="stm-pw-link-btn" onClick={setCurrentFloorAsWeaverAnchor}>
                   设当前楼为锚点
                 </button>
-                <button type="button" class="stm-pw-link-btn" onClick={resetCurrentChatAutoState}>
+                <button data-stn-intent="reset" type="button" class="stm-pw-link-btn" onClick={resetCurrentChatAutoState}>
                   重置锚点
                 </button>
                 <button
@@ -1803,7 +1803,7 @@ export function PersonaWeaverPage({
               <div class="stm-pw-drawer-head">
                 <span class="stn-field-label">当前聊天分支楼层快照 ({curChatSnapshots.length})</span>
                 <div class="stm-pw-drawer-acts">
-                  <button
+                  <button data-stn-intent="import"
                     type="button"
                     class="stm-pw-link-btn"
                     onClick={() => snapImportRef.current?.click()}
@@ -1864,7 +1864,7 @@ export function PersonaWeaverPage({
                     }}
                   />
                   {Object.values(cfg.autoUpdate.chatStates).some((s) => s.snapshots?.length > 0) && (
-                    <button
+                    <button data-stn-intent="export"
                       type="button"
                       class="stm-pw-link-btn"
                       onClick={() => {
@@ -1900,12 +1900,12 @@ export function PersonaWeaverPage({
                         <small class="stn-muted">{snap.time}</small>
                       </div>
                       <div class="stm-pw-drawer-acts">
-                        <button type="button" class="stm-pw-link-btn" onClick={() => setViewingSnapshot(snap)}>
+                        <button type="button" data-stn-action="tool" class="stm-pw-link-btn" onClick={() => setViewingSnapshot(snap)}>
                           查看
                         </button>
                         <button
                           type="button"
-                          class="stm-pw-link-btn"
+                          data-stn-action="tool" class="stm-pw-link-btn"
                           onClick={() => { void restoreWeaverSnapshot(snap); }}
                         >
                           回滚到此楼
@@ -1940,7 +1940,7 @@ export function PersonaWeaverPage({
                 }))}
                 onPick={v => setPromptEditKey(v as WeaverPromptKey)} />
               {isPromptCustomized && (
-                <button
+                <button data-stn-intent="reset"
                   type="button"
                   class="stm-pw-link-btn"
                   onClick={() => {
@@ -1958,7 +1958,7 @@ export function PersonaWeaverPage({
                 <button
                   key={v.token}
                   type="button"
-                  class="stm-pw-tpl-pill"
+                  data-stn-action="tool" class="stm-pw-tpl-pill"
                   title={v.token}
                   onClick={() => {
                     const el = promptAreaRef.current;
@@ -1994,7 +1994,7 @@ export function PersonaWeaverPage({
             <div class="stm-pw-row-between">
               <button
                 type="button"
-                class="stm-pw-link-btn"
+                data-stn-action="tool" class="stm-pw-link-btn"
                 onClick={() => setShowDebugPreview((v) => !v)}
               >
                 {showDebugPreview ? '收起发送报文预览' : '查看最近一次实际发送给 AI 的完整报文'}
@@ -2021,14 +2021,14 @@ export function PersonaWeaverPage({
       >
         <div class="stm-pw-hist-sheet">
           <div class="stm-pw-row-between">
-            <div class="stm-pw-mode-seg">
-              <button type="button" class={historyFilter === 'all' ? 'active' : ''} onClick={() => setHistoryFilter('all')}>全部</button>
-              <button type="button" class={historyFilter === 'user_persona' ? 'active' : ''} onClick={() => setHistoryFilter('user_persona')}>User</button>
-              <button type="button" class={historyFilter === 'npc_persona' ? 'active' : ''} onClick={() => setHistoryFilter('npc_persona')}>NPC</button>
-              <button type="button" class={historyFilter === 'opening' ? 'active' : ''} onClick={() => setHistoryFilter('opening')}>开场白</button>
+            <div data-stn-part="segments" class="stm-pw-mode-seg">
+              <button type="button" aria-pressed={historyFilter === 'all'} class={historyFilter === 'all' ? 'active' : ''} onClick={() => setHistoryFilter('all')}>全部</button>
+              <button type="button" aria-pressed={historyFilter === 'user_persona'} class={historyFilter === 'user_persona' ? 'active' : ''} onClick={() => setHistoryFilter('user_persona')}>User</button>
+              <button type="button" aria-pressed={historyFilter === 'npc_persona'} class={historyFilter === 'npc_persona' ? 'active' : ''} onClick={() => setHistoryFilter('npc_persona')}>NPC</button>
+              <button type="button" aria-pressed={historyFilter === 'opening'} class={historyFilter === 'opening' ? 'active' : ''} onClick={() => setHistoryFilter('opening')}>开场白</button>
             </div>
             {cfg.history.length > 0 && (
-              <button
+              <button data-stn-intent="delete"
                 type="button"
                 class="stm-pw-link-btn"
                 onClick={() => {
@@ -2049,7 +2049,7 @@ export function PersonaWeaverPage({
           ) : (
             <div class="stm-pw-hist-list">
               {filteredHistory.map((item: WeaverHistoryRecord) => (
-                <div key={item.id} class="stm-pw-hist-card">
+                <div key={item.id} data-stn-part="card" class="stm-pw-hist-card">
                   <div class="stm-pw-row-between">
                     <b>{item.title}</b>
                     <small class="stn-muted">{item.timestamp}</small>
@@ -2057,7 +2057,7 @@ export function PersonaWeaverPage({
                   {item.request && <small class="stm-pw-hist-req">要求：{item.request}</small>}
                   <pre class="stm-pw-hist-preview">{item.resultText.slice(0, 220)}{item.resultText.length > 220 ? '…' : ''}</pre>
                   <div class="stm-pw-action-foot-right">
-                    <button
+                    <button data-stn-intent="delete"
                       type="button"
                       class="stm-pw-link-btn"
                       onClick={() => deleteWeaverHistoryRecord(item.id)}
@@ -2167,20 +2167,20 @@ export function PersonaWeaverAutoConfirmHost() {
   const activeItem = st.items[curTab];
 
   return createPortal(
-    <div
+    <div data-stn-part="overlay"
       class="stn-scope stm-pw-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label={`人设自动更新确认 · 第 ${st.floor} 楼`}
       onClick={() => dismissWeaverAutoUpdateModal(true)}
     >
-      <div class="stm-pw-modal-card" onClick={(e) => e.stopPropagation()}>
+      <div data-stn-part="dialog" class="stm-pw-modal-card" onClick={(e) => e.stopPropagation()}>
         <header class="stm-pw-modal-head">
           <div>
             <b>AI 人设自动更新 · 第 {st.floor} 楼</b>
             <small class="stn-muted">点击红/绿高亮句可切换保留原设定或新提炼内容</small>
           </div>
-          <button
+          <button data-stn-part="icon"
             type="button"
             class="stn-close"
             aria-label="关闭"
@@ -2191,12 +2191,12 @@ export function PersonaWeaverAutoConfirmHost() {
         </header>
 
         {modes.length > 1 && (
-          <div class="stm-pw-mode-seg">
+          <div data-stn-part="segments" class="stm-pw-mode-seg">
             {modes.map((m) => (
               <button
                 key={m}
                 type="button"
-                class={curTab === m ? 'active' : ''}
+                aria-pressed={curTab === m} class={curTab === m ? 'active' : ''}
                 onClick={() => {
                   weaverAutoConfirmState.value = { ...st, activeTab: m };
                 }}

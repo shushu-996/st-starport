@@ -1,12 +1,12 @@
 import { useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 
-export function StudioFold({ mobile, title, meta, children, initialOpen }: {
-  mobile: boolean; title: string; meta: string; children: ComponentChildren; initialOpen?: boolean;
+export function StudioFold({ mobile, title, meta, children, initialOpen, embedded }: {
+  mobile: boolean; title: string; meta: string; children: ComponentChildren; initialOpen?: boolean; embedded?: boolean;
 }) {
   if (!mobile) return <>{children}</>;
-  return <details class="stm-studio-fold" open={initialOpen}>
-    <summary>{title}<small>{meta}</small></summary>
+  return <details data-stn-part={embedded ? 'subsection' : 'card'} class="stm-studio-fold" open={initialOpen}>
+    <summary data-stn-part="fold-trigger">{title}<small>{meta}</small></summary>
     {children}
   </details>;
 }
@@ -18,9 +18,9 @@ export function StudioActionFold({ mobile, title, meta, actions, children }: {
 }) {
   const [open, setOpen] = useState(true);
   if (!mobile) return <>{children}</>;
-  return <section class="sp-action-fold">
+  return <section data-stn-part="card" class="sp-action-fold">
     <div class="sp-action-head">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button data-stn-part="fold-trigger" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>{title}
       </button>
       {open ? actions : <small>{meta}</small>}

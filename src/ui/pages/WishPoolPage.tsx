@@ -193,7 +193,7 @@ export function WishPoolPage() {
   return (
     <div class="stn-page stm-wish-page" onPaste={onPasteCapture}>
       {lastReceipt && (
-        <div class="stm-wish-receipt" role="status">
+        <div data-stn-frame="card" class="stm-wish-receipt" role="status">
           <div>
             <i class="fa-solid fa-circle-check" /> <b>已成功投递到许愿池！</b>
             <span>「{lastReceipt.title}」· 编号 #{lastReceipt.wishId.slice(-6)}</span>
@@ -271,7 +271,7 @@ export function WishPoolPage() {
               <i class="fa-solid fa-images" /> 截图（{images.length} / {MAX_WISH_IMAGES}）
               <small class="stn-muted">支持粘贴或拖入图片，自动压缩</small>
             </span>
-            <button
+            <button data-stn-intent="add"
               type="button"
               class="stn-btn stn-btn-small"
               disabled={compressing || images.length >= MAX_WISH_IMAGES}
@@ -296,7 +296,7 @@ export function WishPoolPage() {
           {images.length > 0 && (
             <div class="stm-wish-img-grid">
               {images.map((img, idx) => (
-                <div key={img.localId} class="stm-wish-img-card">
+                <div key={img.localId} data-stn-part="artwork" class="stm-wish-img-card">
                   <button
                     type="button"
                     class="stm-wish-img-thumb"
@@ -309,7 +309,7 @@ export function WishPoolPage() {
                     <small>
                       图 {idx + 1} · {formatBytesShort(img.sizeBytes)}
                     </small>
-                    <button
+                    <button data-stn-intent="remove" data-stn-part="icon"
                       type="button"
                       class="stm-wish-img-del"
                       title="移除这张图"
@@ -376,7 +376,7 @@ export function WishPoolPage() {
             <i class={`fa-solid ${submitting ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`} />{' '}
             {submitting ? '正在投递至许愿池…' : '投递到许愿池'}
           </button>
-          <button
+          <button data-stn-intent="export"
             type="button"
             class="stn-btn stn-btn-small"
             disabled={submitting || compressing || (!content.trim() && images.length === 0)}
@@ -392,7 +392,7 @@ export function WishPoolPage() {
         <Section
           title={`我的本机投递记录 (${history.length})`}
           actions={
-            <button
+            <button data-stn-intent="delete"
               type="button"
               class="stn-linkbtn"
               onClick={() => {
@@ -452,7 +452,7 @@ export function WishPoolPage() {
                   value={devEndpointInput}
                   onInput={(e) => setDevEndpointInput((e.currentTarget as HTMLInputElement).value)}
                 />
-                <button
+                <button data-stn-intent="save"
                   type="button"
                   class="stn-btn stn-btn-small stn-btn-primary"
                   onClick={() => {
@@ -467,7 +467,7 @@ export function WishPoolPage() {
                 >
                   保存
                 </button>
-                <button
+                <button data-stn-intent="check"
                   type="button"
                   class="stn-btn stn-btn-small"
                   disabled={testingEndpoint}
@@ -489,7 +489,7 @@ export function WishPoolPage() {
 
       {previewImg &&
         createPortal(
-          <div
+          <div data-stn-part="viewer"
             class="stm-lightbox stn-scope"
             role="dialog"
             aria-modal="true"

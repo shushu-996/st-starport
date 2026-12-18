@@ -113,7 +113,7 @@ function ConnTab({ mobile }: { mobile: boolean }) {
     </label>
   );
   const connectionFields = (
-    <Section title="接口地址与密钥" hint="地址填到 /v1 即可，星声会自动补全为 /v1/audio/speech；从聊天反代复制来的 /chat/completions 也能自动识别。">
+    <Section embedded={mobile} title="接口地址与密钥" hint="地址填到 /v1 即可，星声会自动补全为 /v1/audio/speech；从聊天反代复制来的 /chat/completions 也能自动识别。">
       {mobile && <p class="sp-v-connection-note">{cfg.provider === 'browser'
         ? '系统语音不使用以下设置。选择副 API 会切换至接口模式。'
         : '地址填到 /v1 即可，将自动补全语音路径。'}</p>}
@@ -180,7 +180,7 @@ function ConnTab({ mobile }: { mobile: boolean }) {
         </div>
         {!mobile && formatField}
       </div>
-      <StudioFold mobile={mobile} title="进阶连接" meta={cfg.responseFormat.toUpperCase() + ' · ' + ({auto:'自动代发',server:'服务端',browser:'浏览器'})[cfg.transportMode]}>
+      <StudioFold mobile={mobile} embedded title="进阶连接" meta={cfg.responseFormat.toUpperCase() + ' · ' + ({auto:'自动代发',server:'服务端',browser:'浏览器'})[cfg.transportMode]}>
         {mobile && formatField}
       <label class="stn-field">
         <span class="stn-field-head">
@@ -215,7 +215,7 @@ function ConnTab({ mobile }: { mobile: boolean }) {
   return (
     <>
       <Section title="语音合成方式" hint="推荐 OpenAI 兼容接口（中转站、OpenAI、硅基流动都支持）；没有语音额度时可先用系统内置语音免费试听。">
-        <div class="stm-backend-segbar" role="tablist" aria-label="语音合成方式">
+        <div data-stn-part="segments" class="stm-backend-segbar" role="tablist" aria-label="语音合成方式">
           <button type="button" role="tab" aria-selected={cfg.provider === 'openai'} class={cfg.provider === 'openai' ? 'active' : ''} onClick={() => updateTtsConfig({ provider: 'openai' })}>
             <i class="fa-solid fa-cloud" aria-hidden="true" /> OpenAI 兼容接口
           </button>
@@ -274,10 +274,10 @@ function VoiceEditor({ mobile, initial, onDone }: { mobile: boolean; initial?: T
     return <IllustMobileSheet className="sp-v-editor" title={initial?.id ? '编辑音色' : '新建音色'}
       onClose={() => onDone()} footer={<>
         <button type="button" class="sp-im-btn" onClick={() => onDone()}>取消</button>
-        <button type="button" class="sp-im-btn primary" disabled={!name.trim() || !voice.trim() || speedInvalid}
+        <button data-stn-intent="save" type="button" class="sp-im-btn primary" disabled={!name.trim() || !voice.trim() || speedInvalid}
           onClick={save}>✓ 保存音色</button>
       </>}>
-      <div class="sp-im-card">
+      <div data-stn-part="card" class="sp-im-card">
         <strong>音色信息</strong>
         <label class="sp-im-field">
           <span>显示名称 <em aria-hidden="true">*</em></span>
@@ -291,11 +291,11 @@ function VoiceEditor({ mobile, initial, onDone }: { mobile: boolean; initial?: T
           <input class="sp-im-input" value={descZh} placeholder="如 低沉克制，适合夜读" onInput={e => setDescZh(e.currentTarget.value)} />
         </label>
       </div>
-      <div class="sp-im-card">
+      <div data-stn-part="card" class="sp-im-card">
         <strong>合成偏好</strong>
         <div class="sp-im-field">
           <span class="sp-im-between">性别<small class="sp-im-hint">音色备注</small></span>
-          <div class="sp-im-seg blue" role="group" aria-label="性别">
+          <div data-stn-part="segments" class="sp-im-seg blue" role="group" aria-label="性别">
             {genderOptions.map(([value, label]) =>
               <button type="button" key={value} aria-pressed={gender === value} onClick={() => setGender(value)}>{label}</button>)}
           </div>
@@ -375,7 +375,7 @@ function VoiceEditor({ mobile, initial, onDone }: { mobile: boolean; initial?: T
         <textarea class="text_pole" rows={2} value={instructions} placeholder="如：语气慵懒低沉，带一点似笑非笑的压迫感" onInput={(e) => setInstructions((e.currentTarget as HTMLTextAreaElement).value)} />
       </label>
       <div class="stm-voice-actions">
-        <button type="button" class="stn-btn stn-btn-primary" disabled={!name.trim() || !voice.trim()} onClick={save}>保存音色</button>
+        <button data-stn-intent="save" type="button" class="stn-btn stn-btn-primary" disabled={!name.trim() || !voice.trim()} onClick={save}>保存音色</button>
         <button type="button" class="stn-btn stn-btn-quiet" onClick={() => onDone()}>取消</button>
       </div>
     </div>
@@ -458,13 +458,13 @@ function VoicesTab({ mobile }: { mobile: boolean }) {
         title={`音色库 (${voices.length})`}
         actions={!system &&
           <span class="stm-sec-act-group">
-            <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => setEditing('new')}>
+            <button data-stn-intent="create" type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => setEditing('new')}>
               <i class="fa-solid fa-plus" aria-hidden="true" /> 新建音色
             </button>
-            <button type="button" class="stn-btn stn-btn-small stn-btn-quiet" title="导入音色包 JSON" onClick={onImport}>
+            <button data-stn-intent="import" data-stn-part="icon" type="button" class="stn-btn stn-btn-small stn-btn-quiet" title="导入音色包 JSON" onClick={onImport}>
               <i class="fa-solid fa-file-import" aria-hidden="true" />
             </button>
-            <button type="button" class="stn-btn stn-btn-small stn-btn-quiet" title="导出自建音色与本卡群像配音" onClick={() => exportTtsVoicesAsJson()}>
+            <button data-stn-intent="export" data-stn-part="icon" type="button" class="stn-btn stn-btn-small stn-btn-quiet" title="导出自建音色与本卡群像配音" onClick={() => exportTtsVoicesAsJson()}>
               <i class="fa-solid fa-file-export" aria-hidden="true" />
             </button>
           </span>
@@ -479,7 +479,7 @@ function VoicesTab({ mobile }: { mobile: boolean }) {
         )}
 
         <small class="stn-muted">{catalog.hint}</small>
-        {!system && filters.length > 2 && <div class="stm-style-src-pills" role="tablist" aria-label="音色来源筛选">
+        {!system && filters.length > 2 && <div data-stn-part="segments" class="stm-style-src-pills" role="tablist" aria-label="音色来源筛选">
           {filters.map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={active === id} class={active === id ? 'active' : ''} onClick={() => setFilter(id)}>
               {label}
@@ -519,7 +519,7 @@ function VoicesTab({ mobile }: { mobile: boolean }) {
                     {system ? null : v.source === 'custom' ? (
                       <>
                         <button type="button" class="stn-linkbtn" onClick={() => setEditing(v)}>编辑</button>
-                        <button
+                        <button data-stn-intent="delete"
                           type="button"
                           class="stn-linkbtn"
                           onClick={async () => {
@@ -530,7 +530,7 @@ function VoicesTab({ mobile }: { mobile: boolean }) {
                         </button>
                       </>
                     ) : (
-                      <button type="button" class="stn-linkbtn" title="复制为自建音色后可调语速与语气" onClick={() => setEditing({ ...v, id: '', name: `${v.name}（副本）`, source: 'custom' })}>复制</button>
+                      <button data-stn-intent="copy" type="button" class="stn-linkbtn" title="复制为自建音色后可调语速与语气" onClick={() => setEditing({ ...v, id: '', name: `${v.name}（副本）`, source: 'custom' })}>复制</button>
                     )}
                   </div>
                 </li>
@@ -593,7 +593,7 @@ function CastTab() {
               </div>
               <div class="stm-voice-item-btns">
                 <Toggle checked={r.enabled !== false} title="启用 / 停用" onChange={(on) => upsertCardTtsCastRule({ ...r, enabled: on }, char.avatar)} />
-                <button type="button" class="stn-linkbtn" onClick={() => removeCardTtsCastRule(r.id, char.avatar)}>移除</button>
+                <button data-stn-intent="remove" type="button" class="stn-linkbtn" onClick={() => removeCardTtsCastRule(r.id, char.avatar)}>移除</button>
               </div>
             </li>
           ))}
@@ -619,7 +619,7 @@ function CastTab() {
           <VoiceSelect voices={voices} value={voiceId} onChange={setVoiceId} />
         </label>
         <div class="stm-voice-actions">
-          <button type="button" class="stn-btn stn-btn-primary" disabled={!name.trim() || !available} onClick={add}>
+          <button data-stn-intent="add" type="button" class="stn-btn stn-btn-primary" disabled={!name.trim() || !available} onClick={add}>
             <i class="fa-solid fa-plus" aria-hidden="true" /> 添加绑定
           </button>
         </div>
@@ -644,14 +644,14 @@ function ReadTab({ mobile }: { mobile: boolean }) {
   return (
     <>
       {(!mobile || cfg.readMode !== 'full') && <Section title={mobile ? '补充朗读' : '朗读范围'}>
-        {!mobile && <div class="stm-voice-mode-list" role="radiogroup" aria-label="朗读范围">
+        {!mobile && <div data-stn-part="options" class="stm-voice-mode-list" role="radiogroup" aria-label="朗读范围">
           {READ_MODE_OPTIONS.map((m) => (
             <button
               key={m.id}
               type="button"
               role="radio"
               aria-checked={cfg.readMode === m.id}
-              class={`stm-voice-mode ${cfg.readMode === m.id ? 'active' : ''}`}
+              data-stn-part="option" class={`stm-voice-mode ${cfg.readMode === m.id ? 'active' : ''}`}
               onClick={() => updateTtsConfig({ readMode: m.id })}
             >
               <b>{m.label}</b>
@@ -670,11 +670,11 @@ function ReadTab({ mobile }: { mobile: boolean }) {
       <Section title="语速与音量">
         <label class="stn-field">
           <span class="stn-field-head"><span class="stn-field-label">语速</span><small class="stn-field-hint">{cfg.speed.toFixed(2)}×</small></span>
-          <input type="range" min={0.5} max={2} step={0.05} value={cfg.speed} onChange={(e) => updateTtsConfig({ speed: Number((e.currentTarget as HTMLInputElement).value) })} />
+          <input data-stn-part="range" type="range" min={0.5} max={2} step={0.05} value={cfg.speed} onChange={(e) => updateTtsConfig({ speed: Number((e.currentTarget as HTMLInputElement).value) })} />
         </label>
         <label class="stn-field">
           <span class="stn-field-head"><span class="stn-field-label">音量</span><small class="stn-field-hint">{Math.round(cfg.volume * 100)}%</small></span>
-          <input type="range" min={0.05} max={1} step={0.05} value={cfg.volume} onInput={(e) => updateTtsConfig({ volume: Number((e.currentTarget as HTMLInputElement).value) })} />
+          <input data-stn-part="range" type="range" min={0.05} max={1} step={0.05} value={cfg.volume} onInput={(e) => updateTtsConfig({ volume: Number((e.currentTarget as HTMLInputElement).value) })} />
         </label>
       </Section>
 
@@ -709,7 +709,7 @@ export function VoiceStudioPage({ compact = false }: { compact?: boolean } = {})
       </SheetDock>
 
       {mobile ? <MobileVoiceControls key={tab} cfg={cfg} /> : (
-      <div class="stm-illust-top-bar">
+      <div data-stn-frame="card" class="stm-illust-top-bar">
         <div class="stm-illust-top-row">
           <div class="stm-illust-master">
             <Toggle checked={cfg.enabled} onChange={(v) => updateTtsConfig({ enabled: v })} />

@@ -46,11 +46,13 @@ export function showThemeUndo(what: string, skipped: number, undo: () => Promise
   let stack = document.getElementById(CONTAINER);
   if (!stack) {
     stack = document.createElement('div');
+    stack.dataset.stnPart = 'notice';
     stack.id = CONTAINER;
     (visibleHeaderSlot() ?? document.body).append(stack);
   }
 
   const row = document.createElement('div');
+  row.dataset.stnPart = 'notice-row';
   row.className = 'stn-theme-undo-bar';
   row.style.setProperty('--undo-duration', `${UNDO_MS}ms`);
   const summary = `已删除 ${what}${skipped ? `，其余 ${skipped} 个未删除` : ''}`;

@@ -1,5 +1,5 @@
 import { metaLine } from './metaLine';
-import { paperLayout, paperStats } from '../look/paperLayout';
+import { paperLayout, paperStats, paperProfile } from '../look/paperLayout';
 import { portraitDay } from '../core/portraitDate';
 import { installAvatarZoom } from './avatarZoom';
 import { isSeries, latestTwo, portraitSelector } from '../core/portraitSeries';
@@ -84,8 +84,7 @@ function lastRow(mes: Element, on: boolean): void {
     if (left) swipes.append(left);
     if (right) swipes.append(right);
     r.append(swipes);
-    const buttons = block.querySelector(':scope > .ch_name > .mes_buttons');
-    if (buttons) r.append(buttons);
+
     block.append(r);
   } else if (!on && row) {
     const left = row.querySelector('.swipe_left');
@@ -96,6 +95,15 @@ function lastRow(mes: Element, on: boolean): void {
     const name = block.querySelector(':scope > .ch_name');
     if (buttons && name) name.insertBefore(buttons, name.querySelector(':scope > .mes_edit_buttons'));
     row.remove();
+  }
+  if (on) {
+    const actions = block.querySelector(':scope > .stn-mes-actions');
+    const name = block.querySelector(':scope > .ch_name');
+    const tools = block.querySelector(':scope > .ch_name > .mes_buttons, :scope > .stn-mes-actions > .mes_buttons');
+    if (!actions || !name || !tools) return;
+    if (paperStats.peek() && paperProfile.peek().replyFooter) {
+      if (tools.parentElement !== name) name.insertBefore(tools, name.querySelector(':scope > .mes_edit_buttons'));
+    } else if (tools.parentElement !== actions) actions.append(tools);
   }
 }
 
@@ -289,7 +297,7 @@ export function installMesActions(): void {
   // 开、关（三栏、手机布局、沉浸阅读、换美化、大头模式）：整段排一遍或放回去
   // Desktop keeps the host avatar and toolbar. Restore native metadata
   // nodes on theme exit even when phoneOn stays false.
-  computed(() => phoneOn.value ? 'compact' : paperStats.value ? 'desk' : 'native').subscribe(layoutAll);
+  computed(() => phoneOn.value ? (paperStats.value && paperProfile.value.replyFooter ? 'footer' : 'compact') : paperStats.value ? 'desk' : 'native').subscribe(layoutAll);
   bigAvatarLayoutMode.subscribe(layoutAll);
   alwaysSmallAvatars.subscribe(layoutAll);
   portraitDates.subscribe(layoutAll);

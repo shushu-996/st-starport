@@ -50,12 +50,12 @@ export function RuleImportButton({ kind, targets, disabled }: {
         e.currentTarget.value = '';
         void read(files);
       }} />
-    <button type="button" class="stm-rsp-btn soft" disabled={disabled || busy || !targets.length}
+    <button data-stn-intent="import" type="button" class="stm-rsp-btn soft" disabled={disabled || busy || !targets.length}
       title={'导入' + kind + ' JSON、ZIP 或 RAR，可多选'} onClick={() => input.current?.click()}>导入</button>
     {rows.length > 0 && <RspModal title={'导入' + kind} onClose={() => !busy && setRows([])}
       footer={<div class="stm-rsp-import-actions">
         <button type="button" class="stm-rsp-btn soft" disabled={busy} onClick={() => setRows([])}>取消</button>
-        <button type="button" class="stm-rsp-btn primary" disabled={!target || busy || disabled}
+        <button data-stn-intent="import" type="button" class="stm-rsp-btn primary" disabled={!target || busy || disabled}
           onClick={() => void save()}>{busy ? '正在保存…' : '导入 ' + count + ' 条'}</button>
       </div>}>
       <div class="stm-rsp-import-list">

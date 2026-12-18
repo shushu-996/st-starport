@@ -60,25 +60,42 @@ export function currentTitle(p: CurrentPage): string {
 
 export const currentStack = signal<readonly CurrentPage[]>([]);
 export const openCardLocal = (view: CardLocalView) => openCurrent({ id: 'local', view });
-export function openCurrent(page: CurrentPage) {
-  if (!canLeaveCardLocalView()) return;
+// 进入、返回、同级替换、整栏关闭共用一次检查。调用者的副作用也必须等到允许离开后。
+function navigate(commit: (stack: readonly CurrentPage[]) => void): boolean | Promise<boolean> {
   const stack = currentStack.peek();
-  // 在查找结果的子页再次点九宫格，直接回到原来的查找，不反复叠相同的路径。
-  const finder = page.id === 'find' ? stack.findLastIndex((p) => p.id === 'find') : -1;
-  currentStack.value = finder < 0 ? [...stack, page] : stack.slice(0, finder + 1);
+  const apply = (ok: boolean) => {
+    if (!ok || currentStack.peek() !== stack) return false;
+    commit(stack);
+    return true;
+  };
+  const answer = canLeaveCardLocalView();
+  return typeof answer === 'boolean' ? apply(answer) : answer.then(apply);
 }
+
+export function openCurrent(page: CurrentPage) {
+  return navigate(stack => {
+    // 在查找结果的子页再次点九宫格，直接回到原来的查找，不反复叠相同的路径。
+    const finder = page.id === 'find' ? stack.findLastIndex((p) => p.id === 'find') : -1;
+    currentStack.value = finder < 0 ? [...stack, page] : stack.slice(0, finder + 1);
+  });
+}
+
 /** Browse a sibling in place, keeping the opening list as the back target. */
-export function replaceCurrent(expected: CurrentPage, page: CurrentPage): boolean {
-  const stack=currentStack.peek();
-  if (stack.at(-1)!==expected || !canLeaveCardLocalView()) return false;
-  currentStack.value=[...stack.slice(0,-1),page];
-  return true;
+export function replaceCurrent(expected: CurrentPage, page: CurrentPage, after?: () => void) {
+  if (currentStack.peek().at(-1) !== expected) return false;
+  return navigate(stack => {
+    currentStack.value = [...stack.slice(0, -1), page];
+    after?.();
+  });
 }
+
 export function backCurrent() {
-  if (canLeaveCardLocalView()) currentStack.value = currentStack.peek().slice(0, -1);
+  return navigate(stack => { currentStack.value = stack.slice(0, -1); });
 }
-export function resetCurrent(): boolean {
-  if (!canLeaveCardLocalView()) return false;
-  if (currentStack.peek().length) currentStack.value = [];
-  return true;
+
+export function resetCurrent(after?: () => void) {
+  return navigate(stack => {
+    if (stack.length) currentStack.value = [];
+    after?.();
+  });
 }

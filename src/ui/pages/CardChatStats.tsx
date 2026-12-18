@@ -96,7 +96,7 @@ function ChatDetails({ card, scan, onClose }: { card: RankedCard; scan: CardScan
     {!chats && !failed && <div class="stn-ct-stats-notice" role="status">正在读取对话列表…</div>}
     {failed && <div class="stn-ct-stats-notice" role="status">
       未能读取对话列表。
-      <button type="button" class="sp-im-link" onClick={() => retry(n => n + 1)}>重试</button>
+      <button data-stn-intent="retry" type="button" class="sp-im-link" onClick={() => retry(n => n + 1)}>重试</button>
     </div>}
     <div class="stn-ct-chat-head"><b>对话{chats && ' · ' + chats.length}</b><span>{total === undefined ? '楼数' : '共 ' + number.format(total) + ' 楼'}</span></div>
     {chats?.length === 0 && <div class="stn-ct-stats-notice">暂无对话</div>}

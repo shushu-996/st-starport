@@ -171,7 +171,7 @@ export function DrawGallery({ current, busy, onDelete, onInspect, onJump, album 
   };
 
   return <div class="stm-dg">
-    <div class="stm-dg-tabs" role="tablist" aria-label="画廊范围">
+    <div data-stn-part="segments" class="stm-dg-tabs" role="tablist" aria-label="画廊范围">
       {([['chat','当前聊天'],['card','本卡全部'],['album','全角色相册']] as const).map(([id,label]) =>
         (id !== 'card' || !!avatar) && <button type="button" key={id} role="tab" disabled={locked} aria-selected={id === scope}
           onClick={() => {
@@ -193,7 +193,7 @@ export function DrawGallery({ current, busy, onDelete, onInspect, onJump, album 
     <div class="stm-dg-tools">
       <strong>{retrieving ? '读取中…' : visible.length + ' 张图片'}</strong>
       {privateAction && <button type="button" onClick={privateAction.open}>{privateAction.label}</button>}
-      <button type="button" disabled={locked || retrieving} onClick={() => {
+      <button data-stn-intent="refresh" type="button" disabled={locked || retrieving} onClick={() => {
         finish();
         if (album.active) album.refresh();
         else if (archiveOn) reload(revision + 1);
@@ -202,7 +202,7 @@ export function DrawGallery({ current, busy, onDelete, onInspect, onJump, album 
       <button type="button" disabled={locked || retrieving || !batch && !visible.length}
         onClick={() => batch ? finish() : setBatch(true)}>{batch ? '完成' : '多选'}</button>
     </div>
-    {(shots.length > 0 || query) && <div class="stm-current-search">
+    {(shots.length > 0 || query) && <div data-stn-part="search-box" class="stm-current-search">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
       <SearchField type="search" placeholder={album.active ? '搜索图片文件名' : '搜索标题、角色或 #楼号'} aria-label="搜索画廊图片"
         value={query} disabled={locked} onSearch={text => { setQuery(text); pick(new Set()); }} />
@@ -212,8 +212,8 @@ export function DrawGallery({ current, busy, onDelete, onInspect, onJump, album 
         chosen.length === visible.length ? new Set() : new Set(visible.map(s => s.key)))}>
         {chosen.length > 0 && chosen.length === visible.length ? '取消全选' : '全选'} ({chosen.length})</button>
       {!album.active && <button type="button" disabled={locked || !chosen.length} onClick={() => openSheet('move')}>移动到分组</button>}
-      <button type="button" disabled={locked || !chosen.length} onClick={zip}>{packing ? '打包中…' : '批量下载'}</button>
-      {!archiveOn && <button type="button" class="is-danger" disabled={locked || !chosen.length} onClick={() => remove(chosen)}>删除选中图片</button>}
+      <button data-stn-intent="download" type="button" disabled={locked || !chosen.length} onClick={zip}>{packing ? '打包中…' : '批量下载'}</button>
+      {!archiveOn && <button data-stn-intent="delete" type="button" class="is-danger" disabled={locked || !chosen.length} onClick={() => remove(chosen)}>删除选中图片</button>}
     </div>}
     {album.active && album.loading ? null : !visible.length ? <p class="stm-dg-note" role="status">
       {query ? '没有匹配的图片' : retrieving ? '' : group !== ALL_SHOTS ? '分组为空。回到全部图片，多选后可移入这个分组。' : '这里还没有配图。'}
@@ -230,20 +230,20 @@ export function DrawGallery({ current, busy, onDelete, onInspect, onJump, album 
       onClose={() => setSheet(null)}>
       <div class="stm-current-sheet-body">
         {sheet === 'folder' ? <>
-          <div class="stm-current-search">
+          <div data-stn-part="search-box" class="stm-current-search">
             <SearchField type="search" value={input} placeholder="搜索相册文件夹" aria-label="搜索相册文件夹" onSearch={setInput} />
           </div>
           {album.folders.filter(f => f.toLowerCase().includes(input.trim().toLowerCase())).map(f =>
-            <button class="stm-draw-option" type="button" key={f} aria-pressed={f === album.folder}
+            <button data-stn-part="option" class="stm-draw-option" type="button" key={f} aria-pressed={f === album.folder}
               onClick={() => { finish(); setQuery(''); setSheet(null); album.change(f); }}>{f}</button>)}
         </> : <>
           {(sheet === 'groups' ? [ALL_SHOTS,LOOSE_SHOTS,...groups.names] : [LOOSE_SHOTS,...groups.names]).map(name =>
-            <button type="button" key={name} class="stm-draw-option" aria-pressed={sheet === 'groups' && name === group}
+            <button type="button" key={name} data-stn-part="option" class="stm-draw-option" aria-pressed={sheet === 'groups' && name === group}
               onClick={() => applyGroup(name)}>{name}</button>)}
           <form class="stm-dg-add" onSubmit={event => { event.preventDefault(); applyGroup(input.trim(), true); }}>
             <input type="text" value={input} aria-label="新分组名称" placeholder="新分组名称" maxLength={45}
               onInput={e => setInput(e.currentTarget.value)} />
-            <button type="submit" disabled={!input.trim()}>{sheet === 'move' ? '新建并移入' : '新建分组'}</button>
+            <button data-stn-intent="create" type="submit" disabled={!input.trim()}>{sheet === 'move' ? '新建并移入' : '新建分组'}</button>
           </form>
         </>}
       </div>

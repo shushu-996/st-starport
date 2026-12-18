@@ -153,14 +153,14 @@ export default function CharFolderModal() {
     setFilter('');
     selectFolder('', false);
   };
-  const search = (label: string, value: string, change: (v: string) => void) => <label class="stm-catmgr-search">
+  const search = (label: string, value: string, change: (v: string) => void) => <label data-stn-part="search-box" class="stm-catmgr-search">
     <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
     <SearchField type="search" aria-label={label} placeholder={label} value={value} onSearch={change} />
   </label>;
 
   return <>
-    <div class="stm-modal-backdrop stm-catmgr-shade" onClick={closeCharFolderManager} />
-    <div ref={sheet} class={`stm-modal-card stm-catmgr-dialog${phone ? ' stm-catmgr-mobile' : ''}${showList ? ' is-manager' : ''}${hasMembersPage ? ' is-detail' : ''}`}
+    <div data-stn-part="overlay" class="stm-modal-backdrop stm-catmgr-shade" onClick={closeCharFolderManager} />
+    <div data-stn-part="dialog" data-stn-frame={phone ? 'viewport' : undefined} ref={sheet} class={`stm-modal-card stm-catmgr-dialog${phone ? ' stm-catmgr-mobile' : ''}${showList ? ' is-manager' : ''}${hasMembersPage ? ' is-detail' : ''}`}
       role="dialog" aria-modal="true" aria-label={title}>
       <header class="stm-catmgr-head">
         {back && <PickerBack label={creating ? '取消新建' : mobile ? '返回分类列表' : '返回选择分类'} onClick={back} />}
@@ -168,17 +168,17 @@ export default function CharFolderModal() {
           <b>{title}</b>
           {meta && <small>{meta}</small>}
         </div>
-        <button ref={closeButton} type="button" aria-label="关闭" class="stm-catmgr-close" onClick={closeCharFolderManager}><i class="fa-solid fa-xmark" /></button>
+        <button data-stn-part="icon" ref={closeButton} type="button" aria-label="关闭" class="stm-catmgr-close" onClick={closeCharFolderManager}><i class="fa-solid fa-xmark" /></button>
       </header>
       {creating ? <div class="stm-catmgr-create">
         <label class="stm-catmgr-search">
           分类名
-          <input type="text" aria-label="新分类名" placeholder="起一个名字" autoFocus maxLength={28}
+          <input data-stn-part="field" type="text" aria-label="新分类名" placeholder="起一个名字" autoFocus maxLength={28}
             value={createName} onInput={(e) => setCreateName(e.currentTarget.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) create(); }} />
         </label>
         {duplicate && <small role="status">已有同名分类，请换个名字。</small>}
-        <button type="button" class="stm-solid-btn" disabled={!newName || duplicate || (picking && !target)} onClick={create}>
+        <button data-stn-intent="create" type="button" class="stm-solid-btn" disabled={!newName || duplicate || (picking && !target)} onClick={create}>
           {picking ? '创建并归入' : '创建'}
         </button>
       </div> : <div class="stm-catmgr-body">
@@ -194,7 +194,7 @@ export default function CharFolderModal() {
             {picking && <button type="button" onClick={() => { setFilter(''); setPicking(false); }}>
               <i class="fa-solid fa-folder-tree" aria-hidden="true" />管理分类
             </button>}
-            <button type="button" disabled={picking && !target} onClick={() => { setCreateName(''); setCreating(true); }}>
+            <button data-stn-intent="create" type="button" disabled={picking && !target} onClick={() => { setCreateName(''); setCreating(true); }}>
               <i class="fa-solid fa-plus" aria-hidden="true" />新建分类
             </button>
             {suggestions.length > 0 && <details>
@@ -214,9 +214,9 @@ export default function CharFolderModal() {
               <button type="button" aria-label={`重命名「${active.name}」`} onClick={rename}><i class="fa-solid fa-pen" aria-hidden="true" />改名</button>
               <button type="button" disabled={activeIndex === 0}
                 onClick={() => setCharFolderOrder([active.name, ...folders.filter((f) => f !== active).map((f) => f.name)])}>置顶</button>
-              <button type="button" disabled={activeIndex === 0} onClick={() => moveCharFolderOrder(active.name, -1)}>上移</button>
-              <button type="button" disabled={activeIndex === folders.length - 1} onClick={() => moveCharFolderOrder(active.name, 1)}>下移</button>
-              <button type="button" aria-label={`删除分类「${active.name}」`} class="is-danger" onClick={remove}>删除</button>
+              <button data-stn-intent="move" type="button" disabled={activeIndex === 0} onClick={() => moveCharFolderOrder(active.name, -1)}>上移</button>
+              <button data-stn-intent="move" type="button" disabled={activeIndex === folders.length - 1} onClick={() => moveCharFolderOrder(active.name, 1)}>下移</button>
+              <button data-stn-intent="delete" type="button" aria-label={`删除分类「${active.name}」`} class="is-danger" onClick={remove}>删除</button>
             </div>
             <div class="stm-catmgr-bulk">
               <b>角色卡 · {filtered.length}</b>

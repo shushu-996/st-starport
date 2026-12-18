@@ -64,13 +64,13 @@ export function BgShadeRow() {
       </label>
       {mode === 'manual' && (
         <div class="stn-bgshade-adjust">
-          <div class="stn-bgshade-presets" role="group" aria-label="背景图调暗档位"
+          <div data-stn-part="segments" class="stn-bgshade-presets" role="group" aria-label="背景图调暗档位"
             style={{ '--stn-bgshade-slot': selectionSlot.current }}>
             {PRESETS.map(({ label, value }) => (
               <button key={value} type="button" title={`${value}%`} aria-pressed={value === percent}
                 onClick={() => applyPercent(value)}>{label}</button>
             ))}
-            <span class="stn-bgshade-selection" aria-hidden="true"
+            <span data-stn-part="segment-indicator" class="stn-bgshade-selection" aria-hidden="true"
               data-custom-value={selectedIndex < 0 ? '' : undefined} />
           </div>
           <label class="stn-bgshade-entry">

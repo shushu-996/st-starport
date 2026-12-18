@@ -113,8 +113,8 @@ function MemoEditorModal({
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div class="stn-scope stm-nb-modal-backdrop" onClick={onClose}>
-      <div
+    <div data-stn-part="overlay" class="stn-scope stm-nb-modal-backdrop" onClick={onClose}>
+      <div data-stn-part="dialog"
         class="stm-nb-modal"
         role="dialog"
         aria-modal="true"
@@ -123,7 +123,7 @@ function MemoEditorModal({
       >
         <div class="stm-nb-modal-head">
           <strong>{initial ? '编辑小剧场 / 备忘' : '新建小剧场 / 指令备忘'}</strong>
-          <button type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}>
+          <button data-stn-part="icon" type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}>
             <i class="fa-solid fa-xmark" />
           </button>
         </div>
@@ -132,7 +132,7 @@ function MemoEditorModal({
           <div class="stm-nb-field-row">
             <label class="stm-nb-field">
               <span>标题（选填，留空自动取首行）</span>
-              <input
+              <input data-stn-part="field"
                 type="text"
                 class="text_pole stn-input"
                 placeholder="如：雪夜平行番外 / 刷新状态栏指令…"
@@ -150,7 +150,7 @@ function MemoEditorModal({
                       <span>{group}</span><i class="fa-solid fa-chevron-down" />
                     </button>
                   ) : (
-                    <select
+                    <select data-stn-part="field"
                       class="text_pole stn-select"
                       value={group}
                       onChange={(e) => setGroup((e.currentTarget as HTMLSelectElement).value)}
@@ -160,7 +160,7 @@ function MemoEditorModal({
                       ))}
                     </select>
                   )}
-                  <button
+                  <button data-stn-intent="create"
                     type="button"
                     class="stn-btn stn-btn-small"
                     title="新建自定义分组"
@@ -171,7 +171,7 @@ function MemoEditorModal({
                 </div>
               ) : (
                 <div class="stm-nb-group-select-row">
-                  <input
+                  <input data-stn-part="field"
                     type="text"
                     class="text_pole stn-input"
                     placeholder="输入新分组名…"
@@ -195,7 +195,7 @@ function MemoEditorModal({
 
           <label class="stm-nb-field stm-nb-field-grow">
             <span>正文内容（小剧场提示词、OOC 导演指令或剧情大纲）</span>
-            <textarea
+            <textarea data-stn-part="field"
               class="text_pole stn-input stm-nb-textarea"
               rows={9}
               placeholder="在这里从容编写长段小剧场设定、AU 平行世界引子或常用 OOC 指令，保存后可一键填入酒馆输入框…"
@@ -226,7 +226,7 @@ function MemoEditorModal({
             取消
           </button>
           <div class="stm-nb-modal-foot-right">
-            <button
+            <button data-stn-intent="save"
               type="button"
               class="stn-btn stn-btn-small"
               disabled={!canSave}
@@ -235,7 +235,7 @@ function MemoEditorModal({
             >
               <i class="fa-solid fa-paper-plane" /> 保存并填入输入框
             </button>
-            <button
+            <button data-stn-intent="save"
               type="button"
               class="stn-btn stn-btn-small stn-btn-primary"
               disabled={!canSave}
@@ -285,8 +285,8 @@ function ManualQuoteModal({
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div class="stn-scope stm-nb-modal-backdrop" onClick={onClose}>
-      <div
+    <div data-stn-part="overlay" class="stn-scope stm-nb-modal-backdrop" onClick={onClose}>
+      <div data-stn-part="dialog"
         class="stm-nb-modal"
         role="dialog"
         aria-modal="true"
@@ -295,7 +295,7 @@ function ManualQuoteModal({
       >
         <div class="stm-nb-modal-head">
           <strong>手动添加金句摘录</strong>
-          <button type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}>
+          <button data-stn-part="icon" type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}>
             <i class="fa-solid fa-xmark" />
           </button>
         </div>
@@ -303,7 +303,7 @@ function ManualQuoteModal({
         <div class="stm-nb-modal-body">
           <label class="stm-nb-field">
             <span>角色 / 出处名称</span>
-            <input
+            <input data-stn-part="field"
               type="text"
               class="text_pole stn-input"
               placeholder="角色名字…"
@@ -314,7 +314,7 @@ function ManualQuoteModal({
 
           <label class="stm-nb-field stm-nb-field-grow">
             <span>金句正文</span>
-            <textarea
+            <textarea data-stn-part="field"
               class="text_pole stn-input stm-nb-textarea"
               rows={6}
               placeholder="粘贴或输入想珍藏的台词与描写…"
@@ -325,7 +325,7 @@ function ManualQuoteModal({
 
           <label class="stm-nb-field">
             <span>随手批注（选填）</span>
-            <input
+            <input data-stn-part="field"
               type="text"
               class="text_pole stn-input"
               placeholder="记录当时的心情或上下文备注…"
@@ -337,7 +337,7 @@ function ManualQuoteModal({
 
         <div class="stm-nb-modal-foot">
           <button type="button" class="stn-btn stn-btn-small" onClick={onClose}>取消</button>
-          <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={!canSave} onClick={handleSave}>
+          <button data-stn-intent="save" type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={!canSave} onClick={handleSave}>
             保存摘录
           </button>
         </div>
@@ -448,8 +448,8 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
 
   return (
     <div class={`stm-notebook ${mode === 'global' ? 'is-global' : 'is-chat'}`}>
-      <div class="stm-nb-topbar" data-stn-bookmark="current">
-        <div class="stm-nb-subtabs" role="tablist" aria-label="手账分区">
+      <div class="stm-nb-topbar" data-stn-frame="head" data-stn-bookmark="current">
+        <div data-stn-part="segments" class="stm-nb-subtabs" role="tablist" aria-label="手账分区">
           <button
             type="button"
             role="tab"
@@ -476,7 +476,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
 
         <div class="stm-nb-top-acts">
           {subTab === 'memos' ? (
-            <button
+            <button data-stn-intent="create"
               type="button"
               class="stn-btn stn-btn-small stn-btn-primary"
               onClick={() => setEditingMemo('new')}
@@ -498,9 +498,9 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
 
       {subTab === 'memos' ? (
         <div class="stm-nb-pane">
-          <div class="stm-nb-filters">
+          <div class="stm-nb-filters" data-stn-frame="body">
             {currentCard && (
-              <div class="stm-nb-scope-strip" role="group" aria-label="角色过滤">
+              <div data-stn-part="segments" class="stm-nb-scope-strip" role="group" aria-label="角色过滤">
                 <button
                   type="button"
                   class={memoScope === 'available' ? 'active' : ''}
@@ -530,11 +530,11 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
             <GroupRail title="备忘分组" allLabel="全部" selected={memoGroup} onSelect={setMemoGroup}
               options={allGroups.map(g => ({ value: g, label: g }))}
               actions={<>
-                <button type="button" title="新建分组" aria-label="新建分组" onClick={() => void handleAddGroup()}>
+                <button data-stn-intent="create" data-stn-part="icon" type="button" title="新建分组" aria-label="新建分组" onClick={() => void handleAddGroup()}>
                   <i class="fa-solid fa-plus" />
                 </button>
                 {memoGroup !== 'all' && !(DEFAULT_MEMO_GROUPS as readonly string[]).includes(memoGroup) &&
-                  <button type="button" title="移除此组" aria-label={'移除分组' + memoGroup} onClick={() => void handleDeleteCurrentGroup()}>
+                  <button data-stn-intent="remove" data-stn-part="icon" type="button" title="移除此组" aria-label={'移除分组' + memoGroup} onClick={() => void handleDeleteCurrentGroup()}>
                     <i class="fa-solid fa-folder-minus" />
                   </button>}
               </>} />
@@ -553,7 +553,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
           </div>
 
           {shownMemos.length === 0 ? (
-            <div class="stm-nb-empty">
+            <div data-stn-frame="card" class="stm-nb-empty">
               <i class="fa-solid fa-feather-pointed" aria-hidden="true" />
               <p>
                 {allMemos.length === 0
@@ -561,7 +561,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                   : '当前筛选条件下没有匹配的备忘。'}
               </p>
               {allMemos.length === 0 && (
-                <button
+                <button data-stn-intent="create"
                   type="button"
                   class="stn-btn stn-btn-small stn-btn-primary"
                   onClick={() => setEditingMemo('new')}
@@ -573,16 +573,16 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
           ) : (
             <div class="stm-nb-grid">
               {shownMemos.map((m) => (
-                <article key={m.id} class={`stm-nb-card ${m.pinned ? 'is-pinned' : ''}`}>
+                <article key={m.id} data-stn-frame="card" class={`stm-nb-card ${m.pinned ? 'is-pinned' : ''}`}>
                   <div class="stm-nb-card-head">
                     <div class="stm-nb-card-title">
                       {m.pinned && <i class="fa-solid fa-thumbtack stm-nb-pin" title="已置顶" />}
                       <strong>{m.title}</strong>
                     </div>
                     <div class="stm-nb-badges">
-                      <span class="stm-nb-badge">{m.group}</span>
+                      <span data-stn-part="badge" class="stm-nb-badge">{m.group}</span>
                       {m.cardAvatar && (
-                        <span class="stm-nb-badge is-card" title="专属绑定角色卡">
+                        <span data-stn-part="badge" class="stm-nb-badge is-card" title="专属绑定角色卡">
                           {m.cardName || '专属卡'}
                         </span>
                       )}
@@ -606,7 +606,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                     >
                       <i class="fa-solid fa-paper-plane" /> 填入输入框
                     </button>
-                    <button
+                    <button data-stn-intent="copy"
                       type="button"
                       class="stn-btn stn-btn-small"
                       title="复制全文"
@@ -615,7 +615,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                       <i class="fa-solid fa-copy" /> 复制
                     </button>
                     <div class="stm-nb-card-icons">
-                      <button
+                      <button data-stn-part="icon"
                         type="button"
                         class="stn-iconbtn"
                         title={m.pinned ? '取消置顶' : '置顶'}
@@ -623,7 +623,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                       >
                         <i class="fa-solid fa-thumbtack" />
                       </button>
-                      <button
+                      <button data-stn-part="icon"
                         type="button"
                         class="stn-iconbtn"
                         title="大窗编辑"
@@ -631,7 +631,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                       >
                         <i class="fa-solid fa-pen" />
                       </button>
-                      <button
+                      <button data-stn-intent="delete" data-stn-part="icon"
                         type="button"
                         class="stn-iconbtn"
                         title="删除"
@@ -648,7 +648,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
         </div>
       ) : (
         <div class="stm-nb-pane">
-          <div class="stm-nb-filters">
+          <div class="stm-nb-filters" data-stn-frame="body">
             {quoteChars.length > 0 && (
               <GroupRail title="摘录角色" allLabel="全部角色" selected={quoteChar} onSelect={setQuoteChar}
                 options={quoteChars.map(([name, count]) => ({ value: name, label: name, count }))} />
@@ -668,7 +668,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
           </div>
 
           {shownQuotes.length === 0 ? (
-            <div class="stm-nb-empty">
+            <div data-stn-frame="card" class="stm-nb-empty">
               <i class="fa-solid fa-star" aria-hidden="true" />
               <p>
                 {allQuotes.length === 0
@@ -679,11 +679,11 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
           ) : (
             <div class="stm-nb-quote-list">
               {shownQuotes.map((q) => (
-                <article key={q.id} class={`stm-nb-quote-card ${q.pinned ? 'is-pinned' : ''}`}>
+                <article key={q.id} data-stn-frame="card" class={`stm-nb-quote-card ${q.pinned ? 'is-pinned' : ''}`}>
                   <blockquote class="stm-nb-quote-text">{q.text}</blockquote>
 
                   {q.note && (
-                    <div class="stm-nb-quote-note" onClick={() => { void handleEditQuoteNote(q); }} title="点击修改批注">
+                    <div data-stn-part="subsection" class="stm-nb-quote-note" onClick={() => { void handleEditQuoteNote(q); }} title="点击修改批注">
                       <i class="fa-solid fa-comment-dots" aria-hidden="true" />
                       <span>{q.note}</span>
                     </div>
@@ -697,7 +697,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                     </span>
 
                     <div class="stm-nb-quote-acts">
-                      <button
+                      <button data-stn-intent="export"
                         type="button"
                         class="stn-btn stn-btn-small"
                         disabled={exportingCardId === q.id}
@@ -716,7 +716,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                           <i class="fa-solid fa-location-arrow" /> 跳到该楼
                         </button>
                       )}
-                      <button
+                      <button data-stn-part="icon"
                         type="button"
                         class="stn-iconbtn"
                         title={q.note ? '修改批注' : '写批注'}
@@ -724,7 +724,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                       >
                         <i class="fa-solid fa-pen-to-square" />
                       </button>
-                      <button
+                      <button data-stn-intent="copy" data-stn-part="icon"
                         type="button"
                         class="stn-iconbtn"
                         title="复制句子"
@@ -732,7 +732,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                       >
                         <i class="fa-solid fa-copy" />
                       </button>
-                      <button
+                      <button data-stn-part="icon"
                         type="button"
                         class="stn-iconbtn"
                         title={q.pinned ? '取消置顶' : '置顶'}
@@ -740,7 +740,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                       >
                         <i class="fa-solid fa-thumbtack" />
                       </button>
-                      <button
+                      <button data-stn-intent="delete" data-stn-part="icon"
                         type="button"
                         class="stn-iconbtn"
                         title="删除摘录"
@@ -792,7 +792,7 @@ export function NotebookBackup() {
 
   return (
     <>
-      <button
+      <button data-stn-intent="export"
         type="button"
         class="stn-btn stn-btn-small"
         title="导出整份手账 JSON 备份"
@@ -800,7 +800,7 @@ export function NotebookBackup() {
       >
         <i class="fa-solid fa-download" /> 备份
       </button>
-      <button
+      <button data-stn-intent="import"
         type="button"
         class="stn-btn stn-btn-small"
         title="从 JSON 备份文件合并导入手账"

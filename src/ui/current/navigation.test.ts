@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerCardLocalGuard } from '../pages/CardLocalNav';
 import { findTasks, taskGroups } from './catalog';
-import { backCurrent, currentStack, currentTitle, dockTabs, openCardLocal, openCurrent, resetCurrent } from './navigation';
+import { backCurrent, currentStack, currentTitle, dockTabs, openCardLocal, openCurrent, replaceCurrent, resetCurrent } from './navigation';
 
 describe('当前对话抽屉', () => {
   afterEach(() => { currentStack.value = []; });
@@ -68,5 +68,85 @@ describe('当前对话抽屉', () => {
     } finally { release(); }
     expect(resetCurrent()).toBe(true);
     expect(currentStack.peek()).toHaveLength(0);
+  });
+});
+
+describe('离开未保存草稿时等待酒馆答复', () => {
+  afterEach(() => { currentStack.value = []; });
+
+  function pendingGuard() {
+    let answer!: (allow: boolean) => void;
+    const wait = new Promise<boolean>(resolve => { answer = resolve; });
+    const guard = vi.fn(() => wait);
+    const release = registerCardLocalGuard(guard);
+    return { answer, guard, release };
+  }
+
+  it.each([true, false])('连点返回与关闭只处理第一条请求，答复为 %s', async allow => {
+    openCurrent({ id: 'find' });
+    openCurrent({ id: 'greetings' });
+    const before = currentStack.peek();
+    const { answer, guard, release } = pendingGuard();
+    const close = vi.fn();
+    try {
+      const result = backCurrent();
+      expect(resetCurrent(close)).toBe(false);
+      expect(openCurrent({ id: 'manage' })).toBe(false);
+      expect(guard).toHaveBeenCalledTimes(1);
+      expect(currentStack.peek()).toBe(before);
+      answer(allow);
+      expect(await result).toBe(allow);
+      expect(currentStack.peek()).toEqual(allow ? [before[0]] : before);
+      expect(close).not.toHaveBeenCalled();
+    } finally { release(); }
+  });
+
+  it.each([true, false])('关栏、换页与替换都延迟到确认，答复为 %s', async allow => {
+    for (const action of ['reset', 'open', 'replace']) {
+      const page = { id: 'original' } as const;
+      currentStack.value = [page];
+      const { answer, release } = pendingGuard();
+      const side = vi.fn();
+      try {
+        const result = action === 'reset' ? resetCurrent(side) :
+          action === 'open' ? openCurrent({ id: 'find' }) : replaceCurrent(page, { id: 'find' }, side);
+        expect(side).not.toHaveBeenCalled();
+        expect(currentStack.peek()).toEqual([page]);
+        answer(allow);
+        expect(await result).toBe(allow);
+        expect(side).toHaveBeenCalledTimes(allow && action !== 'open' ? 1 : 0);
+        const next = action === 'reset' ? [] : action === 'open' ? [page, { id: 'find' }] : [{ id: 'find' }];
+        expect(currentStack.peek()).toEqual(allow ? next : [page]);
+      } finally { release(); }
+    }
+  });
+
+  it('等待时草稿、编辑器或路径换了，答复不会作用到另一页', async () => {
+    for (const change of ['draft', 'stack', 'unmount']) {
+      currentStack.value = [{ id: 'edit' }];
+      const { answer, release } = pendingGuard();
+      const side = vi.fn();
+      const result = resetCurrent(side);
+      if (change === 'stack') currentStack.value = [{ id: 'greetings' }];
+      if (change === 'unmount') release();
+      const next = change === 'draft' ? registerCardLocalGuard(() => true) : undefined;
+      const before = currentStack.peek();
+      try {
+        answer(true);
+        expect(await result).toBe(false);
+        expect(currentStack.peek()).toBe(before);
+        expect(side).not.toHaveBeenCalled();
+      } finally { release(); next?.(); }
+    }
+  });
+
+  it('宿主拒绝请求时留在原地并解锁下一次操作', async () => {
+    openCurrent({ id: 'greetings' });
+    const release = registerCardLocalGuard(async () => { throw new Error('host closed'); });
+    try {
+      expect(await backCurrent()).toBe(false);
+      expect(currentStack.peek()).toEqual([{ id: 'greetings' }]);
+    } finally { release(); }
+    expect(resetCurrent()).toBe(true);
   });
 });

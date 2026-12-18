@@ -15,7 +15,7 @@ export function MemoryLibraryButton({ mode = 'cc', onStored }: { mode?: ApiMode;
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   };
   return <>
-    <button ref={trigger} type="button" class="mem-help" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+    <button data-stn-part="icon" ref={trigger} type="button" class="mem-help" aria-haspopup="dialog" onClick={() => setOpen(true)}>
       管理连接库<MemoryIcon name="right"/>
     </button>
     {open && <ApiDialog title="星航台 · API 连接库" onClose={close}
@@ -49,21 +49,21 @@ export function MemoryModelPicker({ options, value, choose, mode = 'cc' }: {
       <small aria-live="polite">{query.trim() ? '找到 ' + visible.length + ' 项' : '共 ' + options.length + ' 项'}</small>
       <MemoryLibraryButton mode={mode} onStored={search}/>
     </div>
-    <label class="mem-find"><MemoryIcon name="search"/>
+    <label data-stn-part="search-box" class="mem-find"><MemoryIcon name="search"/>
       <SearchField type="search" value={query} onSearch={search} placeholder="搜索连接名称或模型" aria-label="搜索连接名称或模型"/>
     </label>
-    <div class="mem-model-list" ref={list}>
+    <div data-stn-part="options" class="mem-model-list" ref={list}>
       {visible.map(ch => {
         const suffix = ch.model ? '（' + ch.model + '）' : '';
         const split = suffix && ch.label.endsWith(suffix);
-        return <button type="button" key={ch.id} class="mem-model-row" disabled={ch.disabled} aria-pressed={!ch.disabled && ch.id === value}
+        return <button data-stn-part="option" type="button" key={ch.id} class="mem-model-row" disabled={ch.disabled} aria-pressed={!ch.disabled && ch.id === value}
           onClick={() => choose(ch.id)}>
           <span>{split ? ch.label.slice(0, -suffix.length) : ch.label}{split && <small>{ch.model}</small>}</span>
           {!ch.disabled && ch.id === value && <MemoryIcon name="yes"/>}
         </button>;
       })}
       {!visible.length && <div class="mem-heading"><small>没有匹配的连接</small>
-        <button type="button" class="mem-help" onClick={() => search('')}>清空搜索</button>
+        <button data-stn-action="text" type="button" class="mem-help" onClick={() => search('')}>清空搜索</button>
       </div>}
     </div>
   </div>;

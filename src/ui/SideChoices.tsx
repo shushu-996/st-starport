@@ -1,8 +1,8 @@
 import { SearchField } from './SearchField';
 import { PAPER_MEDIA } from '../core/paperViewport';
 import {createPortal} from "preact/compat";
-import { paperShortcuts } from '../look/paperLayout';
-import { fufuReady } from '../look/fufuPalette';
+import { paperProfile, paperShortcuts } from '../look/paperLayout';
+import { legacyChoicePrefix } from '../look/legacyPaper';
 import {cloneElement, isValidElement, toChildArray, type ComponentChildren, type VNode} from 'preact';
 import {useState,useEffect,useRef,useLayoutEffect} from 'preact/hooks';
 import './SideChoices.css';
@@ -26,19 +26,22 @@ type ChoicesProps={
 };
 export function SideChoices(props:ChoicesProps){
  if(!props.preview&&!paperShortcuts.value)return <>{props.children}</>;
- const generic=!props.preview&&!fufuReady.value;
- return <ActiveChoices key={generic?'paper':'fufu'} {...props} generic={generic}/>;
+ const {id,emptyStrip}=paperProfile.value;
+ return <ActiveChoices key={id+':'+emptyStrip} {...props} paperId={id} emptyStrip={emptyStrip}/>;
 }
-function ActiveChoices({side,children,extra,viewport=window,visible=true,preview=false,generic}:ChoicesProps & {generic:boolean}){
+function ActiveChoices({side,children,extra,viewport=window,visible=true,preview=false,paperId,emptyStrip}:ChoicesProps & {paperId:string;emptyStrip:boolean}){
  const left=side==='left';
  const [lower,zone]=useState(false);
  const max=left&&!lower?8:5;
- const key=(preview?'ff-demo':generic?'st-starport.paper':'st-starport')+'.choices.v1.'+side;
+ const suffix='.choices.v1.'+side;
+ const key=(preview?'ff-demo':'st-starport.paper'+(paperId?'.'+paperId:''))+suffix;
+ const prior=preview?'':legacyChoicePrefix(paperId);
+ const load=(tail='')=>read(key+tail)??(prior?read(prior+suffix+tail):undefined);
  const [mobile,setMobile]=useState(()=>viewport.matchMedia(PAPER_MEDIA).matches);
- const [saved,setSaved]=useState(()=>read(key));
+ const [saved,setSaved]=useState(()=>load());
  const stripKey=key+'.strip';
- const defaultStrip=generic&&left?['星航台','星绘','星声','星忆']:[];
- const [stripSaved,storeStrip]=useState(()=>left?read(stripKey)??defaultStrip:[]);
+ const defaultStrip=!preview&&!emptyStrip&&left?['星航台','星绘','星声','星忆']:[];
+ const [stripSaved,storeStrip]=useState(()=>left?load('.strip')??defaultStrip:[]);
  const [stripDraft,editStrip]=useState<string[]>([]);
  const [draft,setMain]=useState<string[]|null>(null);
  const [query,setQuery]=useState('');
@@ -123,28 +126,28 @@ function ActiveChoices({side,children,extra,viewport=window,visible=true,preview
   {slot?createPortal(edit,slot):edit}
   {left?<div class="stm-topbar-bento ff-personal-grid">{selected.map(button)}</div>:selected.map(button)}
   {left&&strip.length>0&&<div class="ff-mini-strip" aria-label="下方纸带">{strip.map(e=>cloneElement(e.node,{class:'ff-mini-link','data-side-art':e.name,title:e.name},<span>{e.name}</span>))}</div>}
-  {open&&<dialog ref={modal} class="ff-choices" aria-label={left?'左栏自选':'右栏自选'} onCancel={()=>setMain(null)} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)setMain(null)}}}>
+  {open&&<dialog data-stn-part="dialog" ref={modal} class="ff-choices" aria-label={left?'左栏自选':'右栏自选'} onCancel={()=>setMain(null)} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)setMain(null)}}}>
    <header><strong>{left?'左栏':'右栏'}自选</strong><small>{ids.length} / {max}</small><button type="button" aria-label="取消" onClick={()=>setMain(null)}>×</button></header>
    {left&&<div class="ff-zones" data-stn-part="segments"><button type="button" aria-pressed={!lower} onClick={()=>switchZone(false)}>大图标 {draft?.length}/8</button><button type="button" aria-pressed={lower} onClick={()=>switchZone(true)}>下方纸带 {stripDraft.length}/5</button></div>}
    <div class="ff-choice-scroll">
-    {editing.map((e,i)=><div class="ff-picked-tool" key={e.id}>
+    {editing.map((e,i)=><div data-stn-part="subsection" class="ff-picked-tool" key={e.id}>
      <i data-side-art={e.name}/><b>{e.name}</b>
-     <button type="button" disabled={!i} aria-label={'上移'+e.name} onClick={()=>move(i,-1)}>↑</button>
-     <button type="button" disabled={i===ids.length-1} aria-label={'下移'+e.name} onClick={()=>move(i,1)}>↓</button>
-     <button type="button" aria-label={'收起'+e.name} onClick={()=>{setDraft(ids.filter(id=>id!==e.id));setTip('')}}>−</button>
+     <button type="button" disabled={!i} data-stn-part="icon" data-stn-intent="move" aria-label={'上移'+e.name} onClick={()=>move(i,-1)}>↑</button>
+     <button type="button" disabled={i===ids.length-1} data-stn-part="icon" data-stn-intent="move" aria-label={'下移'+e.name} onClick={()=>move(i,1)}>↓</button>
+     <button type="button" data-stn-part="icon" data-stn-intent="remove" aria-label={'收起'+e.name} onClick={()=>{setDraft(ids.filter(id=>id!==e.id));setTip('')}}>−</button>
     </div>)}
     {!ids.length&&<p>{lower?'选好入口并保存，纸带就会出现在最近对话上方。':'点小铅笔，随时可以加回来。'}</p>}
     <SearchField type="search" aria-label="搜索入口" placeholder="搜索可添加的入口…" value={query} onSearch={setQuery}/>
-    <div class="ff-available">{candidates.map(e=><button type="button" key={e.id} aria-label={'添加'+e.name} onClick={()=>{
+    <div class="ff-available">{candidates.map(e=><button data-stn-intent="add" type="button" key={e.id} aria-label={'添加'+e.name} onClick={()=>{
      if(inUse.has(e.id))return;
      if(ids.length>=max){setTip('已放满，先点减号收起一项。');return}
      setDraft([...ids,e.id]);setQuery('');setTip('')
     }}>＋ {e.name}</button>)}</div>
-    {!query&&all.some(e=>optional(e.name))&&<button class="ff-tucked" type="button" aria-expanded={stars} onClick={()=>setStars(!stars)}>{stars?'收起其他模块 ▴':'显示其他模块 ▾'}</button>}
+    {!query&&all.some(e=>optional(e.name))&&<button data-stn-part="fold-trigger" class="ff-tucked" type="button" aria-expanded={stars} onClick={()=>setStars(!stars)}>{stars?'收起其他模块 ▴':'显示其他模块 ▾'}</button>}
     {query&&!candidates.length&&<p>没有匹配的入口</p>}
    </div>
    <small role="status">{tip||(left?'换位置时，先用减号收起，再去另一栏添加。':'用箭头调整顺序，减号只收起入口。')}</small>
-   <footer><button type="button" onClick={()=>{setDraft(lower?defaultStrip.filter(id=>!draft?.includes(id)):defaults.filter(id=>!stripDraft.includes(id)));setTip('');setStars(false);setQuery('')}}>恢复默认</button><button type="button" onClick={save}>保存</button></footer>
+   <footer><button data-stn-intent="reset" type="button" onClick={()=>{setDraft(lower?defaultStrip.filter(id=>!draft?.includes(id)):defaults.filter(id=>!stripDraft.includes(id)));setTip('');setStars(false);setQuery('')}}>恢复默认</button><button data-stn-intent="save" type="button" onClick={save}>保存</button></footer>
   </dialog>}
  </>;
 }

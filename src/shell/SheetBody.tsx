@@ -1,3 +1,5 @@
+import { ModuleArt } from '../ui/ModuleArt';
+import { searchModule } from '../core/searchModule';
 import { openNativeFormatting } from './drawers';
 import { SheetDockHost } from '../ui/SheetDock';
 import { SearchField } from '../ui/SearchField';
@@ -238,6 +240,27 @@ function executeGlobalSearchResult(item: GlobalSearchResult): void {
   }
 }
 
+function SearchOption({item, query, current, pick}: {
+  item: GlobalSearchResult; query: string; current: GlobalTab; pick: () => void;
+}) {
+  const active = item.kind === 'module' && item.tab === current;
+  const icon = item.kind === 'module' && item.tab ? GLOBAL_TAB_ICONS[item.tab] : item.icon;
+  return <button type="button" role="option" data-stn-part="option" aria-selected={active}
+    data-module={searchModule(item.kind, item.tab, item.shortcutId)}
+    class={'stm-navb-search-item' + (active ? ' is-active' : '')} onClick={pick}>
+    {item.thumb
+      ? <img data-stn-part="artwork" class="stm-navb-search-thumb" src={item.thumb} alt="" loading="lazy" />
+      : <span data-stn-part="icon" class="stm-navb-search-ico"><ModuleArt fallback={icon ?? 'fa-compass'}/></span>}
+    <span class="stm-navb-search-text">
+      <span class="stm-navb-search-row">
+        <b data-stn-part="option-label"><HighlightText text={item.title} query={query} /></b>
+        {item.badge && <span data-stn-part="badge" class="stm-navb-search-grp">{item.badge}</span>}
+      </span>
+      {item.subtitle && <small><HighlightText text={item.subtitle} query={query} /></small>}
+    </span>
+  </button>;
+}
+
 function GlobalSpotlightDropdown({
   anchorEl,
   query,
@@ -293,11 +316,11 @@ function GlobalSpotlightDropdown({
 
   return createPortal(
     <div
-      class="stn-scope stm-navb-search-layer"
-      style={{ top: `${box.top}px` }}
+      data-stn-part="overlay" class="stn-scope stm-navb-search-layer"
+      style={{ top: `${box.top}px`, height: `calc(100dvh - ${box.top}px)` }}
       onClick={onClose}
     >
-      <div
+      <div data-stn-part="menu" data-stn-results=""
         class="stm-navb-search-drop"
         role="listbox"
         aria-label={trimmed ? '全局搜索结果' : '最近使用模块'}
@@ -308,30 +331,10 @@ function GlobalSpotlightDropdown({
           <>
             <div class="stm-navb-search-sec">最近使用 · 可直接搜角色卡 / 预设 / 世界书 / 人设 / 正则</div>
             <div class="stm-navb-search-list">
-              {recentItems.map((item) => {
-                const active = item.id === cur;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    class={`stm-navb-search-item ${active ? 'is-active' : ''}`}
-                    onClick={() => onPickRecentTab(item.id)}
-                  >
-                    <span class="stm-navb-search-ico">
-                      <i class={`fa-solid ${GLOBAL_TAB_ICONS[item.id]} fa-fw`} aria-hidden="true" />
-                    </span>
-                    <span class="stm-navb-search-text">
-                      <span class="stm-navb-search-row">
-                        <b>{item.label}</b>
-                        <span class="stm-navb-search-grp">{item.group}</span>
-                      </span>
-                      <small>{item.desc}</small>
-                    </span>
-                  </button>
-                );
-              })}
+              {recentItems.map(item => <SearchOption
+                key={item.id} current={cur} query=""
+                item={{key:item.id, kind:'module', tab:item.id, title:item.label, badge:item.group, subtitle:item.desc}}
+                pick={() => onPickRecentTab(item.id)} />)}
             </div>
           </>
         ) : groups.length > 0 ? (
@@ -342,37 +345,8 @@ function GlobalSpotlightDropdown({
                   {grp.label} ({grp.items.length})
                 </div>
                 <div class="stm-navb-search-list">
-                  {grp.items.map((item) => {
-                    const active = item.kind === 'module' && item.tab === cur;
-                    const ico = item.kind === 'module' && item.tab ? GLOBAL_TAB_ICONS[item.tab] : item.icon;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        role="option"
-                        aria-selected={active}
-                        class={`stm-navb-search-item ${active ? 'is-active' : ''}`}
-                        onClick={() => onPickResult(item)}
-                      >
-                        {item.thumb ? (
-                          <img class="stm-navb-search-thumb" src={item.thumb} alt="" loading="lazy" />
-                        ) : (
-                          <span class="stm-navb-search-ico">
-                            <i class={`fa-solid ${ico ?? 'fa-compass'} fa-fw`} aria-hidden="true" />
-                          </span>
-                        )}
-                        <span class="stm-navb-search-text">
-                          <span class="stm-navb-search-row">
-                            <b><HighlightText text={item.title} query={trimmed} /></b>
-                            {item.badge && <span class="stm-navb-search-grp">{item.badge}</span>}
-                          </span>
-                          {item.subtitle && (
-                            <small><HighlightText text={item.subtitle} query={trimmed} /></small>
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  {grp.items.map(item => <SearchOption key={item.key}
+                    current={cur} query={trimmed} item={item} pick={() => onPickResult(item)} />)}
                 </div>
               </div>
             ))}
@@ -488,7 +462,7 @@ export default function SheetBody({
     <>
       <div ref={headerRef} class="stm-navb-head-wrap">
         {mobileHub && searchOpen ? (
-          <header class="stn-titlebar stn-sheet-bar stm-navb-bar is-searching">
+          <header data-stn-part="titlebar" class="stn-titlebar stn-sheet-bar stm-navb-bar is-searching">
             <div data-stn-part="search-box" class="stm-navb-search-pill">
               <SearchGlassIcon />
               <SearchField
@@ -511,7 +485,7 @@ export default function SheetBody({
               {query && (
                 <button
                   type="button"
-                  class="stm-navb-search-clear"
+                  data-stn-part="icon" class="stm-navb-search-clear"
                   aria-label="清空搜索"
                   onClick={() => {
                     setQuery('');
@@ -522,7 +496,7 @@ export default function SheetBody({
                 </button>
               )}
             </div>
-            <button type="button" class="stm-navb-search-cancel" onClick={closeSearch}>
+            <button type="button" data-stn-action="text" class="stm-navb-search-cancel" onClick={closeSearch}>
               取消
             </button>
           </header>

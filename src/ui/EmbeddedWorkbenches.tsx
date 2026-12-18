@@ -31,7 +31,8 @@ export function CompanionTakeoverBanner() {
   );
 }
 
-export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatarRotation, openWeaver, openRequest }: {
+export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatarRotation, openWeaver, openRequest, onListMounted }: {
+  onListMounted?: (host: HTMLElement) => void;
   initialAvatarId?: string;
   openRequest?: object | null;
   renderDetail?: (persona: WardrobeSelection) => ComponentChildren;
@@ -65,7 +66,10 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
         openWorldbook: openStarPortWorldbook,
         openWeaver,
       });
-      if (alive) setLoading(false);
+      if (alive) {
+        setLoading(false);
+        if (hostRef.current) onListMounted?.(hostRef.current);
+      }
     }).catch((err) => {
       console.error('[StarNav] failed to mount inline wardrobe', err);
       if (alive) setLoading(false);
@@ -74,7 +78,7 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
       alive = false;
       try { unmountFn?.(); } catch { /* ignore */ }
     };
-  }, [detailPortal, initialAvatarId, openAvatarRotation, openWeaver, openRequest]);
+  }, [detailPortal, initialAvatarId, openAvatarRotation, openWeaver, openRequest, onListMounted]);
 
   return (
     <div class="stm-embedded-host">

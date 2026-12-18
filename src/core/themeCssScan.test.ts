@@ -39,24 +39,35 @@ describe('small portrait selection', () => {
 
   it('uses the Fufu photo only for an unchosen small style, without persisting the default', () => {
     const cfg=normalizeBigAvatarConfig({mode:'letter',alwaysSmall:true});
-    expect(avatarForTheme(cfg,true)).toMatchObject({mode:'top-left',fufuPortrait:'photo'});
-    expect(avatarForTheme(cfg,false)).toMatchObject({mode:'letter',fufuPortrait:undefined});
-    expect(avatarForTheme({...cfg,alwaysSmall:false},true).mode).toBe('letter');
+    expect(avatarForTheme(cfg,'fufu')).toMatchObject({mode:'top-left',paperPortrait:'fufu'});
+    expect(avatarForTheme(cfg,'')).toMatchObject({mode:'letter',paperPortrait:undefined});
+    expect(avatarForTheme({...cfg,alwaysSmall:false},'fufu').mode).toBe('letter');
     expect(normalizeBigAvatarConfig(JSON.parse(JSON.stringify(cfg))).smallMode).toBeUndefined();
   });
 
   it.each(['off','letter','top-left','polaroid'] as const)('respects a saved %s selection on returning to Fufu', smallMode => {
     const saved=normalizeBigAvatarConfig({mode:'letter',alwaysSmall:false,smallMode});
     const on=normalizeBigAvatarConfig({...saved,alwaysSmall:true});
-    expect(avatarForTheme(on,true)).toMatchObject({mode:smallMode,fufuPortrait:undefined});
+    expect(avatarForTheme(on,'fufu')).toMatchObject({mode:smallMode,paperPortrait:undefined});
   });
 
   it('keeps the Fufu override out of other themes and leaves the original style intact', () => {
-    const saved=normalizeBigAvatarConfig({mode:'letter',smallMode:'issue',fufuPortrait:'photo'});
-    expect(avatarForTheme(saved,true)).toMatchObject({mode:'top-left',alwaysSmall:true,fufuPortrait:'photo'});
-    expect(avatarForTheme(saved,false)).toMatchObject({mode:'letter',alwaysSmall:false,fufuPortrait:undefined});
-    expect(avatarForTheme({...saved,alwaysSmall:true},false).mode).toBe('issue');
-    expect(normalizeBigAvatarConfig(JSON.parse('{"fufuPortrait":"other"}')).fufuPortrait).toBeUndefined();
+    const saved=normalizeBigAvatarConfig(JSON.parse('{"mode":"letter","smallMode":"issue","fufuPortrait":"photo"}'));
+    expect(saved.paperPortrait).toBe('fufu');
+    expect(avatarForTheme(saved,'another').paperPortrait).toBeUndefined();
+    expect(avatarForTheme(saved,'fufu')).toMatchObject({mode:'top-left',alwaysSmall:true,paperPortrait:'fufu'});
+    expect(avatarForTheme(saved,'')).toMatchObject({mode:'letter',alwaysSmall:false,paperPortrait:undefined});
+    expect(avatarForTheme({...saved,alwaysSmall:true},'').mode).toBe('issue');
+    expect(normalizeBigAvatarConfig(JSON.parse('{"fufuPortrait":"other"}')).paperPortrait).toBeUndefined();
+  });
+
+
+  it('accepts a new theme portrait without bundling its decoration', () => {
+    const saved=normalizeBigAvatarConfig({mode:'letter',paperPortrait:'lighthouse'});
+    const view=avatarForTheme(saved,'lighthouse');
+    expect(view).toMatchObject({mode:'top-left',alwaysSmall:true,paperPortrait:'lighthouse'});
+    expect(avatarForTheme(saved,'harbour').mode).toBe('letter');
+    expect(buildBigAvatarCss(view,false,view.paperPortrait)).not.toContain('--fv-');
   });
 
   it('discards invalid small styles from imported settings', () => {

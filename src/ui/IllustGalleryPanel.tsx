@@ -10,9 +10,8 @@ import { useTouchStudio } from './useStudioMobile';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { DrawGallery } from './current/DrawGallery';
 import { jumpToChatFloor } from '../tools/perfEngine';
-import { resetCurrent } from './current/navigation';
 import { useCardLocal } from './pages/CardLocalNav';
-import { panelOpen } from './Panel';
+import { closePanel } from './Panel';
 import { normalizeLocalUserImageKey, type MessageIllustration } from '../core/illust';
 import { privateGalleryAddon } from '../privateSlot';
 import { charsTick } from '../shell/characters';
@@ -36,7 +35,7 @@ import {
 import { openIllustrationLightbox } from '../tools/illust/inlineMount';
 import { openNaiInspector } from '../tools/illust/naiInspect';
 import { downloadCleanImage, downloadOriginalImage } from '../tools/illust/cleanDownload';
-import { Empty } from './common';
+import { Empty, ToolButton } from './common';
 import { Section } from './pages/parts';
 import { closeSheet } from './views';
 import { MoreMenu, type MoreItem } from './Menu';
@@ -124,7 +123,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
       toast('warning', `未能定位到第 #${floor} 楼`);
       return;
     }
-    if (drawer && mobile && mounted.current && resetCurrent()) panelOpen.value = false;
+    if (drawer && mobile && mounted.current) closePanel();
   };
 
   const togglePick = (key: string) => {
@@ -288,7 +287,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
   })();
 
   const albumPreview = !mobile && previewAlbumUrl && (
-        <div
+        <div data-stn-part="viewer"
           class="stm-lightbox stn-scope"
           role="dialog"
           aria-modal="true"
@@ -331,7 +330,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                 >
                   <i class="fa-solid fa-user-check" /> 设为 User 头像
                 </button>
-                <button
+                <button data-stn-intent="download"
                   type="button"
                   class="stn-btn stn-btn-small"
                   title="抹除文件头块与透明通道/RGB隐写水印，导出安全晒图用纯净 PNG"
@@ -339,14 +338,14 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                 >
                   <i class="fa-solid fa-shield-halved" /> 去元下载
                 </button>
-                <button
+                <button data-stn-intent="download"
                   type="button"
                   class="stn-btn stn-btn-small"
                   onClick={() => downloadGalleryImage(previewAlbumUrl.url, previewAlbumUrl.fileName)}
                 >
                   <i class="fa-solid fa-download" /> 下载原图
                 </button>
-                <button
+                <button data-stn-intent="delete"
                   type="button"
                   class="stn-btn stn-btn-small stm-stop-btn"
                   onClick={() => {
@@ -384,8 +383,8 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
       open: () => void, floorLabel?: string) => {
       const picked = pickedKeys.has(key);
       return (
-        <div key={key} class={`stm-gallery-item sp-rg-tile${picked ? ' is-picked' : ''}`}>
-          <button type="button" class="sp-rg-art" aria-pressed={selecting ? picked : undefined}
+        <div key={key} data-stn-frame="none" class={`stm-gallery-item sp-rg-tile${picked ? ' is-picked' : ''}`}>
+          <button data-stn-part="artwork" type="button" class="sp-rg-art" aria-pressed={selecting ? picked : undefined}
             onClick={() => selecting ? togglePick(key) : open()} disabled={deletingBusy}>
             <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer"
               onError={floorLabel ? () => { void reconcileMissingChatIllustrations([url]); } : undefined} />
@@ -407,34 +406,34 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
               { icon: 'fa-eye-slash', text: '全部隐藏', onClick: () => toggleAllChat(true) },
               { icon: 'fa-eye', text: '全部展开', onClick: () => toggleAllChat(false) },
             ]}>···</MoreMenu>}
-          <button type="button" class={`sp-rg-action${selecting ? ' is-danger' : ''}`}
+          <ToolButton class={`sp-rg-action${selecting ? ' is-danger' : ''}`}
             disabled={deletingBusy || loading || (!selecting && !totalCurrentKeys.length)}
             onClick={() => { setSelecting(!selecting); setPickedKeys(new Set()); }}>
             {selecting ? '完成' : '批量删图'}
-          </button>
+          </ToolButton>
         </>}>
-        <div class="sp-rg-tabs is-inner" role="tablist" aria-label="画廊范围">
+        <div data-stn-part="segments" class="sp-rg-tabs is-inner" role="tablist" aria-label="画廊范围">
           <button type="button" role="tab" aria-selected={sourceTab === 'chat'} disabled={deletingBusy}
             onClick={() => setSourceTab('chat')}>当前对话</button>
           <button type="button" role="tab" aria-selected={sourceTab === 'album'} disabled={deletingBusy}
             onClick={() => setSourceTab('album')}>全角色相册</button>
         </div>
         {sourceTab === 'album' && <div class="sp-rg-line">
-          {folders.length > 0 && <select class="sp-rg-query" aria-label="切换角色相册文件夹"
+          {folders.length > 0 && <select data-stn-part="filter" class="sp-rg-query" aria-label="切换角色相册文件夹"
             value={activeFolder} disabled={loadingAlbum || deletingBusy}
             onChange={e => { void loadAlbum(e.currentTarget.value); }}>
             {folders.map(f => <option key={f} value={f}>{f}</option>)}
           </select>}
-          <button type="button" class="sp-rg-action" disabled={loadingAlbum || deletingBusy}
+          <button data-stn-intent="refresh" type="button" class="sp-rg-action" disabled={loadingAlbum || deletingBusy}
             onClick={() => { void loadAlbum(); }}>刷新相册</button>
         </div>}
-        {selecting && <div class="sp-rg-batch">
+        {selecting && <div data-stn-part="tools" data-stn-frame="none" class="sp-rg-batch">
           <b>已勾选 {pickedKeys.size} 张插图</b>
-          <button type="button" class="sp-rg-action" disabled={deletingBusy}
+          <ToolButton class="sp-rg-action" disabled={deletingBusy}
             onClick={() => setPickedKeys(allPicked ? new Set() : new Set(totalCurrentKeys))}>
             {allPicked ? '取消全选' : '全选'}
-          </button>
-          <button type="button" class="sp-rg-action is-danger" disabled={deletingBusy || !pickedKeys.size}
+          </ToolButton>
+          <button data-stn-intent="delete" type="button" class="sp-rg-action is-danger" disabled={deletingBusy || !pickedKeys.size}
             onClick={() => { void handleBatchDelete(); }}>{deletingBusy ? '删除中…' : '确认删除'}</button>
         </div>}
         {loading ? <small class="sp-rg-note">正在读取相册目录…</small> : totalCurrentKeys.length === 0 ?
@@ -449,17 +448,17 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                   { icon: 'fa-id-card', text: '存为角色参考图', onClick: () => { void bindImageAsCharacterRef(item.imageUrl, name); } },
                   { icon: 'fa-user-check', text: '设为当前 User 头像', onClick: () => { void setIllustrationAsCurrentUserAvatar(item.imageUrl); } },
                   { icon: 'fa-images', text: '加入头像轮换池', onClick: () => { void addIllustrationToUserRotation(item.imageUrl, item.plan.captionZh); } },
-                  { icon: 'fa-shield-halved', text: '去元下载', onClick: () => { void downloadCleanImage(item.imageUrl, title); } },
-                  { icon: 'fa-download', text: '下载原图', onClick: () => downloadOriginalImage(item.imageUrl, title) },
-                  { icon: 'fa-trash-can', danger: true, text: '删除此图', onClick: () => { void handleDeleteSingleChatItem(floor, item); } },
+                  { icon: 'fa-shield-halved', intent: 'download' as const, text: '去元下载', onClick: () => { void downloadCleanImage(item.imageUrl, title); } },
+                  { icon: 'fa-download', intent: 'download' as const, text: '下载原图', onClick: () => downloadOriginalImage(item.imageUrl, title) },
+                  { icon: 'fa-trash-can', danger: true, intent: 'delete' as const, text: '删除此图', onClick: () => { void handleDeleteSingleChatItem(floor, item); } },
                 ], () => previewChat(floor, item, isHistory), `#${floor}${isHistory ? ' · 历史' : ''}`);
             }) : albumItems.map(item => renderTile(item.relPath, item.url, item.fileName, item.folder, [
               { icon: 'fa-wand-magic-sparkles', text: '解析参数', onClick: () => { void onInspectUrl(item.url, item.fileName); } },
               { icon: 'fa-id-card', text: '存为角色参考图', onClick: () => { void bindImageAsCharacterRef(item.url, item.folder); } },
               { icon: 'fa-images', text: '加入头像轮换池', onClick: () => { void addIllustrationToUserRotation(item.url, item.fileName); } },
-              { icon: 'fa-shield-halved', text: '去元下载', onClick: () => { void downloadCleanImage(item.url, item.fileName); } },
-              { icon: 'fa-download', text: '下载原图', onClick: () => downloadGalleryImage(item.url, item.fileName) },
-              { icon: 'fa-trash-can', danger: true, text: '删除原图', onClick: () => { void handleDeleteSingleAlbumItem(item); } },
+              { icon: 'fa-shield-halved', intent: 'download' as const, text: '去元下载', onClick: () => { void downloadCleanImage(item.url, item.fileName); } },
+              { icon: 'fa-download', intent: 'download' as const, text: '下载原图', onClick: () => downloadGalleryImage(item.url, item.fileName) },
+              { icon: 'fa-trash-can', danger: true, intent: 'delete' as const, text: '删除原图', onClick: () => { void handleDeleteSingleAlbumItem(item); } },
             ], () => setPreviewAlbumUrl(item)))}
           </div>}
       </RosterGalleryCard>
@@ -470,7 +469,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
   return (
     <div class="stm-gallery-panel">
       <div class="stm-gallery-source-bar">
-        <div class="stm-style-view-seg" role="tablist" aria-label="画廊范围">
+        <div data-stn-part="segments" class="stm-style-view-seg" role="tablist" aria-label="画廊范围">
           <button
             type="button"
             role="tab"
@@ -523,7 +522,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
               >
                 {allPicked ? '取消全选' : '全选'}
               </button>
-              <button
+              <button data-stn-intent="delete"
                 type="button"
                 class="stn-btn stn-btn-small stm-stop-btn"
                 disabled={pickedKeys.size === 0 || deletingBusy}
@@ -622,7 +621,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                           {isPicked ? <i class="fa-solid fa-square-check" /> : <span class="stm-hollow-sq" aria-hidden="true" />}
                         </button>
                       ) : (
-                        <button
+                        <button data-stn-intent="delete"
                           type="button"
                           class="stm-gallery-del-orb"
                           title="删除这张插图（从楼层移除并清理原图）"
@@ -641,7 +640,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                       <span class="stm-gallery-cap" title={item.plan.captionZh}>{item.plan.captionZh || '剧情插图'}</span>
                       <div class="stm-gallery-btns">
                         <button type="button" class="stn-linkbtn" onClick={() => jumpToFloor(floor)} title="定位到所在楼层">定位</button>
-                        <button
+                        <button data-stn-intent="save"
                           type="button"
                           class="stn-linkbtn"
                           onClick={() => { void bindImageAsCharacterRef(item.imageUrl, item.plan.presentCharacters?.[0]?.name || char?.name); }}
@@ -657,7 +656,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                         >
                           设头像
                         </button>
-                        <button
+                        <button data-stn-intent="add"
                           type="button"
                           class="stn-linkbtn"
                           title={`加入「${user.name}」的头像轮换池，不替换头像`}
@@ -665,7 +664,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                         >
                           加轮换池
                         </button>
-                        <button
+                        <button data-stn-intent="download"
                           type="button"
                           class="stn-linkbtn"
                           title="剥离文件头与隐写水印，下载纯净无元图"
@@ -673,7 +672,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                         >
                           去元
                         </button>
-                        <button
+                        <button data-stn-intent="download"
                           type="button"
                           class="stn-linkbtn"
                           title="下载保存原图（含参数）"
@@ -708,7 +707,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                   ))}
                 </select>
               )}
-              <button
+              <button data-stn-intent="refresh" data-stn-part="icon"
                 type="button"
                 class="stn-btn stn-btn-small stn-btn-quiet"
                 disabled={loadingAlbum}
@@ -752,7 +751,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                           {isPicked ? <i class="fa-solid fa-square-check" /> : <span class="stm-hollow-sq" aria-hidden="true" />}
                         </button>
                       ) : (
-                        <button
+                        <button data-stn-intent="delete"
                           type="button"
                           class="stm-gallery-del-orb"
                           title="彻底删除这张原图文件"
@@ -786,7 +785,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                         >
                           存角色
                         </button>
-                        <button
+                        <button data-stn-intent="download"
                           type="button"
                           class="stn-linkbtn"
                           onClick={() => { void downloadCleanImage(item.url, item.fileName); }}
@@ -794,7 +793,7 @@ export function IllustGalleryPanel({ mode, onStudioTab }: { mode: 'chat' | 'glob
                         >
                           去元
                         </button>
-                        <button
+                        <button data-stn-intent="download"
                           type="button"
                           class="stn-linkbtn"
                           onClick={() => downloadGalleryImage(item.url, item.fileName)}

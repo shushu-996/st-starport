@@ -10,7 +10,7 @@ import { wardrobeBioSnippet } from '../core/wardrobeBio';
 import { avatarRotation, clonePersonaAvatarRotation, currentRotationImage, restoreRotationImage, updateAvatarRotation } from '../st/avatarRotation';
 import { createRotationPackReader, createRotationPackWriter } from '../core/avatarRotationPack';
 import { renamePersona } from '../st/personas';
-import { toast } from '../st/st';
+import { askText, confirmText, toast } from '../st/st';
 /**
  * st-persona-wardrobe — User 人设与世界书管理
  * Copyright (C) 2026 Wellilam
@@ -99,6 +99,7 @@ const state = {
   lastRightRenderedHtml: '',
   lastModalRenderedHtml: '',
   inlineOptions: null,
+  wardrobeDrafts: new Map(), // 当前衣柜会话内按头像保存，切到另一位不会顶掉未保存的文字。
   savedInlineListScrollTop: 0,
   desktopSidebarWidth: 0,
   editorResizeObserver: null,
@@ -253,82 +254,12 @@ function hasOpenHostPopupDialog() {
   return false;
 }
 
-/**
- * 跨宿主异步文本输入弹窗（适配 TauriTavern Android/iOS/HarmonyOS 原生 WebView 禁用同步 window.prompt 的情况）
- */
-async function promptUserText(
-  title,
-  defaultValue = '',
-  { subtitle = '', placeholder = '' } = {}
-) {
-  const safeTitle = escapeAttr(title || '');
-  const safeSubtitle = subtitle ? escapeAttr(subtitle) : null;
-  const initVal = String(defaultValue ?? '');
-
-  try {
-    const context = getContext();
-    const PopupClass = context.Popup || state.hostPopupModule?.Popup;
-    if (typeof PopupClass?.show?.input === 'function') {
-      const val = await PopupClass.show.input(safeTitle, safeSubtitle, initVal, {
-        placeholder,
-        rows: 1,
-      });
-      return val === null || val === undefined ? null : String(val);
-    }
-    const callPopupFn =
-      context.callGenericPopup || state.hostPopupModule?.callGenericPopup;
-    const inputType =
-      context.POPUP_TYPE?.INPUT ?? state.hostPopupModule?.POPUP_TYPE?.INPUT ?? 2;
-    if (typeof callPopupFn === 'function') {
-      const html = safeSubtitle ? `<h3>${safeTitle}</h3><div>${safeSubtitle}</div>` : safeTitle;
-      const val = await callPopupFn(html, inputType, initVal, { placeholder, rows: 1 });
-      if (val === false || val === null || val === undefined) return null;
-      return String(val);
-    }
-  } catch (err) {
-    console.warn(`[${MODULE_ID}] Popup.show.input 降级:`, err);
-  }
-
-  if (!isTauriTavernHost() && typeof window.prompt === 'function') {
-    return window.prompt(subtitle ? `${title}\n${subtitle}` : title, initVal);
-  }
-  return null;
+function promptUserText(title, defaultValue = '', { subtitle = '', placeholder = '' } = {}) {
+  return askText(title, String(defaultValue ?? ''), '确定', { subtitle, placeholder, trim: false });
 }
 
-/**
- * 跨宿主异步确认弹窗（适配 TauriTavern 原生 WebView 禁用同步 window.confirm 的情况）
- */
-async function confirmUserAction(title, message = '') {
-  const safeTitle = escapeAttr(title || '');
-  const safeMessage = message ? escapeAttr(message) : null;
-
-  try {
-    const context = getContext();
-    const PopupClass = context.Popup || state.hostPopupModule?.Popup;
-    if (typeof PopupClass?.show?.confirm === 'function') {
-      const res = await PopupClass.show.confirm(
-        safeTitle,
-        safeMessage
-      );
-      return Boolean(res);
-    }
-    const callPopupFn =
-      context.callGenericPopup || state.hostPopupModule?.callGenericPopup;
-    const confirmType =
-      context.POPUP_TYPE?.CONFIRM ?? state.hostPopupModule?.POPUP_TYPE?.CONFIRM ?? 1;
-    if (typeof callPopupFn === 'function') {
-      const html = safeMessage ? `<h3>${safeTitle}</h3><div>${safeMessage}</div>` : safeTitle;
-      const res = await callPopupFn(html, confirmType);
-      return Boolean(res);
-    }
-  } catch (err) {
-    console.warn(`[${MODULE_ID}] Popup.show.confirm 降级:`, err);
-  }
-
-  if (!isTauriTavernHost() && typeof window.confirm === 'function') {
-    return window.confirm(message ? `${title}\n${message}` : title);
-  }
-  return false;
+function confirmUserAction(title, message = '') {
+  return confirmText(title, message, '确定');
 }
 
 function getSettings() {
@@ -972,11 +903,11 @@ function renderPersonaGroupTagsHtml(profileOrMeta, { excludeGroup = '', maxVisib
     shown
       .map(
         (g) =>
-          `<span class="st-pw-tiny-tag" title="所属分组：${escapeAttr(allGroups.join(' / '))}">${prefix}${sanitizeHtml(g)}</span>`
+          `<span data-stn-part="badge" class="st-pw-tiny-tag" title="所属分组：${escapeAttr(allGroups.join(' / '))}">${prefix}${sanitizeHtml(g)}</span>`
       )
       .join('') +
     (rest > 0
-      ? `<span class="st-pw-tiny-tag" title="所属分组：${escapeAttr(allGroups.join(' / '))}">+${rest}组</span>`
+      ? `<span data-stn-part="badge" class="st-pw-tiny-tag" title="所属分组：${escapeAttr(allGroups.join(' / '))}">+${rest}组</span>`
       : '')
   );
 }
@@ -3979,6 +3910,7 @@ async function executeBatchDeletePersonas(singleId = null) {
       });
       if (res.ok) {
         deletedCount++;
+        state.wardrobeDrafts.delete(id);
         if (pu.personas) delete pu.personas[id];
         if (pu.persona_descriptions) delete pu.persona_descriptions[id];
         if (pu.default_persona === id) pu.default_persona = null;
@@ -4544,17 +4476,19 @@ function pickPersonaShareOptions(bookCount, imageCount) {
 
   syncHostThemePalette();
   const dialog = document.createElement('dialog');
+  dialog.setAttribute('data-stn-part', 'dialog');
+  dialog.dataset.stnDialog = 'prompt';
   dialog.className = 'st-pw-share-options';
   dialog.setAttribute('aria-labelledby', 'st-pw-share-options-title');
   dialog.innerHTML = `
     <form method="dialog">
       <h3 id="st-pw-share-options-title">导出人设分享包</h3>
       <p>人设和头像会照常导出。还想一起带走什么？</p>
-      ${bookCount ? `<label><input type="checkbox" name="worldbooks"><span>关联世界书 <small>${bookCount} 本</small></span></label>` : ''}
-      ${imageCount ? `<label><input type="checkbox" name="rotation"><span>头像轮换池 <small>${imageCount} 张图片及轮换设置 · 文件会变大</small></span></label>` : ''}
+      ${bookCount ? `<label><input data-stn-part="check" type="checkbox" name="worldbooks"><span>关联世界书 <small>${bookCount} 本</small></span></label>` : ''}
+      ${imageCount ? `<label><input data-stn-part="check" type="checkbox" name="rotation"><span>头像轮换池 <small>${imageCount} 张图片及轮换设置 · 文件会变大</small></span></label>` : ''}
       <footer>
-        <button type="button" class="menu_button st-pw-mini-btn" autofocus>取消</button>
-        <button type="submit" class="menu_button st-pw-mini-btn st-pw-primary-btn" value="export">导出</button>
+        <button type="button" class="menu_button st-pw-mini-btn" data-stn-action="secondary" autofocus>取消</button>
+        <button data-stn-intent="export" type="submit" class="menu_button st-pw-mini-btn st-pw-primary-btn" data-stn-action="primary" value="export">导出</button>
       </footer>
     </form>`;
   document.body.append(dialog);
@@ -5194,6 +5128,7 @@ function openNativePersonaDrawer({ fromWandClick = false } = {}) {
 function showReturnToWardrobePill(bookName, { returnTo = 'native' } = {}) {
   removeReturnToWardrobePill();
   const pill = document.createElement('div');
+  pill.dataset.stnPart = 'float-tools';
   pill.id = 'st_pw_return_pill';
   pill.className = 'menu_button st-pw-return-pill';
   pill.innerHTML = `
@@ -5338,6 +5273,7 @@ async function openWorldbookInspectorModal(worldbookName) {
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'st_pw_wb_inspector_modal';
+    modal.dataset.stnPart = 'overlay';
     modal.className = 'st-pw-modal-backdrop';
     document.body.appendChild(modal);
   }
@@ -5346,14 +5282,14 @@ async function openWorldbookInspectorModal(worldbookName) {
 
   modal.classList.remove('st-pw-hidden');
   modal.innerHTML = `
-    <div class="st-pw-wb-dialog" role="dialog" aria-modal="true">
+    <div data-stn-part="dialog" data-stn-dialog="picker" class="st-pw-wb-dialog" role="dialog" aria-modal="true">
       <div class="st-pw-modal-header">
         <div class="st-pw-header-left">
           <span class="st-pw-modal-title">${sanitizeHtml(name)}</span>
           <span class="st-pw-header-meta">读取中…</span>
         </div>
         <div class="st-pw-modal-header-actions">
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-close-wb-modal" title="关闭"><i class="fa-solid fa-xmark"></i> 关闭</button>
+          <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-close-wb-modal" title="关闭"><i class="fa-solid fa-xmark"></i> 关闭</button>
         </div>
       </div>
       <div class="st-pw-wb-body st-pw-loading-state">
@@ -5375,7 +5311,7 @@ async function openWorldbookInspectorModal(worldbookName) {
       bodyEl.innerHTML = `
         <div class="st-pw-error-box">
           <p>读取失败：${sanitizeHtml(err.message)}</p>
-          <button type="button" class="menu_button st-pw-fallback-jump-btn">
+          <button type="button" data-stn-action="tool" class="menu_button st-pw-fallback-jump-btn">
             在酒馆世界书编辑器中打开
           </button>
         </div>
@@ -5449,10 +5385,10 @@ function renderWorldbookInspectorContent(modal, worldbookName, worldData) {
                         : '未设关键词';
 
                     return `
-                      <div class="st-pw-wb-row ${item.disable ? 'is-disabled' : ''} ${isExpanded ? 'is-expanded' : ''}" data-entry-key="${escapeAttr(item._key)}">
+                      <div data-stn-part="subsection" class="st-pw-wb-row ${item.disable ? 'is-disabled' : ''} ${isExpanded ? 'is-expanded' : ''}" data-entry-key="${escapeAttr(item._key)}">
                         <div class="st-pw-wb-row-bar">
-                          <input type="checkbox" class="st-pw-wb-toggle-enable" data-entry-key="${escapeAttr(item._key)}" ${!item.disable ? 'checked' : ''} title="启用/停用" />
-                          <button type="button" class="st-pw-mode-tag ${modeClass} st-pw-wb-toggle-constant" data-entry-key="${escapeAttr(item._key)}" title="点击切换常驻 / 关键词触发">
+                          <input data-stn-part="check" type="checkbox" class="st-pw-wb-toggle-enable" data-entry-key="${escapeAttr(item._key)}" ${!item.disable ? 'checked' : ''} title="启用/停用" />
+                          <button type="button" data-stn-action="choice" aria-pressed="${!!item.constant}" class="st-pw-mode-tag ${modeClass} st-pw-wb-toggle-constant" data-entry-key="${escapeAttr(item._key)}" title="点击切换常驻 / 关键词触发">
                             <span class="st-pw-dot"></span>${modeLabel}
                           </button>
                           <div class="st-pw-wb-row-title st-pw-wb-expand-trigger" data-entry-key="${escapeAttr(item._key)}">
@@ -5494,10 +5430,10 @@ function renderWorldbookInspectorContent(modal, worldbookName, worldData) {
                                   <textarea class="text_pole st-pw-edit-content" rows="6">${sanitizeHtml(item.content)}</textarea>
                                 </div>
                                 <div class="st-pw-editor-footer">
-                                  <button type="button" class="menu_button st-pw-delete-entry-btn" data-entry-key="${escapeAttr(item._key)}">
+                                  <button data-stn-intent="delete" type="button" class="menu_button st-pw-delete-entry-btn" data-entry-key="${escapeAttr(item._key)}">
                                     删除条目
                                   </button>
-                                  <button type="button" class="menu_button st-pw-primary-btn st-pw-save-entry-btn" data-entry-key="${escapeAttr(item._key)}">
+                                  <button data-stn-intent="save" type="button" class="menu_button st-pw-primary-btn st-pw-save-entry-btn" data-entry-key="${escapeAttr(item._key)}">
                                     保存修改
                                   </button>
                                 </div>
@@ -5518,36 +5454,36 @@ function renderWorldbookInspectorContent(modal, worldbookName, worldData) {
       return;
     }
     modal.innerHTML = `
-      <div class="st-pw-wb-dialog" role="dialog" aria-modal="true">
+      <div data-stn-part="dialog" data-stn-dialog="picker" class="st-pw-wb-dialog" role="dialog" aria-modal="true">
         <div class="st-pw-modal-header">
           <div class="st-pw-header-left">
             <span class="st-pw-modal-title">${sanitizeHtml(worldbookName)}</span>
             <span class="st-pw-header-meta">${enabledCount} / ${allEntries.length} 启用</span>
           </div>
           <div class="st-pw-modal-header-actions">
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-jump-host-btn" title="在酒馆原生世界书面板中打开">
+            <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-wb-jump-host-btn" title="在酒馆原生世界书面板中打开">
               <i class="fa-solid fa-arrow-up-right-from-square"></i> 原生编辑器
             </button>
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-add-entry-btn">
+            <button data-stn-intent="create" type="button" class="menu_button st-pw-mini-btn st-pw-wb-add-entry-btn">
               <i class="fa-solid fa-plus"></i> 新建条目
             </button>
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-close-wb-modal" title="关闭">
+            <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-close-wb-modal" title="关闭">
               <i class="fa-solid fa-xmark"></i> 关闭
             </button>
           </div>
         </div>
 
         <div class="st-pw-wb-toolbar">
-          <input type="search" autocomplete="off" class="text_pole st-pw-wb-search-input st-pw-themed-search" placeholder="搜索标题、关键词或内容…" value="${escapeAttr(searchFilter)}" />
-          <div class="st-pw-wb-filter-tabs">
+          <input data-stn-part="search" type="search" autocomplete="off" class="text_pole st-pw-wb-search-input st-pw-themed-search" placeholder="搜索标题、关键词或内容…" value="${escapeAttr(searchFilter)}" />
+          <div data-stn-part="segments" class="st-pw-wb-filter-tabs">
             <button type="button" class="st-pw-filter-pill ${statusFilter === 'all' ? 'active' : ''}" data-filter="all">全部 (${allEntries.length})</button>
             <button type="button" class="st-pw-filter-pill ${statusFilter === 'constant' ? 'active' : ''}" data-filter="constant">常驻 (${constantCount})</button>
             <button type="button" class="st-pw-filter-pill ${statusFilter === 'keyword' ? 'active' : ''}" data-filter="keyword">关键词 (${keywordCount})</button>
             <button type="button" class="st-pw-filter-pill ${statusFilter === 'disabled' ? 'active' : ''}" data-filter="disabled">停用 (${disabledCount})</button>
           </div>
           <div class="st-pw-wb-bulk-btns">
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-enable-all">全开</button>
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-wb-disable-all">全关</button>
+            <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-wb-enable-all">全开</button>
+            <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-wb-disable-all">全关</button>
           </div>
         </div>
 
@@ -5895,6 +5831,7 @@ function openWardrobeModal(initialAvatarId = null) {
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'stm_pw_wardrobe_modal';
+    modal.dataset.stnPart = 'overlay';
     modal.className = 'st-pw-modal-backdrop';
     document.body.appendChild(modal);
   }
@@ -5912,10 +5849,10 @@ function renderWardrobeBulkHeader() {
       <button type="button" class="st-pw-multi-select-visible" title="全选当前列表中的可见人设">全选</button>
       <button type="button" class="st-pw-multi-invert-visible" title="反选当前列表中的可见人设">反选</button>
       <button type="button" class="st-pw-multi-clear" ${state.multiSelectedIds.size ? '' : 'disabled'}>清空</button>
-      <button type="button" class="st-pw-multi-exit">完成</button>
+      <button type="button" data-stn-action="tool" class="st-pw-multi-exit">完成</button>
     </div>
   </div><div class="st-pw-bulk-search">
-    <input type="text" id="st_pw_search_input" class="text_pole st-pw-sidebar-search st-pw-themed-search" aria-label="搜索要勾选的人设"
+    <input data-stn-part="search" type="text" id="st_pw_search_input" class="text_pole st-pw-sidebar-search st-pw-themed-search" aria-label="搜索要勾选的人设"
       placeholder="搜索要勾选的人设…" value="${escapeAttr(state.searchQuery)}" autocomplete="off" />
   </div>`;
 }
@@ -5937,14 +5874,14 @@ function renderWardrobeBulkFooter(settings, hostChars, currentCharName, availabl
     + option('__clear_all_chars__', '清空所选的角色绑定');
   const bookOptions = availableBooks.map(b => option(b, '设为主书：' + b)).join('')
     + option('__clear_book__', '解绑主世界书');
-  return `<footer class="st-pw-bulk-footer" aria-label="批量操作">
+  return `<footer data-stn-part="action-dock" class="st-pw-bulk-footer" aria-label="批量操作">
     ${pickerButton('group', 'folder', '分组')}
     ${pickerButton('character', 'link', '绑卡')}
-    ${action('file-export', '导出', 'st-pw-multi-export', disabled)}
-    ${action('trash-can', '删除', 'st-pw-multi-delete st-pw-danger', disabled)}
+    ${action('file-export', '导出', 'st-pw-multi-export', `data-stn-intent="export" ${disabled}`)}
+    ${action('trash-can', '删除', 'st-pw-multi-delete st-pw-danger', `data-stn-intent="delete" ${disabled}`)}
     <details class="st-pw-action-menu st-pw-quiet-menu st-pw-bulk-menu">
       <summary aria-label="更多"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i><span>更多</span></summary>
-      <div class="st-pw-action-menu-items"><span class="st-pw-menu-section">更多批量操作</span>
+      <div data-stn-part="menu" class="st-pw-action-menu-items"><span class="st-pw-menu-section">更多批量操作</span>
         ${pickerButton('book', 'book-open', '批量设世界书')}
         ${action('star', '批量收藏', 'st-pw-multi-fav-on', disabled)}
         ${action('star-half-stroke', '批量取消收藏', 'st-pw-multi-fav-off', disabled)}
@@ -5966,15 +5903,15 @@ function renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, avai
       <div class="st-pw-multi-bar-top">
         <span class="st-pw-multi-count">已选 <strong class="st-pw-multi-count-num">${selectedCount}</strong> 项</span>
         <div class="st-pw-multi-quick-btns">
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-multi-select-visible" title="全选当前列表中的所有可见人设（配合搜索框使用更高效）">全选当前</button>
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-multi-invert-visible" title="反选当前列表中的可见人设">反选</button>
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-multi-clear" ${disAttr}>清空</button>
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-multi-exit">退出</button>
+          <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-multi-select-visible" title="全选当前列表中的所有可见人设（配合搜索框使用更高效）">全选当前</button>
+          <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-multi-invert-visible" title="反选当前列表中的可见人设">反选</button>
+          <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-multi-clear" ${disAttr}>清空</button>
+          <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-multi-exit">退出</button>
         </div>
       </div>
 
       <div class="st-pw-multi-bar-actions">
-        <select class="text_pole st-pw-multi-select-ctrl st-pw-multi-group-select" ${disAttr} title="将已勾选的 User 一次性批量加入或移出分组（支持同时属于多个分组）">
+        <select data-stn-part="field" class="text_pole st-pw-multi-select-ctrl st-pw-multi-group-select" ${disAttr} title="将已勾选的 User 一次性批量加入或移出分组（支持同时属于多个分组）">
           <option value="">批量分组操作…</option>
           ${(settings.groups || [])
             .map((g) => `<option value="add:${escapeAttr(g)}">加入分组：${sanitizeHtml(g)}</option>`)
@@ -5988,7 +5925,7 @@ function renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, avai
           <option value="__ungroup__">— 清空所选的全部自定义分组 —</option>
         </select>
 
-        <select class="text_pole st-pw-multi-select-ctrl st-pw-multi-char-select" ${disAttr} title="将已勾选的 User 一次性绑定到角色卡或清空绑定">
+        <select data-stn-part="field" class="text_pole st-pw-multi-select-ctrl st-pw-multi-char-select" ${disAttr} title="将已勾选的 User 一次性绑定到角色卡或清空绑定">
           <option value="">批量角色绑定…</option>
           ${
             currentCharName
@@ -6003,7 +5940,7 @@ function renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, avai
           <option value="__clear_all_chars__">— 清空所选的全部角色绑定 —</option>
         </select>
 
-        <select class="text_pole st-pw-multi-select-ctrl st-pw-multi-book-select" ${disAttr} title="为已勾选的 User 批量设置或解绑主世界书">
+        <select data-stn-part="field" class="text_pole st-pw-multi-select-ctrl st-pw-multi-book-select" ${disAttr} title="为已勾选的 User 批量设置或解绑主世界书">
           <option value="">批量设世界书…</option>
           ${availableBooks
             .map((b) => `<option value="${escapeAttr(b)}">设为主书：${sanitizeHtml(b)}</option>`)
@@ -6011,16 +5948,16 @@ function renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, avai
           <option value="__clear_book__">— 解绑主世界书 —</option>
         </select>
 
-        <button type="button" class="menu_button st-pw-mini-btn st-pw-multi-fav-on" ${disAttr} title="批量设为收藏">
+        <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-multi-fav-on" ${disAttr} title="批量设为收藏">
           <i class="fa-solid fa-star"></i> 收藏
         </button>
-        <button type="button" class="menu_button st-pw-mini-btn st-pw-multi-fav-off" ${disAttr} title="批量取消收藏">
+        <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-multi-fav-off" ${disAttr} title="批量取消收藏">
           <i class="fa-solid fa-star"></i> 取消收藏
         </button>
-        <button type="button" class="menu_button st-pw-mini-btn st-pw-multi-export" ${disAttr} title="将已勾选的多个 User（含头像、描述、随身设定、状态快照）一键打包导出为分享包">
+        <button data-stn-intent="export" type="button" class="menu_button st-pw-mini-btn st-pw-multi-export" ${disAttr} title="将已勾选的多个 User（含头像、描述、随身设定、状态快照）一键打包导出为分享包">
           <i class="fa-solid fa-file-export"></i> 导出分享包
         </button>
-        <button type="button" class="menu_button st-pw-mini-btn st-pw-multi-delete" ${disAttr} title="批量删除已勾选人设（自动保护当前使用中人设与系统默认人设）">
+        <button data-stn-intent="delete" type="button" class="menu_button st-pw-mini-btn st-pw-multi-delete" ${disAttr} title="批量删除已勾选人设（自动保护当前使用中人设与系统默认人设）">
           <i class="fa-solid fa-trash-can"></i> 删除
         </button>
       </div>
@@ -6046,7 +5983,7 @@ function renderPersonaRowHtml(p, selectedAvatarId, { currentGroupName = '', rowT
     <div class="st-pw-persona-item ${isMulti ? 'is-multi-mode' : ''} ${isMultiChecked ? 'is-multi-checked' : ''} ${isSelected ? 'is-selected' : ''} ${p.isActive ? 'is-active-user' : ''}" data-avatar-id="${escapeAttr(p.avatarId)}">
       ${
         isMulti
-          ? `<input type="checkbox" class="st-pw-multi-check" data-avatar-id="${escapeAttr(p.avatarId)}" ${isMultiChecked ? 'checked' : ''} aria-label="勾选 ${escapeAttr(p.name)}" />`
+          ? `<input data-stn-part="check" type="checkbox" class="st-pw-multi-check" data-avatar-id="${escapeAttr(p.avatarId)}" ${isMultiChecked ? 'checked' : ''} aria-label="勾选 ${escapeAttr(p.name)}" />`
           : ''
       }
       <img class="st-pw-item-avatar b-loaded loaded ${isPendingPlaceholder ? 'st-pw-placeholder-pending' : ''}" src="${escapeAttr(p.avatarUrl)}" data-real-src="${escapeAttr(p.avatarUrl)}" data-no-lazy="1" data-loaded="true" data-avatar-id="${escapeAttr(p.avatarId)}" data-fallback-src="${escapeAttr(fallbackAvatarUrl)}" decoding="async" alt="" />
@@ -6054,9 +5991,9 @@ function renderPersonaRowHtml(p, selectedAvatarId, { currentGroupName = '', rowT
         <div class="st-pw-item-title-line">
           <span class="st-pw-item-name" title="${escapeAttr(p.name)}">${sanitizeHtml(p.name)}</span>
           ${p.isActive && rowTools ? '<span class="st-pw-row-current" style="display:var(--st-pw-row-tools,none)">使用中</span>' : ''}
-          ${p.title ? `<span class="st-pw-tiny-tag" title="人设称号/副标题：${escapeAttr(p.title)}">${sanitizeHtml(p.title)}</span>` : ''}
+          ${p.title ? `<span data-stn-part="badge" class="st-pw-tiny-tag" title="人设称号/副标题：${escapeAttr(p.title)}">${sanitizeHtml(p.title)}</span>` : ''}
           ${renderPersonaGroupTagsHtml(p.meta, { excludeGroup: currentGroupName, maxVisible: 1 })}
-          ${p.isLukerCharacterOnly ? `<span class="st-pw-tiny-tag" title="Luker 角色卡专属人设 (Character Only)">卡内专属</span>` : ''}
+          ${p.isLukerCharacterOnly ? `<span data-stn-part="badge" class="st-pw-tiny-tag" title="Luker 角色卡专属人设 (Character Only)">卡内专属</span>` : ''}
         </div>
         <div class="st-pw-item-sub-line">
           ${
@@ -6085,7 +6022,7 @@ function renderPersonaRowHtml(p, selectedAvatarId, { currentGroupName = '', rowT
         <button type="button" class="st-pw-row-edit" aria-label="编辑人设：${escapeAttr(p.name)}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
         ${renderWardrobeMenu('人设操作：' + p.name, `
           <button type="button" class="st-pw-row-favorite"><i class="fa-solid fa-star" aria-hidden="true"></i><span>${p.meta.favorite ? '取消收藏' : '收藏人设'}</span></button>
-          <button type="button" class="st-pw-copy-persona-file" data-avatar-id="${escapeAttr(p.avatarId)}"><i class="fa-solid fa-clipboard" aria-hidden="true"></i><span>复制文件名</span></button>
+          <button data-stn-intent="copy" type="button" class="st-pw-copy-persona-file" data-avatar-id="${escapeAttr(p.avatarId)}"><i class="fa-solid fa-clipboard" aria-hidden="true"></i><span>复制文件名</span></button>
           <button type="button" class="st-pw-row-edit"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>编辑人设</span></button>`)}
       </div>`}
       <div class="st-pw-item-actions">
@@ -6094,10 +6031,10 @@ function renderPersonaRowHtml(p, selectedAvatarId, { currentGroupName = '', rowT
         </button>
         ${
           p.isActive
-            ? `<span class="st-pw-active-label">当前</span>`
+            ? `<span data-stn-part="badge" class="st-pw-active-label">当前</span>`
             : isMulti
               ? ''
-              : `<button type="button" class="menu_button st-pw-mini-btn st-pw-use-persona-btn" data-avatar-id="${escapeAttr(p.avatarId)}"><span style="display:var(--pw-use-original,inline)">使用</span><span style="display:var(--pw-use-switch,none)">切换</span></button>`
+              : `<button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-use-persona-btn" data-avatar-id="${escapeAttr(p.avatarId)}"><span style="display:var(--pw-use-original,inline)">使用</span><span style="display:var(--pw-use-switch,none)">切换</span></button>`
         }
       </div>
     </div>
@@ -6135,7 +6072,7 @@ function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungro
   if (compact) {
     const tile = (id, label, count) => `<button type="button" class="st-pw-filter-pill ${state.activeFilter === id ? 'active' : ''}"
       data-filter="${id}" aria-pressed="${state.activeFilter === id}"><span>${label}</span><small>${count}</small></button>`;
-    return `<div class="st-pw-group-tabs st-pw-four-filters">
+    return `<div data-stn-part="segments" class="st-pw-group-tabs st-pw-four-filters">
       ${tile('all', '全部', personas.length)}
       ${tile('global', '全局', globalCount)}
       ${tile('dedicated', '卡内专属', dedicatedCount)}
@@ -6158,7 +6095,7 @@ function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungro
     (!currentCharGroup || state.activeFilter !== currentCharGroup.id);
 
   return `
-    <div class="st-pw-group-tabs">
+    <div data-stn-part="segments" class="st-pw-group-tabs">
       <button type="button" class="st-pw-filter-pill ${state.activeFilter === 'all' ? 'active' : ''}" data-filter="all" title="所有去重后的真实人设总数">
         全部 (${personas.length})
       </button>
@@ -6207,7 +6144,7 @@ function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungro
               )
               .join('')
           : `
-            <select class="text_pole st-pw-char-filter-select ${isOtherCharFilterSelected ? 'is-active-select' : ''}" title="按绑定角色筛选 User（避免大量连线角色撑满屏幕）">
+            <select data-stn-part="filter" class="text_pole st-pw-char-filter-select ${isOtherCharFilterSelected ? 'is-active-select' : ''}" title="按绑定角色筛选 User（避免大量连线角色撑满屏幕）">
               <option value="all">按角色筛选 (${characterGroups.length})…</option>
               ${characterGroups
                 .map(
@@ -6240,7 +6177,7 @@ function renderFilterPillsBarHtml(personas, characterGroups, customGroups, ungro
             .join('');
         }
         return `
-          <select class="text_pole st-pw-char-filter-select st-pw-group-filter-select ${isGroupFilterActive ? 'is-active-select' : ''}" title="按自定义大类或子分组筛选 User">
+          <select data-stn-part="filter" class="text_pole st-pw-char-filter-select st-pw-group-filter-select ${isGroupFilterActive ? 'is-active-select' : ''}" title="按自定义大类或子分组筛选 User">
             <option value="all">按分组筛选 (${customGroups.length})…</option>
             ${groupNodes
               .map((node) => {
@@ -6280,7 +6217,7 @@ function renderWardrobeFilterPicker(kind, label, value, choices) {
   const chosen = choices.find(option => option.id === value) || choices[0];
   return `<div class="st-pw-choice-field">
     <span class="st-pw-choice-label">${sanitizeHtml(label)}</span>
-    <button type="button" class="st-pw-picker-trigger st-pw-open-filter-picker"
+    <button type="button" data-stn-part="filter" class="st-pw-picker-trigger st-pw-open-filter-picker"
       data-pw-filter-picker="${kind}" data-pw-filter-selected="${escapeAttr(chosen.id)}"
       aria-label="${escapeAttr(label + '：' + chosen.label)}" aria-haspopup="dialog">
       <span>${sanitizeHtml(chosen.label)}</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
@@ -6303,9 +6240,9 @@ function renderWardrobeFilterMenu(personas, characterGroups, customGroups, ungro
       : [{ id: node.sectionId, label: node.parentName + ' · 全部 (' + node.uniqueCount + ')' },
          ...node.children.map(child => ({ id: child.group.id, label: '　├ ' + child.childName + ' (' + child.group.members.length + ')' }))])];
   return `<details class="st-pw-action-menu st-pw-quiet-menu st-pw-filter-menu ${activeExtra ? 'is-filtering' : ''}">
-    <summary class="st-pw-quiet-icon st-pw-filter-trigger" aria-label="筛选"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>筛选</span></summary>
-    <div class="st-pw-action-menu-items st-pw-filter-card">
-      <div class="st-pw-filter-heading"><strong>更多筛选</strong><button type="button" class="st-pw-filter-pill st-pw-filter-reset" data-filter="all">重置</button></div>
+    <summary data-stn-part="filter" class="st-pw-quiet-icon st-pw-filter-trigger" aria-label="筛选"><i class="fa-solid fa-filter" aria-hidden="true"></i><span>筛选</span></summary>
+    <div data-stn-part="menu" class="st-pw-action-menu-items st-pw-filter-card">
+      <div class="st-pw-filter-heading"><strong>更多筛选</strong><button data-stn-intent="reset" type="button" class="st-pw-filter-pill st-pw-filter-reset" data-filter="all">重置</button></div>
       <div class="st-pw-filter-field"><span>快捷标签</span><div class="st-pw-filter-chips">
         ${chip('fav', '<i class="fa-solid fa-star" aria-hidden="true"></i> 收藏', personas.filter(p => p.meta.favorite).length)}
         ${chip('ungrouped', '未分组', ungroupedMembers.length)}
@@ -6316,10 +6253,10 @@ function renderWardrobeFilterMenu(personas, characterGroups, customGroups, ungro
   </details>`;
 }
 
-function renderWardrobeMenu(label, content, trigger = '') {
+function renderWardrobeMenu(label, content, trigger = '', intent = '') {
   return `<details class="st-pw-action-menu st-pw-quiet-menu">
-    <summary class="${trigger ? 'menu_button st-pw-mini-btn st-pw-primary-btn' : 'st-pw-quiet-icon'}" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}">${trigger || '<i class="fa-solid fa-ellipsis" aria-hidden="true"></i>'}</summary>
-    <div class="st-pw-action-menu-items">${content}</div>
+    <summary${intent ? ` data-stn-intent="${intent}"` : ''} class="${trigger ? 'menu_button st-pw-mini-btn st-pw-primary-btn' : 'st-pw-quiet-icon'}" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}">${trigger || '<i class="fa-solid fa-ellipsis" aria-hidden="true"></i>'}</summary>
+    <div data-stn-part="menu" class="st-pw-action-menu-items">${content}</div>
   </details>`;
 }
 
@@ -6328,20 +6265,20 @@ function renderWardrobeGroupOrder(customGroups, parent) {
   const hierarchy = buildCustomGroupHierarchy(customGroups);
   const root = hierarchy.find(node => node.kind === 'parent' && node.parentName === parent);
   const move = (name, direction, label, icon, enabled, isTop) =>
-    `<button type="button" class="st-pw-quiet-icon ${isTop ? 'st-pw-move-parent-group-btn' : 'st-pw-move-group-btn'}"
+    `<button data-stn-intent="move" data-stn-part="icon" type="button" class="st-pw-quiet-icon ${isTop ? 'st-pw-move-parent-group-btn' : 'st-pw-move-group-btn'}"
       ${isTop ? 'data-parent-name' : 'data-group-name'}="${escapeAttr(name)}" data-move-dir="${direction}"
       aria-label="${escapeAttr(label + ' ' + name)}" title="${label}" ${enabled ? '' : 'disabled'}><i class="fa-solid fa-${icon}" aria-hidden="true"></i></button>`;
   const row = ({ name, label, count, index, total, isTop, group, children }) => {
     const icon = group?.isSameNameGroup ? 'fa-solid fa-user-group' : 'fa-regular fa-folder';
-    return `<div class="st-pw-folder-section st-pw-reorder-unit" data-pw-order-name="${escapeAttr(name)}">
+    return `<div data-stn-frame="none" class="st-pw-folder-section st-pw-reorder-unit" data-pw-order-name="${escapeAttr(name)}">
       <div class="st-pw-folder-header">
         <button type="button" class="st-pw-folder-title-wrap st-pw-drag-group"
           title="拖动以调整顺序，也可用方向键" aria-label="${escapeAttr('拖动 ' + label)}">
           <span class="st-pw-drag-dots" aria-hidden="true">⠿</span><i class="${icon} st-pw-folder-icon" aria-hidden="true"></i>
           <span class="st-pw-folder-name">${sanitizeHtml(label)}</span>
           <span class="st-pw-folder-count">${count}</span>
-          ${group?.isSameNameGroup ? '<span class="st-pw-tiny-tag st-pw-samename-tag">同名</span>' : ''}
-          ${children ? `<span class="st-pw-tiny-tag">${children}子组</span>` : ''}
+          ${group?.isSameNameGroup ? '<span data-stn-part="badge" class="st-pw-tiny-tag st-pw-samename-tag">同名</span>' : ''}
+          ${children ? `<span data-stn-part="badge" class="st-pw-tiny-tag">${children}子组</span>` : ''}
         </button>
         <div class="st-pw-folder-actions st-pw-sort-arrows">
           ${move(name, 'top', '置顶', 'angles-up', index > 0, isTop)}
@@ -6358,9 +6295,9 @@ function renderWardrobeGroupOrder(customGroups, parent) {
     row({ name: node.key, label: node.key, count: node.uniqueCount, index, total: hierarchy.length,
       group: node.kind === 'leaf' ? node.group : node.directGroup, children: node.children?.length, isTop: true })
   );
-  return `<section class="st-pw-reorder-body" aria-label="调整分组顺序" data-pw-order-parent="${escapeAttr(root?.parentName || '')}">
+  return `<section data-stn-frame="card" class="st-pw-reorder-body" aria-label="调整分组顺序" data-pw-order-parent="${escapeAttr(root?.parentName || '')}">
     <header class="st-pw-reorder-head"><strong>${root ? sanitizeHtml(root.parentName) + ' · 子组顺序' : '调整分组顺序'}</strong>
-      <button type="button" class="menu_button st-pw-mini-btn st-pw-primary-btn st-pw-finish-reorder">完成</button>
+      <button type="button" data-stn-action="primary" class="menu_button st-pw-mini-btn st-pw-primary-btn st-pw-finish-reorder">完成</button>
     </header>
     <div class="st-pw-reorder-rows">${rows.join('') || '<p class="st-pw-muted-hint">还没有可调整的分组。</p>'}</div>
   </section>`;
@@ -6465,12 +6402,12 @@ function renderWardrobeListPrefs(settings, addGroupBtnCls, compact = false) {
     { id: 'fav', label: '收藏优先' }, { id: 'name', label: '名称 A-Z' },
   ];
   const inlineSort = `<details class="st-pw-action-menu st-pw-quiet-menu st-pw-inline-sort">
-    <summary aria-label="人设排序">${sanitizeHtml(sortChoices.find(x => x.id === sortBy)?.label || '默认排序')}<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
-    <div class="st-pw-action-menu-items">${sortChoices.map(x => `<button type="button" data-pw-sort-choice="${x.id}" aria-pressed="${x.id === sortBy}">${x.label}</button>`).join('')}</div>
+    <summary data-stn-part="filter" aria-label="人设排序">${sanitizeHtml(sortChoices.find(x => x.id === sortBy)?.label || '默认排序')}<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+    <div data-stn-part="menu" class="st-pw-action-menu-items">${sortChoices.map(x => `<button data-stn-part="option" type="button" data-pw-sort-choice="${x.id}" aria-pressed="${x.id === sortBy}">${x.label}</button>`).join('')}</div>
   </details>`;
   return `
-    <div class="st-pw-list-prefs-bar">
-      ${compact ? inlineSort : `<select class="text_pole st-pw-sort-select" title="选择人设排序方式">
+    <div class="st-pw-list-prefs-bar" ${compact ? 'data-stn-frame="head"' : ''}>
+      ${compact ? inlineSort : `<select data-stn-part="filter" class="text_pole st-pw-sort-select" title="选择人设排序方式">
         <option value="default" ${sortBy === 'default' ? 'selected' : ''}>排序：默认</option>
         <option value="recent" ${sortBy === 'recent' ? 'selected' : ''}>排序：最近使用</option>
         <option value="duration" ${sortBy === 'duration' ? 'selected' : ''}>排序：聊天时长</option>
@@ -6478,12 +6415,12 @@ function renderWardrobeListPrefs(settings, addGroupBtnCls, compact = false) {
         <option value="fav" ${sortBy === 'fav' ? 'selected' : ''}>排序：收藏优先</option>
         <option value="name" ${sortBy === 'name' ? 'selected' : ''}>排序：名称 A-Z</option>
       </select>`}
-      <div class="st-pw-view-seg" role="group" aria-label="列表视图切换">
+      <div data-stn-part="segments" class="st-pw-view-seg" role="group" aria-label="列表视图切换">
         <button type="button" class="st-pw-view-seg-btn ${viewMode === 'standard' ? 'active' : ''}" data-view-mode="standard" title="标准卡片"><i class="fa-solid fa-bars"></i></button>
         <button type="button" class="st-pw-view-seg-btn ${viewMode === 'compact' ? 'active' : ''}" data-view-mode="compact" title="紧凑单行"><i class="fa-solid fa-grip-lines"></i></button>
         <button type="button" class="st-pw-view-seg-btn ${viewMode === 'grid' ? 'active' : ''}" data-view-mode="grid" title="头像宫格"><i class="fa-solid fa-border-all"></i></button>
       </div>
-      <button type="button" class="menu_button st-pw-mini-btn ${addGroupBtnCls}" title="新建自定义分组">
+      <button data-stn-intent="create" type="button" class="menu_button st-pw-mini-btn ${addGroupBtnCls}" title="新建自定义分组">
         + 新建组
       </button>
     </div>
@@ -6521,7 +6458,7 @@ function renderLeftHeaderControlsHtml({
               <i class="fa-solid fa-bell"></i> 检测到 User 人设管理有新版本
             </span>
             <div class="st-pw-update-banner-actions">
-              <button type="button" class="menu_button st-pw-mini-btn st-pw-primary-btn st-pw-do-self-update-btn" ${state.isUpdatingExtension ? 'disabled' : ''}>
+              <button type="button" data-stn-action="primary" class="menu_button st-pw-mini-btn st-pw-primary-btn st-pw-do-self-update-btn" ${state.isUpdatingExtension ? 'disabled' : ''}>
                 <i class="fa-solid fa-${state.isUpdatingExtension ? 'spinner fa-spin' : 'cloud-arrow-down'}"></i>
                 ${state.isUpdatingExtension ? '更新中…' : '一键更新'}
               </button>
@@ -6535,37 +6472,37 @@ function renderLeftHeaderControlsHtml({
     }
     <div class="st-pw-inline-left-top">
       <input type="text" id="${escapeAttr(searchId)}" data-stn-part="search" class="text_pole st-pw-sidebar-search st-pw-themed-search" placeholder="搜索人设、分组、世界书…" value="${escapeAttr(state.searchQuery)}" autocomplete="off" />
-      <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-multi-btn ${state.multiSelectMode ? 'is-active-mode' : ''}" title="开启多选模式，批量移入分组、绑卡、绑世界书、导出分享包或删除">
+      <button type="button" data-stn-action="choice" aria-pressed="${!!state.multiSelectMode}" class="menu_button st-pw-mini-btn st-pw-toggle-multi-btn ${state.multiSelectMode ? 'is-active-mode' : ''}" title="开启多选模式，批量移入分组、绑卡、绑世界书、导出分享包或删除">
         ${state.multiSelectMode ? `完成${state.multiSelectedIds.size > 0 ? ` (${state.multiSelectedIds.size})` : ''}` : '多选'}
       </button>
       <details class="st-pw-action-menu">
-        <summary class="menu_button st-pw-mini-btn st-pw-primary-btn" title="新建人设">+ 新建</summary>
-        <div class="st-pw-action-menu-items">
-          <button type="button" class="menu_button st-pw-mini-btn ${createBtnCls}">空白人设</button>
-          <button type="button" class="menu_button st-pw-mini-btn ${uploadBtnCls}">用头像新建</button>
+        <summary data-stn-intent="create" class="menu_button st-pw-mini-btn st-pw-primary-btn" title="新建人设">+ 新建</summary>
+        <div data-stn-part="menu" class="st-pw-action-menu-items">
+          <button data-stn-intent="create" data-stn-part="menu-item" type="button" class="menu_button st-pw-mini-btn ${createBtnCls}">空白人设</button>
+          <button data-stn-intent="create" data-stn-part="menu-item" type="button" class="menu_button st-pw-mini-btn ${uploadBtnCls}">用头像新建</button>
         </div>
       </details>
-      <button type="button" class="menu_button st-pw-mini-btn st-pw-import-share-pack-btn" title="导入人设分享包或酒馆人设备份，支持多选 JSON、ZIP、RAR">
+      <button data-stn-intent="import" type="button" class="menu_button st-pw-mini-btn st-pw-import-share-pack-btn" title="导入人设分享包或酒馆人设备份，支持多选 JSON、ZIP、RAR">
         <i class="fa-solid fa-file-import" aria-hidden="true"></i> 导入
       </button>
     </div>
 
     <div class="st-pw-list-tools">
       <div class="st-pw-list-tools-buttons">
-      <button type="button" class="menu_button st-pw-mini-btn st-pw-scan-history-btn" ${state.isScanningHistory ? 'disabled' : ''} title="扫描全部历史聊天存档的使用时长与场次">
+      <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-scan-history-btn" ${state.isScanningHistory ? 'disabled' : ''} title="扫描全部历史聊天存档的使用时长与场次">
         <i class="fa-solid fa-${state.isScanningHistory ? 'spinner fa-spin' : 'chart-simple'}"></i> ${state.isScanningHistory ? sanitizeHtml(state.scanProgressText || '扫描中…') : '扫描统计'}
       </button>
-      <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-samename-btn ${settings.autoGroupSameName ? 'is-active-mode' : ''}" title="开启后，名字相同的多个人设（≥2 个同名）将自动归为一组">
+      <button type="button" data-stn-action="choice" aria-pressed="${!!settings.autoGroupSameName}" class="menu_button st-pw-mini-btn st-pw-toggle-samename-btn ${settings.autoGroupSameName ? 'is-active-mode' : ''}" title="开启后，名字相同的多个人设（≥2 个同名）将自动归为一组">
         <i class="fa-solid fa-user-group"></i> 同名成组${sameNameGroupCount > 0 ? ` (${sameNameGroupCount})` : ''}
       </button>
-      <button type="button" class="menu_button st-pw-mini-btn st-pw-fold-all-btn">全部收起</button>
-      <button type="button" class="menu_button st-pw-mini-btn st-pw-sync-cloud-avatars-btn" title="同步刷新图床或云端头像缓存">
+      <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-fold-all-btn">全部收起</button>
+      <button data-stn-intent="refresh" type="button" class="menu_button st-pw-mini-btn st-pw-sync-cloud-avatars-btn" title="同步刷新图床或云端头像缓存">
         刷新头像
       </button>
       ${
         isInline
           ? `
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-raw-list-btn" title="切换到酒馆原生平铺列表">
+            <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-toggle-raw-list-btn" title="切换到酒馆原生平铺列表">
               原生列表
             </button>
           `
@@ -6573,7 +6510,7 @@ function renderLeftHeaderControlsHtml({
       }
     </div>
     <div class="st-pw-sidebar-create-bar">
-      <select id="${escapeAttr(charSelectId)}" class="text_pole st-pw-flex-select" title="选一个角色卡，把多个人设绑到它下面自动归为一组">
+      <select data-stn-part="field" id="${escapeAttr(charSelectId)}" class="text_pole st-pw-flex-select" title="选一个角色卡，把多个人设绑到它下面自动归为一组">
         <option value="">+ 按角色绑一组人设…</option>
         ${
           currentCharName
@@ -6597,11 +6534,11 @@ function renderLeftHeaderControlsHtml({
   fragment.innerHTML = markup.slice(start);
   const from = selector => fragment.content.querySelector(selector)?.outerHTML || '';
   const icon = name => `<i class="fa-solid fa-${name}" aria-hidden="true"></i> `;
-  return markup.slice(0, start) + `<div class="st-pw-compact-search">
+  return markup.slice(0, start) + `<div data-stn-part="search-row" class="st-pw-compact-search">
       ${icon('magnifying-glass')}${from('.st-pw-sidebar-search')}
-      ${renderWardrobeMenu('新建菜单', `<button type="button" class="st-pw-open-weaver-btn"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>AI 编织人设 / NPC / 开场白</span></button>` + from('.' + createBtnCls) + from('.' + uploadBtnCls), '+ 新建')}
+      ${renderWardrobeMenu('新建菜单', `<button type="button" data-stn-action="tool" class="st-pw-open-weaver-btn"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>AI 编织人设 / NPC / 开场白</span></button>` + from('.' + createBtnCls) + from('.' + uploadBtnCls), '+ 新建', 'create')}
     </div>
-    <div class="st-pw-home-quick-actions">
+    <div data-stn-part="tools" class="st-pw-home-quick-actions">
       ${from('.st-pw-import-share-pack-btn')}
       ${from('.st-pw-toggle-multi-btn').replace('>\n        ', '>\n        ' + icon('square-check'))}
       ${filterMenu}
@@ -6610,26 +6547,26 @@ function renderLeftHeaderControlsHtml({
         <button type="button" class="st-pw-toggle-samename-btn ${settings.autoGroupSameName ? 'is-active-mode' : ''}" aria-pressed="${Boolean(settings.autoGroupSameName)}">
           ${icon('user-group')}<span>同名成组</span>${sameNameGroupCount ? `<small>${sameNameGroupCount}</small>` : ''}
         </button>
-        <button type="button" class="st-pw-open-character-picker" ${hostChars.length ? '' : 'disabled'}>
+        <button type="button" data-stn-part="field" class="st-pw-open-character-picker" ${hostChars.length ? '' : 'disabled'}>
           ${icon('link')}<span>按角色绑一组人设</span>${icon('chevron-right')}
         </button>
         <button type="button" class="st-pw-fold-all-btn">${icon('arrows-up-down')}<span>全部收起</span></button>
         <button type="button" class="st-pw-open-reorder" ${customGroups.length ? '' : 'disabled'}>${icon('sort')}<span>调整分组顺序</span></button>
         <span class="st-pw-menu-section">数据维护</span>
-        <button type="button" class="st-pw-preview-active-prompt-btn">${icon('eye')}<span>生效预览</span></button>
+        <button type="button" data-stn-action="tool" class="st-pw-preview-active-prompt-btn">${icon('eye')}<span>生效预览</span></button>
         <button type="button" class="st-pw-scan-history-btn st-pw-home-scan-btn" ${state.isScanningHistory ? 'disabled' : ''}>${icon('chart-simple')}<span>扫描使用统计</span></button>
-        <button type="button" class="st-pw-sync-cloud-avatars-btn">${icon('rotate-right')}<span>刷新头像</span></button>
-        <button type="button" class="st-pw-open-native-persona-btn">${icon('arrow-up-right-from-square')}<span>酒馆原生人设面板</span></button>
+        <button data-stn-intent="refresh" type="button" class="st-pw-sync-cloud-avatars-btn">${icon('rotate-right')}<span>刷新头像</span></button>
+        <button type="button" data-stn-action="tool" class="st-pw-open-native-persona-btn">${icon('arrow-up-right-from-square')}<span>酒馆原生人设面板</span></button>
       `)}<span class="st-pw-scan-indicator" aria-hidden="true" hidden></span></div>
     </div>`;
 
 }
 
 function renderActivePersonaCard(persona) {
-  if (!persona) return '<div class="st-pw-active-banner">暂无生效人设，请从下方选择或新建</div>';
+  if (!persona) return '<div data-stn-frame="section" class="st-pw-active-banner">暂无生效人设，请从下方选择或新建</div>';
   const avatar = currentRotationImage({ kind: 'persona', id: persona.avatarId }) || persona.avatarUrl;
   const bio = wardrobeBioSnippet(persona.description) || '还没有人设描述，点此补充';
-  return `<button type="button" class="st-pw-active-banner st-pw-active-persona-link" data-avatar-id="${escapeAttr(persona.avatarId)}"
+  return `<button type="button" data-stn-frame="section" class="st-pw-active-banner st-pw-active-persona-link" data-avatar-id="${escapeAttr(persona.avatarId)}"
       aria-label="编辑当前人设：${escapeAttr(persona.name)}" aria-describedby="st_pw_active_bio">
     <img class="st-pw-active-avatar b-loaded loaded" src="${escapeAttr(avatar)}" alt="" decoding="async"
       data-no-lazy="1" data-loaded="true" data-real-src="${escapeAttr(avatar)}" data-avatar-id="${escapeAttr(persona.avatarId)}"
@@ -6726,12 +6663,12 @@ function renderWardrobeModalContent({ force = false, snapshot } = {}) {
   const compactActive = isEmbedded ? `${renderActivePersonaCard(activePersona)}
   ${activePersona?.lorebook || activeExtraBooks.length || activeTraits.length ? `<div class="st-pw-active-extras">
     ${activePersona?.lorebook ? `<span>世界书：${sanitizeHtml(activePersona.lorebook)}</span>
-      <button type="button" class="st-pw-act-popup-book" data-book="${escapeAttr(activePersona.lorebook)}">条目</button>
-      <button type="button" class="st-pw-act-jump-book" data-book="${escapeAttr(activePersona.lorebook)}">跳转</button>` : ''}
+      <button type="button" data-stn-action="tool" class="st-pw-act-popup-book" data-book="${escapeAttr(activePersona.lorebook)}">条目</button>
+      <button type="button" data-stn-action="tool" class="st-pw-act-jump-book" data-book="${escapeAttr(activePersona.lorebook)}">跳转</button>` : ''}
     ${activeExtraBooks.length || activeTraits.length ? `<span>附加书 ${activeExtraBooks.length} · 随身设定 ${activeTraits.length}</span>` : ''}
   </div>` : ''}` : '';
   const nextModalHtml = `
-    <div class="st-pw-wardrobe-dialog" role="dialog" aria-modal="true">
+    <div data-stn-part="dialog" data-stn-frame="viewport" class="st-pw-wardrobe-dialog" role="dialog" aria-modal="true">
       ${isEmbedded ? '' : `<div class="st-pw-modal-header">
         <div class="st-pw-header-left">
           ${isEmbedded ? '' : '<span class="st-pw-modal-title">人设管理</span>'}
@@ -6741,8 +6678,8 @@ function renderWardrobeModalContent({ force = false, snapshot } = {}) {
               ? `
                 <span class="st-pw-header-divider">·</span>
                 <span class="st-pw-header-meta">世界书：<strong>${sanitizeHtml(activePersona.lorebook)}</strong></span>
-                <button type="button" class="menu_button st-pw-mini-btn st-pw-act-popup-book" data-book="${escapeAttr(activePersona.lorebook)}">条目</button>
-                <button type="button" class="menu_button st-pw-mini-btn st-pw-act-jump-book" data-book="${escapeAttr(activePersona.lorebook)}">跳转</button>
+                <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-act-popup-book" data-book="${escapeAttr(activePersona.lorebook)}">条目</button>
+                <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-act-jump-book" data-book="${escapeAttr(activePersona.lorebook)}">跳转</button>
               `
               : ''
           }
@@ -6753,15 +6690,15 @@ function renderWardrobeModalContent({ force = false, snapshot } = {}) {
           }
         </div>
         <div class="st-pw-modal-header-actions">
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-preview-active-prompt-btn">生效预览</button>
-          ${isEmbedded ? '' : '<button type="button" class="menu_button st-pw-mini-btn st-pw-refresh-host-btn" title="同步列表"><i class="fa-solid fa-rotate"></i></button>'}
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-close-wardrobe-btn" title="关闭"><i class="fa-solid fa-xmark"></i> 关闭</button>
+          <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-preview-active-prompt-btn">生效预览</button>
+          ${isEmbedded ? '' : '<button data-stn-intent="refresh" data-stn-part="icon" type="button" class="menu_button st-pw-mini-btn st-pw-refresh-host-btn" title="同步列表"><i class="fa-solid fa-rotate"></i></button>'}
+          <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-close-wardrobe-btn" title="关闭"><i class="fa-solid fa-xmark"></i> 关闭</button>
         </div>
       </div>`}
 
       <div class="st-pw-workbench ${bulkMode ? 'st-pw-bulk-mode' : ''} ${useDetailPage ? 'st-pw-show-detail' : 'st-pw-show-list'}${inlineDetail ? ' st-pw-external-detail' : ''}"${state.desktopSidebarWidth ? ` style="--st-pw-sidebar-w:${state.desktopSidebarWidth}px"` : ''}>
         <aside class="st-pw-sidebar" tabindex="-1" aria-label="人设列表">
-          ${bulkMode ? renderWardrobeBulkHeader() : `${isEmbedded ? '<div class="st-pw-wardrobe-home-card">' + compactActive : ''}
+          ${bulkMode ? renderWardrobeBulkHeader() : `${isEmbedded ? '<div data-stn-frame="none" class="st-pw-wardrobe-home-card">' + compactActive : ''}
           ${renderLeftHeaderControlsHtml({
             mode: 'modal',
             compact: isEmbedded,
@@ -6786,7 +6723,7 @@ function renderWardrobeModalContent({ force = false, snapshot } = {}) {
           ${reordering || isEmbedded ? '' : renderMultiSelectToolbarHtml(settings, hostChars, currentCharName, availableBooks)}`}
 
           <!-- 分组树列表：同一角色下绑的多个 User 自动归在一组，自定义组也自动归在一组 -->
-          <div class="st-pw-persona-list is-view-${escapeAttr(bulkMode ? 'standard' : settings.viewMode || 'standard')}" ${reordering ? 'hidden' : ''}>
+          <div class="st-pw-persona-list is-view-${escapeAttr(bulkMode ? 'standard' : settings.viewMode || 'standard')}" ${reordering ? 'hidden' : isEmbedded ? (bulkMode ? 'data-stn-frame="card"' : 'data-stn-frame="body"') : ''}>
             ${buildGroupedTreeSectionsHtml(
               personas,
               selectedPersona?.avatarId,
@@ -6839,7 +6776,7 @@ function renderWardrobeModalContent({ force = false, snapshot } = {}) {
   if (selectedPersona && inline?.openAvatarRotation) {
     modal.querySelector('.st-pw-avatar-rotation-btn')?.addEventListener('click', () => {
       // 进入轮换池会卸载编辑器。只在这位人设有未保存的文字时拦住，不替用户自动保存。
-      const draft = state.wardrobeDraft;
+      const draft = state.wardrobeDrafts.get(selectedPersona.avatarId);
       if (draft?.id === selectedPersona.avatarId &&
           (draft.desc !== draft.saved.desc || draft.note !== draft.saved.note)) {
         toast('warning', '人设有改动，请先保存再设置头像轮换。');
@@ -6895,7 +6832,7 @@ function renderBatchChecklistHtml(targetType, targetName, allPersonas) {
                 : hasProfileGroup(p.meta, targetName);
             return `
               <label class="st-pw-batch-item">
-                <input type="checkbox" class="st-pw-batch-check" data-target-type="${escapeAttr(targetType)}" data-target-name="${escapeAttr(targetName)}" data-avatar-id="${escapeAttr(p.avatarId)}" ${isChecked ? 'checked' : ''} />
+                <input data-stn-part="check" type="checkbox" class="st-pw-batch-check" data-target-type="${escapeAttr(targetType)}" data-target-name="${escapeAttr(targetName)}" data-avatar-id="${escapeAttr(p.avatarId)}" ${isChecked ? 'checked' : ''} />
                 <span>${sanitizeHtml(p.name)}</span>
               </label>
             `;
@@ -6921,20 +6858,20 @@ function renderCustomGroupChipsHtml(persona, settings, compact = false) {
           : assignedGroups
               .map(
                 (gName) => `
-                  <span class="st-pw-char-chip st-pw-group-chip">
+                  <span data-stn-part="badge" class="st-pw-char-chip st-pw-group-chip">
                     <span class="st-pw-group-chip-jump" data-group="${escapeAttr(gName)}" title="点击在左侧筛选该分组下的所有 User"><i class="fa-solid fa-folder" style="opacity:0.75;margin-right:3px;"></i>${sanitizeHtml(gName)}</span>
-                    <button type="button" class="st-pw-chip-remove st-pw-group-chip-remove" data-group="${escapeAttr(gName)}" title="从分组「${escapeAttr(gName)}」移出">×</button>
+                    <button data-stn-intent="remove" data-stn-part="icon" type="button" class="st-pw-chip-remove st-pw-group-chip-remove" data-group="${escapeAttr(gName)}" title="从分组「${escapeAttr(gName)}」移出">×</button>
                   </span>
                 `
               )
               .join('')
       }
-      ${compact ? `<button type="button" class="st-pw-persona-add st-pw-pick-detail-group" aria-label="添加分组">+ 分组</button>
+      ${compact ? `<button data-stn-intent="add" type="button" class="st-pw-persona-add st-pw-pick-detail-group" aria-label="添加分组">+ 分组</button>
         <template class="st-pw-detail-group-options">
           ${unassignedGroups.map(g => `<option value="add:${escapeAttr(g)}">${sanitizeHtml(g)}</option>`).join('')}
           <option value="__new__">新建自定义分组</option>
           ${assignedGroups.length >= 2 ? '<option value="__clear_all__">清空所属分组</option>' : ''}
-        </template>` : `<select id="st_pw_detail_group" class="text_pole st-pw-char-add-select" title="将此 User 加入自定义分组（支持同时属于多个分组）">
+        </template>` : `<select data-stn-part="field" id="st_pw_detail_group" class="text_pole st-pw-char-add-select" title="将此 User 加入自定义分组（支持同时属于多个分组）">
         <option value="">+ 加入自定义分组…</option>
         ${unassignedGroups
           .map((g) => `<option value="add:${escapeAttr(g)}">加入分组：${sanitizeHtml(g)}</option>`)
@@ -7041,6 +6978,7 @@ function openGroupMemberPickerModal({
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'st_pw_group_member_modal';
+    modal.dataset.stnPart = 'overlay';
     modal.className = 'st-pw-modal-backdrop st-pw-group-picker-backdrop';
     document.body.appendChild(modal);
   }
@@ -7069,13 +7007,13 @@ function openGroupMemberPickerModal({
   const initialSelection = parents.find(item => item.value === initialParent) || parents[0];
 
   modal.innerHTML = `
-    <div class="st-pw-group-picker-dialog st-pw-gp-polished ${isMetaOnly ? 'st-pw-gp-meta-only-dialog' : ''}" role="dialog" aria-modal="true" aria-label="${escapeAttr(headerTitle)}">
+    <div data-stn-part="dialog" data-stn-dialog="picker" class="st-pw-group-picker-dialog st-pw-gp-polished ${isMetaOnly ? 'st-pw-gp-meta-only-dialog' : ''}" role="dialog" aria-modal="true" aria-label="${escapeAttr(headerTitle)}">
       <div class="st-pw-modal-header">
         <div class="st-pw-header-left">
           <span class="st-pw-modal-title">${sanitizeHtml(headerTitle)}</span>
         </div>
         <div class="st-pw-modal-header-actions">
-          <button type="button" class="st-pw-gp-close-btn" aria-label="关闭" title="关闭"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          <button data-stn-part="icon" type="button" class="st-pw-gp-close-btn" aria-label="关闭" title="关闭"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
       </div>
 
@@ -7094,11 +7032,11 @@ function openGroupMemberPickerModal({
                   </select>
                   <button type="button" class="st-pw-gp-parent-trigger" aria-label="选择上级大类" aria-expanded="false"
                     aria-controls="st_pw_gp_parent_options"><span>${sanitizeHtml(initialSelection.label)}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
-                  <button type="button" class="st-pw-link-btn st-pw-gp-quick-new-parent" title="创建新的上级大类">+ 新建大类</button>
-                  <div id="st_pw_gp_parent_options" class="st-pw-gp-parent-options" hidden>
-                    <input type="search" class="st-pw-themed-search" aria-label="搜索上级大类" placeholder="搜索上级大类…" autocomplete="off">
+                  <button data-stn-intent="create" type="button" class="st-pw-link-btn st-pw-gp-quick-new-parent" title="创建新的上级大类">+ 新建大类</button>
+                  <div data-stn-part="menu" id="st_pw_gp_parent_options" class="st-pw-gp-parent-options" hidden>
+                    <input data-stn-part="search" type="search" class="st-pw-themed-search" aria-label="搜索上级大类" placeholder="搜索上级大类…" autocomplete="off">
                     <div class="st-pw-gp-parent-matches">
-                      ${parents.map(item => `<button type="button" data-pw-parent-value="${escapeAttr(item.value)}"
+                      ${parents.map(item => `<button data-stn-part="option" type="button" data-pw-parent-value="${escapeAttr(item.value)}"
                         aria-pressed="${item === initialSelection}">${sanitizeHtml(item.label)}</button>`).join('')}
                       <div class="st-pw-gp-no-parent-match" role="status" hidden>没有匹配的大类</div>
                     </div>
@@ -7110,11 +7048,11 @@ function openGroupMemberPickerModal({
                 ${
                   !isMetaOnly && sameNameBuckets.length > 0
                     ? `
-                      <div class="st-pw-gp-samename-bar">
+                      <div data-stn-frame="card" class="st-pw-gp-samename-bar">
                         <div class="st-pw-gp-samename-head">
                           <span><i class="fa-solid fa-user-group" aria-hidden="true"></i> 发现 ${sameNameBuckets.length} 组同名人设</span>
                           <div class="st-pw-gp-samename-actions">
-                            <button type="button" class="st-pw-link-btn st-pw-gp-auto-all-samename" title="按同名创建并保存所有分组">一键全建</button>
+                            <button data-stn-intent="create" type="button" class="st-pw-link-btn st-pw-gp-auto-all-samename" title="按同名创建并保存所有分组">一键全建</button>
                             <button type="button" class="st-pw-gp-samename-toggle" aria-label="收起同名建议" aria-expanded="true" aria-controls="st_pw_gp_samename_chips">
                               <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
                             </button>
@@ -7145,15 +7083,15 @@ function openGroupMemberPickerModal({
             ? ''
             : `
               <div class="st-pw-gp-search-row">
-                <div class="st-pw-gp-search-input-wrap">
+                <div data-stn-part="search-box" class="st-pw-gp-search-input-wrap">
                   <i class="fa-solid fa-magnifying-glass st-pw-gp-search-icon"></i>
-                  <input type="text" id="st_pw_gp_search" class="text_pole st-pw-gp-search-input st-pw-themed-search" aria-label="搜索成员" placeholder="搜索成员名称、分组或标签…" autocomplete="off" />
-                  <button type="button" class="st-pw-gp-search-clear st-pw-hidden" title="清空搜索">×</button>
+                  <input data-stn-part="search" type="text" id="st_pw_gp_search" class="text_pole st-pw-gp-search-input st-pw-themed-search" aria-label="搜索成员" placeholder="搜索成员名称、分组或标签…" autocomplete="off" />
+                  <button data-stn-part="icon" type="button" class="st-pw-gp-search-clear st-pw-hidden" title="清空搜索">×</button>
                 </div>
               </div>
 
               <div class="st-pw-gp-toolbar-row">
-                <div class="st-pw-group-tabs st-pw-gp-tabs">
+                <div data-stn-part="segments" class="st-pw-group-tabs st-pw-gp-tabs">
                   <button type="button" class="st-pw-filter-pill active" data-gp-tab="all">全部 ${personas.length}</button>
                   <button type="button" class="st-pw-filter-pill" data-gp-tab="checked">已选 <span class="st-pw-gp-tab-checked-num">${checkedSet.size}</span></button>
                   <button type="button" class="st-pw-filter-pill" data-gp-tab="ungrouped">未分组 ${ungroupedTotal}</button>
@@ -7179,8 +7117,8 @@ function openGroupMemberPickerModal({
             : `<span class="st-pw-gp-selected-summary">已选 <strong class="st-pw-gp-count-num">${checkedSet.size}</strong> 人</span>`
         }
         <div class="st-pw-gp-footer-btns">
-          <button type="button" class="menu_button st-pw-gp-cancel-btn">取消</button>
-          <button type="button" class="menu_button st-pw-primary-btn st-pw-gp-confirm-btn"></button>
+          <button data-stn-action="secondary" type="button" class="menu_button st-pw-gp-cancel-btn">取消</button>
+          <button data-stn-intent="${isCreate ? 'create' : 'save'}" type="button" class="menu_button st-pw-primary-btn st-pw-gp-confirm-btn"></button>
         </div>
       </div>
     </div>
@@ -7459,11 +7397,11 @@ function openGroupMemberPickerModal({
           shownGroups
             .map(
               (g) =>
-                `<span class="st-pw-tiny-tag">${isEditGroup ? `也在:${sanitizeHtml(g)}` : sanitizeHtml(g)}</span>`
+                `<span data-stn-part="badge" class="st-pw-tiny-tag">${isEditGroup ? `也在:${sanitizeHtml(g)}` : sanitizeHtml(g)}</span>`
             )
             .join('') +
           (restGroupCount > 0
-            ? `<span class="st-pw-tiny-tag" title="${escapeAttr(otherGroups.join(' / '))}">+${restGroupCount}组</span>`
+            ? `<span data-stn-part="badge" class="st-pw-tiny-tag" title="${escapeAttr(otherGroups.join(' / '))}">+${restGroupCount}组</span>`
             : '');
 
         const charCount = p.meta.boundCharacters?.length || 0;
@@ -7484,12 +7422,12 @@ function openGroupMemberPickerModal({
 
         return `
           <div class="st-pw-gp-item ${checked ? 'is-checked' : ''}" data-avatar-id="${escapeAttr(p.avatarId)}">
-            <input type="checkbox" class="st-pw-gp-check" data-avatar-id="${escapeAttr(p.avatarId)}" ${checked ? 'checked' : ''} aria-label="勾选 ${escapeAttr(p.name)}" />
+            <input data-stn-part="check" type="checkbox" class="st-pw-gp-check" data-avatar-id="${escapeAttr(p.avatarId)}" ${checked ? 'checked' : ''} aria-label="勾选 ${escapeAttr(p.name)}" />
             <img class="st-pw-item-avatar st-pw-gp-avatar b-loaded loaded" src="${escapeAttr(p.avatarUrl)}" data-real-src="${escapeAttr(p.avatarUrl)}" data-no-lazy="1" data-loaded="true" data-avatar-id="${escapeAttr(p.avatarId)}" data-fallback-src="${escapeAttr(fallbackAvatarUrl)}" decoding="async" alt="" />
             <div class="st-pw-item-main">
               <div class="st-pw-item-title-line">
                 <span class="st-pw-item-name">${sanitizeHtml(p.name)}</span>
-                ${p.isActive ? `<span class="st-pw-tiny-tag">当前</span>` : ''}
+                ${p.isActive ? `<span data-stn-part="badge" class="st-pw-tiny-tag">当前</span>` : ''}
                 ${groupBadgesHtml}
               </div>
               <div class="st-pw-item-sub-line">
@@ -7812,21 +7750,23 @@ function openParentCategoryEditModal(oldParent) {
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'st_pw_group_member_modal';
+    modal.dataset.stnPart = 'overlay';
     modal.className = 'st-pw-modal-backdrop st-pw-group-picker-backdrop';
     document.body.appendChild(modal);
   }
   bindModalBackdropEvents(modal);
   modal.classList.remove('st-pw-hidden');
 
+  inheritEmbeddedWardrobePalette(modal);
   const headerTitle = `编辑大类文件夹「${cleanOldParent}」`;
   modal.innerHTML = `
-    <div class="st-pw-group-picker-dialog" role="dialog" aria-modal="true" aria-label="${escapeAttr(headerTitle)}">
+    <div data-stn-part="dialog" data-stn-dialog="picker" class="st-pw-group-picker-dialog" role="dialog" aria-modal="true" aria-label="${escapeAttr(headerTitle)}">
       <div class="st-pw-modal-header">
         <div class="st-pw-header-left">
           <span class="st-pw-modal-title">${sanitizeHtml(headerTitle)}</span>
         </div>
         <div class="st-pw-modal-header-actions">
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-gp-close-btn" title="关闭"><i class="fa-solid fa-xmark"></i> 关闭</button>
+          <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-gp-close-btn" title="关闭"><i class="fa-solid fa-xmark"></i> 关闭</button>
         </div>
       </div>
 
@@ -7851,14 +7791,14 @@ function openParentCategoryEditModal(oldParent) {
                 .map((item) => {
                   const checked = selectedFolderSet.has(item.fullName);
                   return `
-                    <div class="st-pw-gp-item ${checked ? 'is-checked' : ''}" data-folder-name="${escapeAttr(item.fullName)}">
-                      <input type="checkbox" class="st-pw-gp-check" data-folder-name="${escapeAttr(item.fullName)}" ${checked ? 'checked' : ''} />
+                    <div data-stn-frame="card" class="st-pw-gp-item ${checked ? 'is-checked' : ''}" data-folder-name="${escapeAttr(item.fullName)}">
+                      <input data-stn-part="check" type="checkbox" class="st-pw-gp-check" data-folder-name="${escapeAttr(item.fullName)}" ${checked ? 'checked' : ''} />
                       <div class="st-pw-item-main">
                         <div class="st-pw-item-title-line">
                           <i class="fa-${item.wasChild ? 'solid fa-folder-tree' : 'regular fa-folder'}" style="opacity:0.8;"></i>
                           <span class="st-pw-item-name">${sanitizeHtml(item.displayName)}</span>
-                          <span class="st-pw-tiny-tag">${item.memberCount} 人</span>
-                          <span class="st-pw-tiny-tag">${item.wasChild ? '当前子组' : '独立分组'}</span>
+                          <span data-stn-part="badge" class="st-pw-tiny-tag">${item.memberCount} 人</span>
+                          <span data-stn-part="badge" class="st-pw-tiny-tag">${item.wasChild ? '当前子组' : '独立分组'}</span>
                         </div>
                       </div>
                     </div>
@@ -7871,8 +7811,8 @@ function openParentCategoryEditModal(oldParent) {
       <div class="st-pw-gp-footer">
         <span class="st-pw-gp-selected-summary">归入此大类：<strong class="st-pw-gp-count-num">${selectedFolderSet.size}</strong> 个子分组</span>
         <div class="st-pw-gp-footer-btns">
-          <button type="button" class="menu_button st-pw-gp-cancel-btn">取消</button>
-          <button type="button" class="menu_button st-pw-primary-btn st-pw-gp-confirm-btn"><i class="fa-solid fa-check"></i> 保存修改</button>
+          <button data-stn-action="secondary" type="button" class="menu_button st-pw-gp-cancel-btn">取消</button>
+          <button data-stn-intent="save" type="button" class="menu_button st-pw-primary-btn st-pw-gp-confirm-btn"><i class="fa-solid fa-check"></i> 保存修改</button>
         </div>
       </div>
     </div>
@@ -7966,12 +7906,12 @@ function openParentCategoryEditModal(oldParent) {
 
 function renderRightBlockToggleHtml(blockId, titleText, summaryText = '', collapsed = isRightBlockCollapsed(blockId)) {
   return `
-    <button type="button" class="st-pw-right-block-toggle" data-block-id="${escapeAttr(blockId)}" aria-expanded="${!collapsed}" title="点击折叠或展开此栏">
+    <button type="button" data-stn-part="fold-trigger" class="st-pw-right-block-toggle" data-block-id="${escapeAttr(blockId)}" aria-expanded="${!collapsed}" title="点击折叠或展开此栏">
       <i class="fa-solid fa-chevron-${collapsed ? 'right' : 'down'} st-pw-folder-arrow"></i>
       <span class="st-pw-block-title">${sanitizeHtml(titleText)}</span>
       ${
         collapsed && summaryText
-          ? `<span class="st-pw-block-summary-pill">${sanitizeHtml(summaryText)}</span>`
+          ? `<span data-stn-part="badge" class="st-pw-block-summary-pill">${sanitizeHtml(summaryText)}</span>`
           : ''
       }
     </button>
@@ -8003,9 +7943,9 @@ function renderBoundCharacterChipsHtml(persona, unboundHostChars, currentCharNam
           : visibleChars
               .map(
                 (cName) => `
-                  <span class="st-pw-char-chip">
+                  <span data-stn-part="badge" class="st-pw-char-chip">
                     <span class="st-pw-char-chip-jump" data-char="${escapeAttr(cName)}" title="点击在左侧筛选该角色组下的所有 User">${sanitizeHtml(cName)}</span>
-                    <button type="button" class="st-pw-chip-remove" data-char="${escapeAttr(cName)}" title="移出该角色组">×</button>
+                    <button data-stn-intent="remove" data-stn-part="icon" type="button" class="st-pw-chip-remove" data-char="${escapeAttr(cName)}" title="移出该角色组">×</button>
                   </span>
                 `
               )
@@ -8014,7 +7954,7 @@ function renderBoundCharacterChipsHtml(persona, unboundHostChars, currentCharNam
       ${
         totalCount > COLLAPSE_CHAR_CHIPS_THRESHOLD
           ? `
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-all-bound-chars" data-avatar-id="${escapeAttr(persona.avatarId)}">
+            <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-toggle-all-bound-chars" data-avatar-id="${escapeAttr(persona.avatarId)}">
               ${shouldCollapse ? `展开全部 ${totalCount} 个 ▾` : `收起 (${totalCount}) ▴`}
             </button>
           `
@@ -8023,17 +7963,17 @@ function renderBoundCharacterChipsHtml(persona, unboundHostChars, currentCharNam
       ${
         totalCount >= 2
           ? `
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-clear-persona-chars-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="一键清空此 User 绑定的全部角色卡">
+            <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-clear-persona-chars-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="一键清空此 User 绑定的全部角色卡">
               清空绑定 (${totalCount})
             </button>
           `
           : ''
       }
-      ${compact ? `<button type="button" class="st-pw-pick-detail-character st-pw-picker-trigger" aria-label="选择角色卡加入该角色组"><span>+ 选择角色卡加入该角色组</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
+      ${compact ? `<button data-stn-intent="add" type="button" class="st-pw-pick-detail-character st-pw-picker-trigger" aria-label="选择角色卡加入该角色组"><span>+ 选择角色卡加入该角色组</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
         <template class="st-pw-detail-character-options">
           ${unboundHostChars.map(c => `<option value="${escapeAttr(c.name)}">${sanitizeHtml(c.name)}</option>`).join('')}
           <option value="__custom__">手动输入角色名…</option>
-        </template>` : `<select id="st_pw_bind_char_select" class="text_pole st-pw-char-add-select">
+        </template>` : `<select data-stn-part="field" id="st_pw_bind_char_select" class="text_pole st-pw-char-add-select">
         <option value="">+ 选择角色卡加入该角色组…</option>
         ${unboundHostChars
           .map((c) => `<option value="${escapeAttr(c.name)}">${sanitizeHtml(c.name)}</option>`)
@@ -8056,7 +7996,7 @@ function renderUsageStatsBlockHtml(persona, collapsed = isRightBlockCollapsed('r
           ${
             !compact && !collapsed && stats.byCharacter.length > 0
               ? `
-                <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-stats-detail-btn">
+                <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-toggle-stats-detail-btn">
                   ${state.showStatsDetail ? '收起明细' : '角色明细'}
                 </button>
               `
@@ -8065,7 +8005,7 @@ function renderUsageStatsBlockHtml(persona, collapsed = isRightBlockCollapsed('r
           ${
             !collapsed && (stats.chatCount > 0 || stats.durationMs > 0)
               ? `
-                <button type="button" class="menu_button st-pw-mini-btn st-pw-reset-user-stats-btn" title="清空此 User 的使用统计记录">
+                <button data-stn-intent="reset" type="button" class="menu_button st-pw-mini-btn st-pw-reset-user-stats-btn" title="清空此 User 的使用统计记录">
                   重置
                 </button>
               `
@@ -8079,19 +8019,19 @@ function renderUsageStatsBlockHtml(persona, collapsed = isRightBlockCollapsed('r
           ? ''
           : `
             <div class="st-pw-stats-metrics-row">
-              <div class="st-pw-stat-cell">
+              <div data-stn-part="subsection" class="st-pw-stat-cell">
                 <span class="st-pw-stat-label">聊过角色卡</span>
                 <strong class="st-pw-stat-val">${stats.charCount} <small>个</small></strong>
               </div>
-              <div class="st-pw-stat-cell">
+              <div data-stn-part="subsection" class="st-pw-stat-cell">
                 <span class="st-pw-stat-label">聊天档数</span>
                 <strong class="st-pw-stat-val">${stats.chatCount} <small>个档</small></strong>
               </div>
-              <div class="st-pw-stat-cell">
+              <div data-stn-part="subsection" class="st-pw-stat-cell">
                 <span class="st-pw-stat-label">互动消息</span>
                 <strong class="st-pw-stat-val">${stats.totalMsgs} <small>条</small></strong>
               </div>
-              <div class="st-pw-stat-cell">
+              <div data-stn-part="subsection" class="st-pw-stat-cell">
                 <span class="st-pw-stat-label">累计聊天时长</span>
                 <strong class="st-pw-stat-val">${sanitizeHtml(formatDurationHuman(stats.durationMs))}</strong>
               </div>
@@ -8129,10 +8069,10 @@ function renderPresetsAndCloneBlockHtml(persona, collapsed = isRightBlockCollaps
       <div class="st-pw-block-header">
         ${renderRightBlockToggleHtml('right:presets', '变体与状态快照', `${presets.length} 套快照`, collapsed)}
         ${collapsed ? '' : `        <div class="st-pw-inline-header-btns">
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-save-preset-btn" title="将当前人设描述、主世界书及条目开关、附加书与随身设定保存为一套状态快照">
+          <button data-stn-intent="save" type="button" class="menu_button st-pw-mini-btn st-pw-save-preset-btn" title="将当前人设描述、主世界书及条目开关、附加书与随身设定保存为一套状态快照">
             + 存快照
           </button>
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-clone-variant-btn" title="完整克隆此 User（连带头像、描述、世界书、随身设定、所属角色组/自定义组及快照）">
+          <button data-stn-intent="copy" type="button" class="menu_button st-pw-mini-btn st-pw-clone-variant-btn" title="完整克隆此 User（连带头像、描述、世界书、随身设定、所属角色组/自定义组及快照）">
             <i class="fa-solid fa-copy"></i> 克隆变体
           </button>
         </div>`}
@@ -8168,23 +8108,23 @@ function renderPresetsAndCloneBlockHtml(persona, collapsed = isRightBlockCollaps
 
                     return `
                       <div class="st-pw-compact-row ${isCurrentPreset ? 'is-active-preset' : ''}" data-preset-id="${escapeAttr(pr.id)}">
-                        <span class="st-pw-mode-tag ${isCurrentPreset ? 'is-constant' : 'is-keyword'} st-pw-apply-preset-btn" data-preset-id="${escapeAttr(pr.id)}" title="点击切换到此状态快照">
+                        <span data-stn-action="choice" aria-current="${isCurrentPreset}" class="st-pw-mode-tag ${isCurrentPreset ? 'is-constant' : 'is-keyword'} st-pw-apply-preset-btn" data-preset-id="${escapeAttr(pr.id)}" title="点击切换到此状态快照">
                           <span class="st-pw-dot"></span>${isCurrentPreset ? '当前快照' : '快照'}
                         </span>
                         <span class="st-pw-row-main-text st-pw-apply-preset-btn" data-preset-id="${escapeAttr(pr.id)}" title="点击切换到此状态快照">
                           <strong>${sanitizeHtml(pr.name)}</strong>
                           <small class="st-pw-muted"> · ${sanitizeHtml(summaryParts.join(' · '))}</small>
                         </span>
-                        <button type="button" class="menu_button st-pw-mini-btn st-pw-apply-preset-btn" data-preset-id="${escapeAttr(pr.id)}" title="一键恢复此快照的描述、世界书条目开关与随身设定">
+                        <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-apply-preset-btn" data-preset-id="${escapeAttr(pr.id)}" title="一键恢复此快照的描述、世界书条目开关与随身设定">
                           切换
                         </button>
-                        <button type="button" class="menu_button st-pw-mini-btn st-pw-overwrite-preset-btn" data-preset-id="${escapeAttr(pr.id)}" title="用当前最新状态覆盖更新此快照">
+                        <button data-stn-intent="save" type="button" class="menu_button st-pw-mini-btn st-pw-overwrite-preset-btn" data-preset-id="${escapeAttr(pr.id)}" title="用当前最新状态覆盖更新此快照">
                           更新
                         </button>
-                        <button type="button" class="menu_button st-pw-mini-btn st-pw-preset-to-variant-btn" data-preset-id="${escapeAttr(pr.id)}" title="将此快照直接派生为一个新的独立 User 人设">
+                        <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-preset-to-variant-btn" data-preset-id="${escapeAttr(pr.id)}" title="将此快照直接派生为一个新的独立 User 人设">
                           派生User
                         </button>
-                        <button type="button" class="st-pw-icon-btn st-pw-delete-preset-btn" data-preset-id="${escapeAttr(pr.id)}" title="删除此快照">
+                        <button data-stn-intent="delete" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-delete-preset-btn" data-preset-id="${escapeAttr(pr.id)}" title="删除此快照">
                           <i class="fa-solid fa-xmark"></i>
                         </button>
                       </div>
@@ -8199,8 +8139,8 @@ function renderPresetsAndCloneBlockHtml(persona, collapsed = isRightBlockCollaps
 }
 
 function renderPersonaDetailTagChips(tags) {
-  return (tags || []).map(tag => `<span class="st-pw-persona-tag-chip">
-    <span>${sanitizeHtml(tag)}</span><button type="button" class="st-pw-remove-persona-tag" data-tag="${escapeAttr(tag)}"
+  return (tags || []).map(tag => `<span data-stn-part="badge" class="st-pw-persona-tag-chip">
+    <span>${sanitizeHtml(tag)}</span><button data-stn-intent="remove" data-stn-part="icon" type="button" class="st-pw-remove-persona-tag" data-tag="${escapeAttr(tag)}"
       aria-label="${escapeAttr('移除标签 ' + tag)}">×</button></span>`).join('');
 }
 
@@ -8230,19 +8170,19 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
   const enabledExtraCount = meta.extraWorldbooks.filter((b) => b.enabled).length;
   const enabledTraitCount = meta.traits.filter((t) => t.enabled).length;
 
-  const draft = compact && state.wardrobeDraft?.id === persona.avatarId ? state.wardrobeDraft : null;
+  const draft = compact ? state.wardrobeDrafts.get(persona.avatarId) : null;
   const noteTab = Boolean(draft?.noteTab);
   const descText = draft?.desc ?? persona.description ?? '';
   const noteText = draft?.note ?? meta.note ?? '';
   const editor = `<section class="st-pw-profile-editor" data-persona="${escapeAttr(persona.avatarId)}">
     <div class="st-pw-profile-editor-top">
-      <div class="st-pw-editor-tabs" role="group" aria-label="编辑内容">
+      <div data-stn-part="segments" class="st-pw-editor-tabs" role="group" aria-label="编辑内容">
         <button type="button" data-st-pw-editor-tab="description" aria-pressed="${!noteTab}">人设描述</button>
         <button type="button" data-st-pw-editor-tab="note" aria-pressed="${noteTab}">私密备注</button>
       </div>
-      <div class="st-pw-editor-actions-inline">
-        <button type="button" class="menu_button st-pw-mini-btn st-pw-open-weaver-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="使用 AI 生成或润色此人设描述">AI 编织</button>
-        <button type="button" id="st_pw_save_base_desc_btn" class="menu_button st-pw-mini-btn">保存</button>
+      <div data-stn-part="tools" class="st-pw-editor-actions-inline">
+        <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-open-weaver-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="使用 AI 生成或润色此人设描述">AI 编织</button>
+        <button data-stn-intent="save" type="button" id="st_pw_save_base_desc_btn" class="menu_button st-pw-mini-btn">保存</button>
       </div>
     </div>
     <textarea id="st_pw_base_description" class="text_pole" rows="6" aria-label="人设描述" placeholder="发送给 AI 的基础人设描述…" ${noteTab ? 'hidden' : ''}>${sanitizeHtml(descText)}</textarea>
@@ -8250,10 +8190,10 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
   </section>`;
   const stats = compact ? getPersonaUsageSummary(persona.avatarId) : null;
   const avatar = `<img class="st-pw-detail-avatar b-loaded loaded" src="${escapeAttr(persona.avatarUrl)}" data-real-src="${escapeAttr(persona.avatarUrl)}" data-no-lazy="1" data-loaded="true" data-avatar-id="${escapeAttr(persona.avatarId)}" data-fallback-src="${escapeAttr(resolvePersonaDirectAvatarUrl(persona.avatarId))}" decoding="async" alt="" />`;
-  const rename = `<button type="button" class="st-pw-rename-persona-btn${compact ? ' st-pw-quiet-icon' : ' menu_button'}"
+  const rename = `<button data-stn-intent="rename" data-stn-part="icon" type="button" class="st-pw-rename-persona-btn${compact ? ' st-pw-quiet-icon' : ' menu_button'}"
     aria-label="重命名人设" title="重命名人设"><i class="fa-solid fa-pencil" aria-hidden="true"></i></button>`;
   const protectedPersona = persona.isActive || persona.avatarId === 'user-default.png' || persona.avatarId.startsWith('luker_dedicated__');
-  const detailButton = (classes, icon, label, attrs = '') => `<button type="button" class="${classes}" ${attrs}>
+  const detailButton = (classes, icon, label, attrs = '', intent = '') => `<button type="button" class="${classes}" ${attrs}${intent ? ` data-stn-intent="${intent}"` : ' data-stn-action="tool"'}>
     <i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${label}</span></button>`;
   const changeAvatar = detailButton('st-pw-change-avatar-btn', 'camera', '更换头像', `data-avatar-id="${escapeAttr(persona.avatarId)}"`);
   const pool = compact && showAvatarRotation ? avatarRotation({ kind: 'persona', id: persona.avatarId }) : null;
@@ -8261,23 +8201,23 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
     ? `${pool.enabled ? '已开启' : '未开启'} · ${pool.images.length} 张` : '添加轮换头像';
   const rotation = showAvatarRotation ? detailButton('st-pw-avatar-rotation-btn', 'images', '头像轮换',
     compact ? `title="${poolHint}" aria-description="${poolHint}"` : '') : '';
-  const actions = detailButton('st-pw-export-persona-btn', 'file-export', '导出人设', `data-avatar-id="${escapeAttr(persona.avatarId)}"`)
-    + detailButton('st-pw-copy-persona-file', 'clipboard', '复制文件名', `data-avatar-id="${escapeAttr(persona.avatarId)}"`)
+  const actions = detailButton('st-pw-export-persona-btn', 'file-export', '导出人设', `data-avatar-id="${escapeAttr(persona.avatarId)}"`, 'export')
+    + detailButton('st-pw-copy-persona-file', 'clipboard', '复制文件名', `data-avatar-id="${escapeAttr(persona.avatarId)}"`, 'copy')
     + detailButton('st-pw-delete-persona-btn st-pw-danger', 'trash-can', '删除人设',
-      `data-avatar-id="${escapeAttr(persona.avatarId)}" ${protectedPersona ? 'disabled title="当前使用中或受保护的人设不可删除"' : ''}`);
-  const switchUser = persona.isActive ? '<span class="st-pw-current-pill">当前使用中</span>'
-    : `<button type="button" class="menu_button st-pw-primary-btn st-pw-detail-switch-btn" data-avatar-id="${escapeAttr(persona.avatarId)}">切换为此 User</button>`;
+      `data-avatar-id="${escapeAttr(persona.avatarId)}" ${protectedPersona ? 'disabled title="当前使用中或受保护的人设不可删除"' : ''}`, 'delete');
+  const switchUser = persona.isActive ? '<span data-stn-part="badge" class="st-pw-current-pill">当前使用中</span>'
+    : `<button type="button" data-stn-action="primary" class="menu_button st-pw-primary-btn st-pw-detail-switch-btn" data-avatar-id="${escapeAttr(persona.avatarId)}">切换为此 User</button>`;
   const compactDetail = `
     <div class="st-pw-profile-top">
       <div class="st-pw-persona-detail-nav">
-        <button type="button" class="st-pw-detail-back"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 人设衣柜</button>
+        <button type="button" data-stn-action="tool" class="st-pw-detail-back"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 人设衣柜</button>
         ${renderWardrobeMenu('更多人设操作', changeAvatar + actions)}
       </div>
       <section class="st-pw-profile-hero">
         <div class="st-pw-avatar-stack">
           <button type="button" class="st-pw-change-avatar-btn st-pw-avatar-trigger st-pw-hero-avatar"
             data-avatar-id="${escapeAttr(persona.avatarId)}" aria-label="点击头像更换头像">
-            ${avatar}<span class="st-pw-camera-mark" aria-hidden="true"><i class="fa-solid fa-camera"></i></span>
+            ${avatar}<span data-stn-part="badge" class="st-pw-camera-mark" aria-hidden="true"><i class="fa-solid fa-camera"></i></span>
           </button>
           ${rotation}
         </div>
@@ -8287,7 +8227,7 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
           <div class="st-pw-hero-chips">
             ${renderCustomGroupChipsHtml(persona, settings, true)}
             <div class="st-pw-persona-tag-list">${renderPersonaDetailTagChips(meta.tags)}</div>
-            <button type="button" class="st-pw-persona-add st-pw-persona-add-tag" aria-expanded="false">+ 标签</button>
+            <button data-stn-intent="add" type="button" class="st-pw-persona-add st-pw-persona-add-tag" aria-expanded="false">+ 标签</button>
           </div>
         </div>
         <input type="text" class="st-pw-persona-tag-input text_pole" hidden aria-label="添加标签" autocomplete="off"
@@ -8315,7 +8255,7 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
         </div>
       </div>`}
 
-    ${compact ? editor + '<section class="st-pw-profile-settings">' : ''}
+    ${compact ? editor + '<section data-stn-frame="card" class="st-pw-profile-settings">' : ''}
 
     <!-- 世界书绑定 -->
     <div class="st-pw-block st-pw-worldbook-block ${wbCollapsed ? 'is-block-collapsed' : ''}">
@@ -8333,29 +8273,29 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
           : `
             <div class="st-pw-wb-bind-row">
               <span class="st-pw-field-label">主世界书</span>
-              ${compact ? `<button type="button" class="st-pw-picker-trigger st-pw-open-book-choice" data-book-select="st_pw_primary_book_select" aria-label="选择主世界书"><span>${sanitizeHtml(persona.lorebook || '— 未绑定 —')}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>` : ''}
-              <select id="st_pw_primary_book_select" class="text_pole st-pw-flex-select" ${compact ? 'hidden' : ''}>
+              ${compact ? `<button type="button" data-stn-part="field" class="st-pw-picker-trigger st-pw-open-book-choice" data-book-select="st_pw_primary_book_select" aria-label="选择主世界书"><span>${sanitizeHtml(persona.lorebook || '— 未绑定 —')}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>` : ''}
+              <select data-stn-part="field" id="st_pw_primary_book_select" class="text_pole st-pw-flex-select" ${compact ? 'hidden' : ''}>
                 ${bookOptionsHtml}
               </select>
-              <button type="button" class="menu_button st-pw-act-popup-book" data-book="${escapeAttr(persona.lorebook)}" ${!persona.lorebook ? 'disabled' : ''}>
+              <button type="button" data-stn-action="tool" class="menu_button st-pw-act-popup-book" data-book="${escapeAttr(persona.lorebook)}" ${!persona.lorebook ? 'disabled' : ''}>
                 查看条目
               </button>
-              <button type="button" class="menu_button st-pw-act-jump-book" data-book="${escapeAttr(persona.lorebook)}" ${!persona.lorebook ? 'disabled' : ''}>
+              <button type="button" data-stn-action="tool" class="menu_button st-pw-act-jump-book" data-book="${escapeAttr(persona.lorebook)}" ${!persona.lorebook ? 'disabled' : ''}>
                 跳转编辑器
               </button>
             </div>
 
             <div class="st-pw-wb-bind-row">
               <span class="st-pw-field-label">附加书</span>
-              ${compact ? `<button type="button" class="st-pw-picker-trigger st-pw-open-book-choice" data-book-select="st_pw_add_extra_book_select" aria-label="选择附加世界书"><span>添加额外关联世界书…</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>` : ''}
-              <select id="st_pw_add_extra_book_select" class="text_pole st-pw-flex-select" ${compact ? 'hidden' : ''}>
+              ${compact ? `<button data-stn-intent="add" type="button" class="st-pw-picker-trigger st-pw-open-book-choice" data-book-select="st_pw_add_extra_book_select" aria-label="选择附加世界书"><span>添加额外关联世界书…</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>` : ''}
+              <select data-stn-part="field" id="st_pw_add_extra_book_select" class="text_pole st-pw-flex-select" ${compact ? 'hidden' : ''}>
                 <option value="">添加额外关联世界书…</option>
                 ${availableBooks
                   .filter((b) => b !== persona.lorebook && !meta.extraWorldbooks.some((eb) => eb.name === b))
                   .map((b) => `<option value="${escapeAttr(b)}">${sanitizeHtml(b)}</option>`)
                   .join('')}
               </select>
-              <button type="button" id="st_pw_add_extra_book_btn" class="menu_button">添加</button>
+              <button data-stn-intent="add" type="button" id="st_pw_add_extra_book_btn" class="menu_button">添加</button>
             </div>
 
             ${
@@ -8366,11 +8306,11 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
                       .map(
                         (eb, idx) => `
                           <div class="st-pw-compact-row ${eb.enabled ? '' : 'is-disabled'}" data-idx="${idx}">
-                            <input type="checkbox" class="st-pw-toggle-extra-book" data-idx="${idx}" ${eb.enabled ? 'checked' : ''} />
+                            <input data-stn-part="check" type="checkbox" class="st-pw-toggle-extra-book" data-idx="${idx}" ${eb.enabled ? 'checked' : ''} />
                             <span class="st-pw-row-main-text">${sanitizeHtml(eb.name)}</span>
-                            <button type="button" class="menu_button st-pw-mini-btn st-pw-act-popup-book" data-book="${escapeAttr(eb.name)}">条目</button>
-                            <button type="button" class="menu_button st-pw-mini-btn st-pw-act-jump-book" data-book="${escapeAttr(eb.name)}">跳转</button>
-                            <button type="button" class="st-pw-icon-btn st-pw-remove-extra-book" data-idx="${idx}" title="移除"><i class="fa-solid fa-xmark"></i></button>
+                            <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-act-popup-book" data-book="${escapeAttr(eb.name)}">条目</button>
+                            <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-act-jump-book" data-book="${escapeAttr(eb.name)}">跳转</button>
+                            <button data-stn-intent="remove" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-remove-extra-book" data-idx="${idx}" title="移除"><i class="fa-solid fa-xmark"></i></button>
                           </div>
                         `
                       )
@@ -8395,7 +8335,7 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
         ${
           traitsCollapsed
             ? ''
-            : `<button type="button" id="st_pw_add_trait_btn" class="menu_button st-pw-mini-btn">+ 添加设定</button>`
+            : `<button data-stn-intent="add" type="button" id="st_pw_add_trait_btn" class="menu_button st-pw-mini-btn">+ 添加设定</button>`
         }
       </div>
       ${
@@ -8412,8 +8352,8 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
                     return `
                       <div class="st-pw-trait-row ${trait.enabled ? '' : 'is-disabled'}" data-idx="${idx}">
                         <div class="st-pw-compact-row">
-                          <input type="checkbox" class="st-pw-trait-enable" data-idx="${idx}" ${trait.enabled ? 'checked' : ''} />
-                          <button type="button" class="st-pw-mode-tag ${isKw ? 'is-keyword' : 'is-constant'} st-pw-trait-toggle-mode" data-idx="${idx}" title="点击切换常驻 / 关键词">
+                          <input data-stn-part="check" type="checkbox" class="st-pw-trait-enable" data-idx="${idx}" ${trait.enabled ? 'checked' : ''} />
+                          <button type="button" data-stn-action="choice" aria-pressed="${!isKw}" class="st-pw-mode-tag ${isKw ? 'is-keyword' : 'is-constant'} st-pw-trait-toggle-mode" data-idx="${idx}" title="点击切换常驻 / 关键词">
                             <span class="st-pw-dot"></span>${isKw ? '关键词' : '常驻'}
                           </button>
                           <span class="st-pw-row-main-text st-pw-trait-expand" data-idx="${idx}">
@@ -8423,7 +8363,7 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
                           <button type="button" class="st-pw-icon-btn st-pw-trait-expand" data-idx="${idx}">
                             <i class="fa-solid fa-chevron-${isExp ? 'up' : 'down'}"></i>
                           </button>
-                          <button type="button" class="st-pw-icon-btn st-pw-trait-delete" data-idx="${idx}" title="删除">
+                          <button data-stn-intent="delete" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-trait-delete" data-idx="${idx}" title="删除">
                             <i class="fa-solid fa-xmark"></i>
                           </button>
                         </div>
@@ -8455,7 +8395,7 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
         ${renderRightBlockToggleHtml('right:binding', '绑定角色卡', `已绑 ${meta.boundCharacters.length} 卡`, bindingCollapsed)}
         ${
           currentCharName && !isCurrentCharBound && (!compact || !bindingCollapsed)
-            ? `<button type="button" id="st_pw_bind_current_char_btn" class="menu_button st-pw-mini-btn" data-char="${escapeAttr(currentCharName)}">+ 绑到当前角色「${sanitizeHtml(currentCharName)}」</button>`
+            ? `<button data-stn-intent="add" type="button" id="st_pw_bind_current_char_btn" class="menu_button st-pw-mini-btn" data-char="${escapeAttr(currentCharName)}">+ 绑到当前角色「${sanitizeHtml(currentCharName)}」</button>`
             : ''
         }
       </div>
@@ -8480,7 +8420,7 @@ function renderSelectedPersonaDetail(persona, availableBooks, hostChars, current
         ${
           descCollapsed
             ? ''
-            : `<div class="st-pw-inline-header-btns"><button type="button" class="menu_button st-pw-mini-btn st-pw-open-weaver-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="使用 AI 生成或润色此人设描述">AI 编织</button><button type="button" id="st_pw_save_base_desc_btn" class="menu_button st-pw-mini-btn">保存描述</button></div>`
+            : `<div class="st-pw-inline-header-btns"><button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-open-weaver-btn" data-avatar-id="${escapeAttr(persona.avatarId)}" title="使用 AI 生成或润色此人设描述">AI 编织</button><button data-stn-intent="save" type="button" id="st_pw_save_base_desc_btn" class="menu_button st-pw-mini-btn">保存描述</button></div>`
         }
       </div>
       ${
@@ -8538,16 +8478,18 @@ function openWardrobeSearchPicker(modal, { title, search, choices, selected, ret
   old?.remove();
 
   const picker = document.createElement('dialog');
+  picker.setAttribute('data-stn-part', 'dialog');
+  picker.dataset.stnDialog = 'picker';
   picker.className = 'st-pw-character-picker';
   picker.setAttribute('aria-label', title);
   picker.innerHTML = `
-    <div class="st-pw-character-picker-header">
+    <div data-stn-part="titlebar" class="st-pw-character-picker-header">
       <strong>${sanitizeHtml(title)}</strong>
-      <button type="button" class="st-pw-quiet-icon" data-close aria-label="关闭" autofocus><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      <button data-stn-part="icon" type="button" class="st-pw-quiet-icon" data-close aria-label="关闭" autofocus><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     </div>
-    <div class="st-pw-character-picker-search"><input class="st-pw-themed-search" type="search" aria-label="${escapeAttr(search)}" placeholder="${escapeAttr(search)}…" autocomplete="off"></div>
-    <div class="st-pw-character-picker-list">
-      ${choices.map((c, i) => `<button type="button" data-pw-choice-index="${i}" ${c.value === selected ? 'aria-current="true"' : ''}>${sanitizeHtml(c.label)}</button>`).join('')}
+    <div class="st-pw-character-picker-search"><input data-stn-part="search" class="st-pw-themed-search" type="search" aria-label="${escapeAttr(search)}" placeholder="${escapeAttr(search)}…" autocomplete="off"></div>
+    <div data-stn-part="options" class="st-pw-character-picker-list">
+      ${choices.map((c, i) => `<button type="button" data-stn-part="option" aria-pressed="${c.value === selected}" data-pw-choice-index="${i}" ${c.value === selected ? 'aria-current="true"' : ''}>${sanitizeHtml(c.label)}</button>`).join('')}
       <div class="st-pw-character-picker-empty" role="status" ${choices.length ? 'hidden' : ''}>没有找到匹配项</div>
     </div>`;
   modal.append(picker);
@@ -8679,8 +8621,10 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas, root = mod
   const goBack = root.querySelector('.st-pw-detail-back');
   goBack?.addEventListener('click', () => {
     state.wardrobeDetailPage = false;
-    if (state.wardrobeDraft && state.wardrobeDraft.desc === selectedPersona?.description &&
-        state.wardrobeDraft.note === (selectedPersona?.meta.note || '')) state.wardrobeDraft = null;
+    const draft = state.wardrobeDrafts.get(selectedPersona?.avatarId);
+    if (draft && draft.desc === draft.saved.desc && draft.note === draft.saved.note) {
+      state.wardrobeDrafts.delete(draft.id);
+    }
     renderWardrobeModalContent({ force: true });
     state.wardrobeListScrollers?.forEach(([el, offset]) => { if (el.isConnected) el.scrollTop = offset; });
     modal.querySelector('.st-pw-sidebar')?.focus({ preventScroll: true });
@@ -9947,16 +9891,17 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas, root = mod
   const noteField = modal.querySelector('#st_pw_private_note');
   if (profileEditor && descriptionField && noteField) {
     // 以编辑器实际显示的文字为基准，避免仅切换描述/备注时因换行格式等差异误判为已编辑。
-    const saved = state.wardrobeDraft?.id === selectedPersona.avatarId
-      ? state.wardrobeDraft.saved : { desc: descriptionField.value, note: noteField.value };
+    const saved = state.wardrobeDrafts.get(selectedPersona.avatarId)?.saved ??
+      { desc: descriptionField.value, note: noteField.value };
     const rememberDraft = () => {
-      state.wardrobeDraft = {
+      if (!modal.classList.contains('stm-embedded-wardrobe')) return;
+      state.wardrobeDrafts.set(selectedPersona.avatarId, {
         id: selectedPersona.avatarId,
         saved,
         noteTab: descriptionField.hidden,
         desc: descriptionField.value,
         note: noteField.value,
-      };
+      });
     };
     profileEditor.querySelectorAll('[data-st-pw-editor-tab]').forEach(tab => {
       tab.addEventListener('click', () => {
@@ -9985,9 +9930,8 @@ function bindWardrobeModalEvents(modal, selectedPersona, allPersonas, root = mod
       }
       meta.note = newNote;
       saveSettings();
-      if (state.wardrobeDraft?.id === selectedPersona.avatarId) {
-        Object.assign(state.wardrobeDraft.saved, { desc: newDesc, note: newNote });
-      }
+      const draft = state.wardrobeDrafts.get(selectedPersona.avatarId);
+      if (draft) Object.assign(draft.saved, { desc: newDesc, note: newNote });
       globalThis.toastr?.success?.('已保存');
     } finally {
       button.disabled = false;
@@ -10121,6 +10065,7 @@ async function openActivePromptPreviewModal(opener) {
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'st_pw_preview_modal';
+    modal.dataset.stnPart = 'overlay';
     modal.className = 'st-pw-modal-backdrop';
     document.body.appendChild(modal);
   }
@@ -10143,7 +10088,7 @@ async function openActivePromptPreviewModal(opener) {
   }).join('');
 
   modal.innerHTML = `
-    <div class="st-pw-preview-sheet" role="dialog" aria-modal="true" aria-labelledby="st_pw_preview_heading">
+    <div data-stn-part="dialog" data-stn-dialog="prompt" class="st-pw-preview-sheet" role="dialog" aria-modal="true" aria-labelledby="st_pw_preview_heading">
       <div class="st-pw-preview-head">
         ${avatar ? `<img class="b-loaded loaded" src="${escapeAttr(avatar)}" alt="" decoding="async"
           data-no-lazy="1" data-loaded="true" data-real-src="${escapeAttr(avatar)}" data-avatar-id="${escapeAttr(active.avatarId)}"
@@ -10156,7 +10101,7 @@ async function openActivePromptPreviewModal(opener) {
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
-      <div class="st-pw-preview-tabs" role="tablist" aria-label="预览内容">
+      <div data-stn-part="segments" class="st-pw-preview-tabs" role="tablist" aria-label="预览内容">
         <button type="button" role="tab" id="st_pw_desc_tab" aria-controls="st_pw_desc_panel" aria-selected="true">原生人设描述</button>
         <button type="button" role="tab" id="st_pw_hits_tab" aria-controls="st_pw_hits_panel" aria-selected="false" tabindex="-1">
           本轮命中 <span>${summary.length}</span>
@@ -10328,7 +10273,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
             }
             <span class="st-pw-folder-name" title="${escapeAttr(cg.name)}">${sanitizeHtml(cg.name)}</span>
             <span class="st-pw-folder-count">${cg.members.length}</span>
-            ${cg.isCurrentChar ? `<span class="st-pw-tiny-tag">当前角色</span>` : ''}
+            ${cg.isCurrentChar ? `<span data-stn-part="badge" class="st-pw-tiny-tag">当前角色</span>` : ''}
           </div>
           <div class="st-pw-folder-actions">
             ${
@@ -10443,7 +10388,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
             <i class="fa-solid fa-masks-theater st-pw-folder-icon"></i>
             <span class="st-pw-folder-name">其他角色绑定</span>
             <span class="st-pw-folder-count">${otherCharUniqueIds.size}</span>
-            <span class="st-pw-tiny-tag">${otherCharGroupCount}组</span>
+            <span data-stn-part="badge" class="st-pw-tiny-tag">${otherCharGroupCount}组</span>
           </div>
         </div>
         ${
@@ -10478,7 +10423,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
             <i class="fa-${grp.isSameNameGroup ? 'solid fa-user-group' : isSubfolder ? 'solid fa-folder-tree' : 'regular fa-folder'} st-pw-folder-icon"></i>
             <span class="st-pw-folder-name" title="${escapeAttr(displayTitle)}">${sanitizeHtml(displayTitle)}</span>
             <span class="st-pw-folder-count">${grp.members.length}</span>
-            ${grp.isSameNameGroup ? `<span class="st-pw-tiny-tag st-pw-samename-tag" title="同名 User 自动聚合分组">同名</span>` : ''}
+            ${grp.isSameNameGroup ? `<span data-stn-part="badge" class="st-pw-tiny-tag st-pw-samename-tag" title="同名 User 自动聚合分组">同名</span>` : ''}
           </div>
           <div class="st-pw-folder-actions">
             ${
@@ -10486,15 +10431,15 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
                 ? `<button type="button" class="st-pw-link-btn st-pw-multi-select-section" title="全选或取消本组所有可见人设">全选本组</button>`
                 : ''
             }
-            ${compact && !state.multiSelectMode && !isCollapsed ? '<button type="button" class="st-pw-sync-cloud-avatars-btn st-pw-folder-refresh" style="display:var(--st-pw-folder-refresh,none)" title="同步刷新图床或云端头像缓存"><i class="fa-solid fa-rotate" aria-hidden="true"></i>刷新头像</button>' : ''}
+            ${compact && !state.multiSelectMode && !isCollapsed ? '<button data-stn-intent="refresh" type="button" class="st-pw-sync-cloud-avatars-btn st-pw-folder-refresh" style="display:var(--st-pw-folder-refresh,none)" title="同步刷新图床或云端头像缓存"><i class="fa-solid fa-rotate" aria-hidden="true"></i>刷新头像</button>' : ''}
             ${compact && state.multiSelectMode ? '' : compact ? renderWardrobeMenu('分组操作：' + displayTitle, `
-                <button type="button" data-pw-share-group="${escapeAttr(grp.name)}" data-operation="export" data-parent="false"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span>导出本组</span></button>
-                <button type="button" data-pw-share-group="${escapeAttr(grp.name)}" data-operation="import" data-parent="false"><i aria-hidden="true" class="fa-solid fa-file-import"></i><span>导入到本组</span></button>
+                <button data-stn-intent="export" type="button" data-pw-share-group="${escapeAttr(grp.name)}" data-operation="export" data-parent="false"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span>导出本组</span></button>
+                <button data-stn-intent="import" type="button" data-pw-share-group="${escapeAttr(grp.name)}" data-operation="import" data-parent="false"><i aria-hidden="true" class="fa-solid fa-file-import"></i><span>导入到本组</span></button>
               <button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(isSubfolder ? splitGroupPath(grp.name).parent : '')}"><i aria-hidden="true" class="fa-solid fa-arrows-up-down"></i><span>调整分组顺序</span></button>
               <button type="button" class="st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="top"><i aria-hidden="true" class="fa-solid fa-angles-up"></i><span>置顶此分组</span></button>
-              <button type="button" class="st-pw-open-batch-group" data-group-name="${escapeAttr(grp.name)}"><i aria-hidden="true" class="fa-solid fa-user-plus"></i><span>添加成员</span></button>
-              <button type="button" class="st-pw-rename-group-btn" data-group-name="${escapeAttr(grp.name)}"><i aria-hidden="true" class="fa-solid fa-pen"></i><span>重命名</span></button>
-              <button type="button" class="st-pw-delete-group-btn st-pw-danger" data-group-name="${escapeAttr(grp.name)}"><i aria-hidden="true" class="fa-solid fa-trash-can"></i><span>删除分组</span></button>`) : `
+              <button data-stn-intent="add" type="button" class="st-pw-open-batch-group" data-group-name="${escapeAttr(grp.name)}"><i aria-hidden="true" class="fa-solid fa-user-plus"></i><span>添加成员</span></button>
+              <button data-stn-intent="rename" type="button" class="st-pw-rename-group-btn" data-group-name="${escapeAttr(grp.name)}"><i aria-hidden="true" class="fa-solid fa-pen"></i><span>重命名</span></button>
+              <button data-stn-intent="delete" type="button" class="st-pw-delete-group-btn st-pw-danger" data-group-name="${escapeAttr(grp.name)}"><i aria-hidden="true" class="fa-solid fa-trash-can"></i><span>删除分组</span></button>`) : `
             ${
               allowReorder && idx > 1
                 ? `<button type="button" class="st-pw-icon-btn st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="top" title="置顶此分组"><i class="fa-solid fa-angles-up"></i></button>`
@@ -10502,12 +10447,12 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
             }
             ${
               allowReorder && idx > 0
-                ? `<button type="button" class="st-pw-icon-btn st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="up" title="上移分组"><i class="fa-solid fa-arrow-up"></i></button>`
+                ? `<button data-stn-intent="move" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="up" title="上移分组"><i class="fa-solid fa-arrow-up"></i></button>`
                 : ''
             }
             ${
               allowReorder && idx < total - 1
-                ? `<button type="button" class="st-pw-icon-btn st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="down" title="下移分组"><i class="fa-solid fa-arrow-down"></i></button>`
+                ? `<button data-stn-intent="move" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-move-group-btn" data-group-name="${escapeAttr(grp.name)}" data-move-dir="down" title="下移分组"><i class="fa-solid fa-arrow-down"></i></button>`
                 : ''
             }
             <button type="button" class="st-pw-icon-btn st-pw-open-batch-group" data-group-name="${escapeAttr(grp.name)}" title="编辑分组（可设上级大类、改名、批量增减组员）">
@@ -10516,7 +10461,7 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
             <button type="button" class="st-pw-icon-btn st-pw-rename-group-btn" data-group-name="${escapeAttr(grp.name)}" title="编辑分组名称与所属上级大类">
               <i class="fa-solid fa-pen"></i>
             </button>
-            <button type="button" class="st-pw-icon-btn st-pw-delete-group-btn" data-group-name="${escapeAttr(grp.name)}" title="删除分组">
+            <button data-stn-intent="delete" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-delete-group-btn" data-group-name="${escapeAttr(grp.name)}" title="删除分组">
               <i class="fa-solid fa-trash-can"></i>
             </button>`}
           </div>
@@ -10609,17 +10554,17 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
               <i class="fa-solid fa-folder${isParentCollapsed ? '' : '-open'} st-pw-folder-icon"></i>
               <span class="st-pw-folder-name">${sanitizeHtml(node.parentName)}</span>
               <span class="st-pw-folder-count">${node.uniqueCount}</span>
-              <span class="st-pw-tiny-tag">${node.children.length}子组</span>
+              <span data-stn-part="badge" class="st-pw-tiny-tag">${node.children.length}子组</span>
             </div>
             <div class="st-pw-folder-actions">
               ${compact && state.multiSelectMode ? '' : compact ? renderWardrobeMenu('分组操作：' + node.parentName, `
-                <button type="button" data-pw-share-group="${escapeAttr(node.parentName)}" data-operation="export" data-parent="true"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span>导出本组</span></button>
+                <button data-stn-intent="export" type="button" data-pw-share-group="${escapeAttr(node.parentName)}" data-operation="export" data-parent="true"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span>导出本组</span></button>
                 <button type="button" class="st-pw-open-reorder"><i aria-hidden="true" class="fa-solid fa-arrows-up-down"></i><span>调整分组顺序</span></button>
                 <button type="button" class="st-pw-open-reorder" data-order-parent="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-list-ol"></i><span>调整子组顺序</span></button>
                 <button type="button" class="st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="top"><i aria-hidden="true" class="fa-solid fa-angles-up"></i><span>置顶此大类</span></button>
-                <button type="button" class="st-pw-add-subgroup-btn" data-parent-name="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-folder-plus"></i><span>新建子组</span></button>
+                <button data-stn-intent="create" type="button" class="st-pw-add-subgroup-btn" data-parent-name="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-folder-plus"></i><span>新建子组</span></button>
                 <button type="button" class="st-pw-rename-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-pen"></i><span>编辑大类</span></button>
-                <button type="button" class="st-pw-delete-parent-group-btn st-pw-danger" data-parent-name="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-trash-can"></i><span>删除大类</span></button>`) : `
+                <button data-stn-intent="delete" data-stn-part="icon" type="button" class="st-pw-delete-parent-group-btn st-pw-danger" data-parent-name="${escapeAttr(node.parentName)}"><i aria-hidden="true" class="fa-solid fa-trash-can"></i><span>删除大类</span></button>`) : `
               ${
                 showTopReorder && topIdx > 1
                   ? `<button type="button" class="st-pw-icon-btn st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="top" title="置顶此大类"><i class="fa-solid fa-angles-up"></i></button>`
@@ -10627,21 +10572,21 @@ function buildGroupedTreeSectionsHtml(personas, selectedAvatarId, characterGroup
               }
               ${
                 showTopReorder && topIdx > 0
-                  ? `<button type="button" class="st-pw-icon-btn st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="up" title="上移大类"><i class="fa-solid fa-arrow-up"></i></button>`
+                  ? `<button data-stn-intent="move" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="up" title="上移大类"><i class="fa-solid fa-arrow-up"></i></button>`
                   : ''
               }
               ${
                 showTopReorder && topIdx < hierarchy.length - 1
-                  ? `<button type="button" class="st-pw-icon-btn st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="down" title="下移大类"><i class="fa-solid fa-arrow-down"></i></button>`
+                  ? `<button data-stn-intent="move" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-move-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" data-move-dir="down" title="下移大类"><i class="fa-solid fa-arrow-down"></i></button>`
                   : ''
               }
-              <button type="button" class="st-pw-icon-btn st-pw-add-subgroup-btn" data-parent-name="${escapeAttr(node.parentName)}" title="在「${escapeAttr(node.parentName)}」下新建子分组">
+              <button data-stn-intent="create" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-add-subgroup-btn" data-parent-name="${escapeAttr(node.parentName)}" title="在「${escapeAttr(node.parentName)}」下新建子分组">
                 <i class="fa-solid fa-folder-plus"></i>
               </button>
               <button type="button" class="st-pw-icon-btn st-pw-rename-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" title="编辑大类「${escapeAttr(node.parentName)}」（改名 / 批量勾选已有分组并入或移出）">
                 <i class="fa-solid fa-pen"></i>
               </button>
-              <button type="button" class="st-pw-icon-btn st-pw-delete-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" title="删除大类「${escapeAttr(node.parentName)}」及其子分组">
+              <button data-stn-intent="delete" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-delete-parent-group-btn" data-parent-name="${escapeAttr(node.parentName)}" title="删除大类「${escapeAttr(node.parentName)}」及其子分组">
                 <i class="fa-solid fa-trash-can"></i>
               </button>`}
             </div>
@@ -10790,7 +10735,7 @@ function syncNativePersonaPanelEnhancement({ forceRight = false, snapshot } = {}
         const rawBarHtml = `
           <div class="st-pw-raw-mode-bar">
             <span class="st-pw-muted">当前为原生平铺列表</span>
-            <button type="button" class="menu_button st-pw-mini-btn st-pw-toggle-raw-list-btn">
+            <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-toggle-raw-list-btn">
               <i class="fa-solid fa-folder-tree"></i> 切回分组接管视图
             </button>
           </div>
@@ -10991,12 +10936,12 @@ function syncNativePersonaPanelEnhancement({ forceRight = false, snapshot } = {}
         <div class="st-pw-inline-header-btns">
           ${
             !bindingCollapsed && currentCharName && !isCurrentCharBound
-              ? `<button type="button" id="st_pw_bind_current_char_btn" class="menu_button st-pw-mini-btn" data-char="${escapeAttr(currentCharName)}">+ 绑到当前角色「${sanitizeHtml(currentCharName)}」</button>`
+              ? `<button data-stn-intent="add" type="button" id="st_pw_bind_current_char_btn" class="menu_button st-pw-mini-btn" data-char="${escapeAttr(currentCharName)}">+ 绑到当前角色「${sanitizeHtml(currentCharName)}」</button>`
               : ''
           }
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-open-weaver-btn" data-avatar-id="${escapeAttr(targetPersona.avatarId)}" title="打开 AI 人设编织">AI 编织</button>
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-preview-active-prompt-btn">生效预览</button>
-          <button type="button" class="menu_button st-pw-mini-btn st-pw-native-wardrobe-btn" title="在星港人设衣柜大工作台中打开">星港衣柜</button>
+          <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-open-weaver-btn" data-avatar-id="${escapeAttr(targetPersona.avatarId)}" title="打开 AI 人设编织">AI 编织</button>
+          <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-preview-active-prompt-btn">生效预览</button>
+          <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-native-wardrobe-btn" title="在星港人设衣柜大工作台中打开">星港衣柜</button>
         </div>
       </div>
 
@@ -11033,7 +10978,7 @@ function syncNativePersonaPanelEnhancement({ forceRight = false, snapshot } = {}
           : `
             <div class="st-pw-wb-bind-row">
               <span class="st-pw-field-label">主世界书</span>
-              <select id="st_pw_primary_book_select" class="text_pole st-pw-flex-select">
+              <select data-stn-part="field" id="st_pw_primary_book_select" class="text_pole st-pw-flex-select">
                 <option value="">— 未绑定 —</option>
                 ${availableBooks
                   .map(
@@ -11042,24 +10987,24 @@ function syncNativePersonaPanelEnhancement({ forceRight = false, snapshot } = {}
                   )
                   .join('')}
               </select>
-              <button type="button" class="menu_button st-pw-mini-btn st-pw-act-popup-book" data-book="${escapeAttr(currentBook)}" ${!currentBook ? 'disabled' : ''}>
+              <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-act-popup-book" data-book="${escapeAttr(currentBook)}" ${!currentBook ? 'disabled' : ''}>
                 查看条目
               </button>
-              <button type="button" class="menu_button st-pw-mini-btn st-pw-act-jump-book" data-book="${escapeAttr(currentBook)}" ${!currentBook ? 'disabled' : ''}>
+              <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-act-jump-book" data-book="${escapeAttr(currentBook)}" ${!currentBook ? 'disabled' : ''}>
                 跳转编辑器
               </button>
             </div>
 
             <div class="st-pw-wb-bind-row">
               <span class="st-pw-field-label">附加书</span>
-              <select id="st_pw_add_extra_book_select" class="text_pole st-pw-flex-select">
+              <select data-stn-part="field" id="st_pw_add_extra_book_select" class="text_pole st-pw-flex-select">
                 <option value="">添加额外关联世界书…</option>
                 ${availableBooks
                   .filter((b) => b !== currentBook && !meta.extraWorldbooks.some((eb) => eb.name === b))
                   .map((b) => `<option value="${escapeAttr(b)}">${sanitizeHtml(b)}</option>`)
                   .join('')}
               </select>
-              <button type="button" id="st_pw_add_extra_book_btn" class="menu_button st-pw-mini-btn">添加</button>
+              <button data-stn-intent="add" type="button" id="st_pw_add_extra_book_btn" class="menu_button st-pw-mini-btn">添加</button>
             </div>
 
             ${
@@ -11070,11 +11015,11 @@ function syncNativePersonaPanelEnhancement({ forceRight = false, snapshot } = {}
                       .map(
                         (eb, idx) => `
                           <div class="st-pw-compact-row ${eb.enabled ? '' : 'is-disabled'}" data-idx="${idx}">
-                            <input type="checkbox" class="st-pw-toggle-extra-book" data-idx="${idx}" ${eb.enabled ? 'checked' : ''} />
+                            <input data-stn-part="check" type="checkbox" class="st-pw-toggle-extra-book" data-idx="${idx}" ${eb.enabled ? 'checked' : ''} />
                             <span class="st-pw-row-main-text">${sanitizeHtml(eb.name)}</span>
-                            <button type="button" class="menu_button st-pw-mini-btn st-pw-act-popup-book" data-book="${escapeAttr(eb.name)}">条目</button>
-                            <button type="button" class="menu_button st-pw-mini-btn st-pw-act-jump-book" data-book="${escapeAttr(eb.name)}">跳转</button>
-                            <button type="button" class="st-pw-icon-btn st-pw-remove-extra-book" data-idx="${idx}" title="移除"><i class="fa-solid fa-xmark"></i></button>
+                            <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-act-popup-book" data-book="${escapeAttr(eb.name)}">条目</button>
+                            <button type="button" data-stn-action="tool" class="menu_button st-pw-mini-btn st-pw-act-jump-book" data-book="${escapeAttr(eb.name)}">跳转</button>
+                            <button data-stn-intent="remove" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-remove-extra-book" data-idx="${idx}" title="移除"><i class="fa-solid fa-xmark"></i></button>
                           </div>
                         `
                       )
@@ -11098,7 +11043,7 @@ function syncNativePersonaPanelEnhancement({ forceRight = false, snapshot } = {}
         ${
           traitsCollapsed
             ? ''
-            : `<button type="button" id="st_pw_add_trait_btn" class="menu_button st-pw-mini-btn">+ 添加设定</button>`
+            : `<button data-stn-intent="add" type="button" id="st_pw_add_trait_btn" class="menu_button st-pw-mini-btn">+ 添加设定</button>`
         }
       </div>
       ${
@@ -11117,8 +11062,8 @@ function syncNativePersonaPanelEnhancement({ forceRight = false, snapshot } = {}
                         return `
                           <div class="st-pw-trait-row ${trait.enabled ? '' : 'is-disabled'}" data-idx="${idx}">
                             <div class="st-pw-compact-row">
-                              <input type="checkbox" class="st-pw-trait-enable" data-idx="${idx}" ${trait.enabled ? 'checked' : ''} />
-                              <button type="button" class="st-pw-mode-tag ${isKw ? 'is-keyword' : 'is-constant'} st-pw-trait-toggle-mode" data-idx="${idx}" title="点击切换常驻 / 关键词">
+                              <input data-stn-part="check" type="checkbox" class="st-pw-trait-enable" data-idx="${idx}" ${trait.enabled ? 'checked' : ''} />
+                              <button type="button" data-stn-action="choice" aria-pressed="${!isKw}" class="st-pw-mode-tag ${isKw ? 'is-keyword' : 'is-constant'} st-pw-trait-toggle-mode" data-idx="${idx}" title="点击切换常驻 / 关键词">
                                 <span class="st-pw-dot"></span>${isKw ? '关键词' : '常驻'}
                               </button>
                               <span class="st-pw-row-main-text st-pw-trait-expand" data-idx="${idx}">
@@ -11128,7 +11073,7 @@ function syncNativePersonaPanelEnhancement({ forceRight = false, snapshot } = {}
                               <button type="button" class="st-pw-icon-btn st-pw-trait-expand" data-idx="${idx}">
                                 <i class="fa-solid fa-chevron-${isExp ? 'up' : 'down'}"></i>
                               </button>
-                              <button type="button" class="st-pw-icon-btn st-pw-trait-delete" data-idx="${idx}" title="删除">
+                              <button data-stn-intent="delete" data-stn-part="icon" type="button" class="st-pw-icon-btn st-pw-trait-delete" data-idx="${idx}" title="删除">
                                 <i class="fa-solid fa-xmark"></i>
                               </button>
                             </div>
@@ -11333,14 +11278,14 @@ function renderPickerPersonaItemHtml(
   const isChosen = selectedAvatarId && selectedAvatarId === p.avatarId;
 
   return `
-    <div class="st-pw-persona-item st-pw-picker-card ${isChosen ? 'is-selected' : ''} ${p.isActive ? 'is-active-user' : ''}" data-avatar-id="${escapeAttr(p.avatarId)}">
+    <div data-stn-frame="card" class="st-pw-persona-item st-pw-picker-card ${isChosen ? 'is-selected' : ''} ${p.isActive ? 'is-active-user' : ''}" data-avatar-id="${escapeAttr(p.avatarId)}">
       <img class="st-pw-item-avatar b-loaded loaded" src="${escapeAttr(p.avatarUrl)}" data-real-src="${escapeAttr(p.avatarUrl)}" data-no-lazy="1" data-loaded="true" data-avatar-id="${escapeAttr(p.avatarId)}" data-fallback-src="${escapeAttr(fallbackAvatarUrl)}" decoding="async" alt="" />
       <div class="st-pw-item-main">
         <div class="st-pw-item-title-line">
           <span class="st-pw-item-name">${sanitizeHtml(p.name)}</span>
           ${renderPersonaGroupTagsHtml(p.meta)}
-          ${isHighlighted ? `<span class="st-pw-tiny-tag st-pw-used-tag" title="本聊天档内曾使用过此 User">本档曾用</span>` : ''}
-          ${p.isActive ? `<span class="st-pw-tiny-tag">当前</span>` : ''}
+          ${isHighlighted ? `<span data-stn-part="badge" class="st-pw-tiny-tag st-pw-used-tag" title="本聊天档内曾使用过此 User">本档曾用</span>` : ''}
+          ${p.isActive ? `<span data-stn-part="badge" class="st-pw-tiny-tag">当前</span>` : ''}
         </div>
         <div class="st-pw-item-sub-line">
           ${
@@ -11368,7 +11313,7 @@ function renderPickerPersonaItemHtml(
                 ${presets
                   .map(
                     (pr) => `
-                      <button type="button" class="st-pw-picker-preset-pill ${p.meta.activePresetId === pr.id ? 'is-active-preset' : ''}" data-avatar-id="${escapeAttr(p.avatarId)}" data-preset-id="${escapeAttr(pr.id)}" title="选用此 User 并立即切换至状态快照「${escapeAttr(pr.name)}」">
+                      <button type="button" data-stn-action="choice" aria-pressed="${p.meta.activePresetId === pr.id}" class="st-pw-picker-preset-pill ${p.meta.activePresetId === pr.id ? 'is-active-preset' : ''}" data-avatar-id="${escapeAttr(p.avatarId)}" data-preset-id="${escapeAttr(pr.id)}" title="选用此 User 并立即切换至状态快照「${escapeAttr(pr.name)}」">
                         <i class="fa-solid fa-bolt"></i> ${sanitizeHtml(pr.name)}
                       </button>
                     `
@@ -11386,13 +11331,13 @@ function renderPickerPersonaItemHtml(
         ${
           showUnlinkBtn && isBoundToChar
             ? `
-              <button type="button" class="st-pw-icon-btn st-pw-picker-unlink-one" data-avatar-id="${escapeAttr(p.avatarId)}" title="从当前角色移出此绑定">
+              <button type="button" data-stn-part="icon" data-stn-intent="remove" class="st-pw-icon-btn st-pw-picker-unlink-one" data-avatar-id="${escapeAttr(p.avatarId)}" title="从当前角色移出此绑定">
                 <i class="fa-solid fa-link-slash"></i>
               </button>
             `
             : ''
         }
-        <button type="button" class="menu_button st-pw-mini-btn ${isChosen ? 'st-pw-primary-btn' : ''} st-pw-picker-choose-btn" data-avatar-id="${escapeAttr(p.avatarId)}">
+        <button type="button" data-stn-action="choice" aria-pressed="${isChosen}" class="menu_button st-pw-mini-btn ${isChosen ? 'st-pw-primary-btn' : ''} st-pw-picker-choose-btn" data-avatar-id="${escapeAttr(p.avatarId)}">
           ${isChosen ? '✓ 已选' : '选用'}
         </button>
       </div>
@@ -11634,7 +11579,7 @@ function mountWardrobePickerWidget(
                     <i class="fa-${grp.isSameNameGroup ? 'solid fa-user-group' : 'regular fa-folder'} st-pw-folder-icon"></i>
                     <span class="st-pw-folder-name">${sanitizeHtml(grp.name)}</span>
                     <span class="st-pw-folder-count">${gMembers.length}</span>
-                    ${grp.isSameNameGroup ? `<span class="st-pw-tiny-tag st-pw-samename-tag">同名</span>` : ''}
+                    ${grp.isSameNameGroup ? `<span data-stn-part="badge" class="st-pw-tiny-tag st-pw-samename-tag">同名</span>` : ''}
                   </div>
                 </div>
                 ${isCol ? '' : `<div class="st-pw-folder-body">${gMembers.map(renderCard).join('')}</div>`}
@@ -11676,7 +11621,7 @@ function mountWardrobePickerWidget(
                     <i class="fa-solid fa-folder${isParentCol ? '' : '-open'} st-pw-folder-icon"></i>
                     <span class="st-pw-folder-name">${sanitizeHtml(node.parentName)}</span>
                     <span class="st-pw-folder-count">${node.uniqueCount}</span>
-                    <span class="st-pw-tiny-tag">${node.children.length}子组</span>
+                    <span data-stn-part="badge" class="st-pw-tiny-tag">${node.children.length}子组</span>
                   </div>
                 </div>
                 ${
@@ -11766,8 +11711,8 @@ function mountWardrobePickerWidget(
         }
 
         <div class="st-pw-picker-toolbar">
-          <input type="text" class="text_pole st-pw-picker-search st-pw-themed-search" placeholder="搜索 User、分组、标签、世界书…" value="${escapeAttr(searchQuery)}" autocomplete="off" />
-          <select class="text_pole st-pw-sort-select st-pw-picker-sort" title="排序方式">
+          <input data-stn-part="search" type="text" class="text_pole st-pw-picker-search st-pw-themed-search" placeholder="搜索 User、分组、标签、世界书…" value="${escapeAttr(searchQuery)}" autocomplete="off" />
+          <select data-stn-part="filter" class="text_pole st-pw-sort-select st-pw-picker-sort" title="排序方式">
             <option value="default" ${sortBy === 'default' ? 'selected' : ''}>排序：默认</option>
             <option value="recent" ${sortBy === 'recent' ? 'selected' : ''}>排序：最近使用</option>
             <option value="duration" ${sortBy === 'duration' ? 'selected' : ''}>排序：聊天时长</option>
@@ -11775,14 +11720,14 @@ function mountWardrobePickerWidget(
             <option value="fav" ${sortBy === 'fav' ? 'selected' : ''}>排序：收藏优先</option>
             <option value="name" ${sortBy === 'name' ? 'selected' : ''}>排序：名称 A-Z</option>
           </select>
-          <div class="st-pw-view-seg" role="group" aria-label="视图切换">
+          <div data-stn-part="segments" class="st-pw-view-seg" role="group" aria-label="视图切换">
             <button type="button" class="st-pw-view-seg-btn ${viewMode === 'standard' ? 'active' : ''}" data-view-mode="standard" title="标准双行视图"><i class="fa-solid fa-bars"></i></button>
             <button type="button" class="st-pw-view-seg-btn ${viewMode === 'compact' ? 'active' : ''}" data-view-mode="compact" title="紧凑单行视图"><i class="fa-solid fa-grip-lines"></i></button>
             <button type="button" class="st-pw-view-seg-btn ${viewMode === 'grid' ? 'active' : ''}" data-view-mode="grid" title="头像宫格视图"><i class="fa-solid fa-border-all"></i></button>
           </div>
         </div>
 
-        <div class="st-pw-group-tabs st-pw-picker-tabs">
+        <div data-stn-part="segments" class="st-pw-group-tabs st-pw-picker-tabs">
           ${
             boundSet.size > 0
               ? `
@@ -11823,7 +11768,7 @@ function mountWardrobePickerWidget(
                   )
                   .join('')
               : `
-                <select class="text_pole st-pw-char-filter-select st-pw-picker-group-select ${activeTab.startsWith('group:') || activeTab.startsWith('gparent:') ? 'is-active-select' : ''}">
+                <select data-stn-part="filter" class="text_pole st-pw-char-filter-select st-pw-picker-group-select ${activeTab.startsWith('group:') || activeTab.startsWith('gparent:') ? 'is-active-select' : ''}">
                   <option value="all">按分组筛选 (${customGroups.length})…</option>
                   ${groupNodes
                     .map((node) => {
@@ -11855,7 +11800,7 @@ function mountWardrobePickerWidget(
               curCharName
                 ? `
                   <label class="st-pw-picker-bind-chk" title="勾选后，若从「全部」或其他分组选用了尚未绑定此角色的 User，会自动将其加入「${escapeAttr(curCharName)}」的角色组">
-                    <input type="checkbox" class="st-pw-picker-auto-bind" ${autoBindChecked ? 'checked' : ''} />
+                    <input data-stn-part="check" type="checkbox" class="st-pw-picker-auto-bind" ${autoBindChecked ? 'checked' : ''} />
                     <span>顺便绑到「${sanitizeHtml(curCharName)}」</span>
                   </label>
                 `
@@ -11869,13 +11814,13 @@ function mountWardrobePickerWidget(
                 <div class="st-pw-picker-footer-btns">
                   ${
                     hasRemoveAllBtn && boundSet.size > 0
-                      ? `<button type="button" class="menu_button st-pw-mini-btn st-pw-picker-remove-all-btn">清空此卡绑定</button>`
+                      ? `<button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-picker-remove-all-btn">清空此卡绑定</button>`
                       : ''
                   }
-                  <button type="button" class="menu_button st-pw-mini-btn st-pw-picker-open-wardrobe-btn">
+                  <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-picker-open-wardrobe-btn">
                     <i class="fa-solid fa-id-card-clip"></i> 打开人设管理
                   </button>
-                  <button type="button" class="menu_button st-pw-mini-btn st-pw-primary-btn st-pw-picker-keep-btn">
+                  <button type="button" data-stn-action="primary" class="menu_button st-pw-mini-btn st-pw-primary-btn st-pw-picker-keep-btn">
                     保持当前 (${sanitizeHtml(activePersona?.name || '不切换')})
                   </button>
                 </div>
@@ -12142,6 +12087,7 @@ function enhanceAskForPersonaSelectionDialog(dlg) {
   });
 
   const hostEl = document.createElement('div');
+  hostEl.dataset.stnPart = 'panel';
   hostEl.className = 'st-pw-chat-picker-host';
   hostEl.addEventListener('mousedown', (e) => e.stopPropagation());
   hostEl.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
@@ -12300,7 +12246,7 @@ function enhanceNewChatConfirmDialog(dlg) {
           <div class="st-pw-newchat-info">
             <div class="st-pw-newchat-label">
               ${chosenAvatarId ? '已选新档 User：' : '新聊天 User：'}<strong>${sanitizeHtml(displayPersona?.name || '默认')}</strong>
-              ${chosenPreset ? `<span class="st-pw-tiny-tag">⚡ ${sanitizeHtml(chosenPreset.name)}</span>` : ''}
+              ${chosenPreset ? `<span data-stn-part="badge" class="st-pw-tiny-tag">⚡ ${sanitizeHtml(chosenPreset.name)}</span>` : ''}
             </div>
             <div class="st-pw-newchat-sub">
               ${
@@ -12313,7 +12259,7 @@ function enhanceNewChatConfirmDialog(dlg) {
             </div>
           </div>
         </div>
-        <button type="button" class="menu_button st-pw-mini-btn st-pw-newchat-toggle-btn">
+        <button data-stn-action="tool" type="button" class="menu_button st-pw-mini-btn st-pw-newchat-toggle-btn">
           <i class="fa-solid fa-id-card-clip"></i> ${isExpanded ? '收起列表 ▴' : '按分组选人设 ▾'}
         </button>
       </div>
@@ -12353,6 +12299,7 @@ function openStandaloneChatPersonaPickerModal(currentChar, connectedPersonas = [
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'st_pw_chat_picker_modal';
+    modal.dataset.stnPart = 'overlay';
     modal.className = 'st-pw-modal-backdrop';
     document.body.appendChild(modal);
   }
@@ -12360,8 +12307,8 @@ function openStandaloneChatPersonaPickerModal(currentChar, connectedPersonas = [
   bindModalBackdropEvents(modal);
   modal.classList.remove('st-pw-hidden');
   modal.innerHTML = `
-    <div class="st-pw-wb-dialog st-pw-standalone-picker-dialog" role="dialog" aria-modal="true">
-      <div class="st-pw-chat-picker-host"></div>
+    <div data-stn-part="dialog" data-stn-dialog="picker" class="st-pw-wb-dialog st-pw-standalone-picker-dialog" role="dialog" aria-modal="true">
+      <div data-stn-part="panel" class="st-pw-chat-picker-host"></div>
     </div>
   `;
 
@@ -13322,7 +13269,7 @@ export async function mountInlineWardrobe(hostEl, options = {}) {
     state.savedModalDetailScrollTop = 0;
     state.multiSelectMode = false;
     state.multiSelectedIds.clear();
-    state.wardrobeDraft = null;
+    state.wardrobeDrafts.clear();
   }
   state.wardrobeReorderParent = null;
   state.wardrobeListScrollers = [];
@@ -13340,6 +13287,7 @@ export async function mountInlineWardrobe(hostEl, options = {}) {
     modal = document.createElement('div');
     modal.id = 'stm_pw_wardrobe_modal';
   }
+  modal.dataset.stnPart = 'overlay';
   modal.className = 'st-pw-modal-backdrop stm-embedded-wardrobe';
   if (modal.parentElement !== hostEl) {
     hostEl.innerHTML = '';
@@ -13353,8 +13301,10 @@ export async function mountInlineWardrobe(hostEl, options = {}) {
 }
 
 export function hasInlineWardrobeDraft() {
-  const draft = state.wardrobeDraft;
-  return Boolean(draft && (draft.desc !== draft.saved.desc || draft.note !== draft.saved.note));
+  for (const draft of state.wardrobeDrafts.values()) {
+    if (draft.desc !== draft.saved.desc || draft.note !== draft.saved.note) return true;
+  }
+  return false;
 }
 
 export function unmountInlineWardrobe() {
@@ -13362,7 +13312,7 @@ export function unmountInlineWardrobe() {
   state.editorResizeObserver = null;
   state.inlineOptions = null;
   state.wardrobeListScrollers = [];
-  state.wardrobeDraft = null;
+  state.wardrobeDrafts.clear();
   const modal = document.querySelector('#stm_pw_wardrobe_modal');
   if (modal && modal.classList.contains('stm-embedded-wardrobe')) {
     modal.wardrobePopoverCleanup?.();

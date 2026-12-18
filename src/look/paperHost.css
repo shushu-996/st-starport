@@ -2,53 +2,55 @@
    previews, character HTML, and the host's open/closed state untouched. */
  html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop){
   & :is(#select_chat_popup,#top-settings-holder .drawer-content,#character_popup,#completion_prompt_manager_popup,
-    #current_chat_tools_panel,#dialogue_popup,#export_format_popup,.popup:not(.transparent_dialogue_popup):not(:has(.img_enlarged_container)),.stm-catalog-sheet){
+    #current_chat_tools_panel,#dialogue_popup,#export_format_popup,.popup:not(.transparent_dialogue_popup):not(:has(.img_enlarged_container))):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
    --SmartThemeQuoteColor:var(--page-accent);--SmartThemeEmColor:var(--page-sub);
    --SmartThemeChatTintColor:var(--page-base);--SmartThemeBotMesBlurTintColor:var(--page-soft);
    background:var(--page-paper)!important;color:var(--page-ink)!important;box-shadow:none!important;
    font-family:var(--page-type)!important;text-shadow:none!important;border-color:var(--page-rule)!important;
-   & :is(.stn-sheet-head,.popup-controls,.popup-header,.stm-catalog-head){
+   & :is(.stn-sheet-head,.popup-controls,.popup-header,.stm-catalog-head):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
     color:var(--page-ink)!important;background:var(--page-paper)!important;
     border-color:var(--page-rule)!important;box-shadow:none!important;
    }
-   & :is(.stn-titlebar-text,.popup-body,.popup-content,.popup-controls,h3,h4,small,summary,label,button,select,textarea,input,.menu_button):not([class*="fa-"],.fa,.fas,.far){
+   & :is(.stn-titlebar-text,.popup-body,.popup-content,.popup-controls,h3,h4,small,summary,label,button,select,textarea,input,.menu_button):not([class*="fa-"],.fa,.fas,.far):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
     font-family:var(--page-type)!important;text-shadow:none!important;
    }
-   & :is(.inline-drawer-header,.range-block-title,.popup-body,.popup-content,.popup-controls){
+   & :is(.inline-drawer-header,.range-block-title,.popup-body,.popup-content,.popup-controls):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
     background-color:transparent!important;color:var(--page-ink);text-shadow:none!important;
    }
-   & :is(.inline-drawer-header,.world_entry,.standoutHeader){
+   & :is(.inline-drawer-header,.world_entry,.standoutHeader):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
     background:var(--page-wash)!important;border-color:var(--page-rule)!important;box-shadow:none!important;
    }
-   & :is(.menu_button,.popup-button-cancel):not(.redWarningBG,.danger,.popup-button-ok,.popup-button-close,.disabled){
+   & :is(.menu_button,.popup-button-cancel):not(.redWarningBG,.danger,.popup-button-ok,.popup-button-close,.disabled):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
     background:var(--page-control)!important;color:var(--page-ink)!important;
     border:var(--stn-action-border,1px dashed var(--page-dash))!important;border-radius:10px!important;filter:none!important;
     box-shadow:none!important;text-shadow:none!important;
    }
-   & :is(.popup-button-ok,#newChatFromManageScreenButton):not(.redWarningBG,.danger){
+   & :is(.popup-button-ok,#newChatFromManageScreenButton):not(.redWarningBG,.danger):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
     background:var(--page-primary)!important;color:white!important;
     border-color:transparent!important;box-shadow:none!important;text-shadow:none!important;
    }
-   & :is(.popup-button-close,.stn-titlebar-x,.stn-chat-more,.stm-catalog-star,.stn-icon-btn){
+   & :is(.popup-button-close,.stn-titlebar-x,.stn-chat-more,.stm-catalog-star,.stn-icon-btn):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
     color:var(--page-ink);background:transparent!important;box-shadow:none!important;text-shadow:none!important;
    }
-   & :is(input.text_pole,textarea.text_pole,select.text_pole,textarea.popup-input,select:not([multiple])):not([type=search],[type=range],[type=checkbox],[type=color]){
+   & :is(input.text_pole,textarea.text_pole,select.text_pole,textarea.popup-input,select:not([multiple])):not([type=search],[type=range],[type=checkbox],[type=color]):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
     color:var(--page-ink)!important;background:var(--page-control)!important;
     border-color:var(--page-dash)!important;box-shadow:none!important;
    }
-   & :is(input[type=search],#select_chat_search){
+   & :is(input[type=search],#select_chat_search):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
     box-sizing:border-box;background:var(--page-search)!important;color:var(--page-ink)!important;
     padding:4px 14px 4px 34px!important;border:none!important;border-radius:20px!important;
     min-height:37px!important;min-width:0;box-shadow:none!important;font-size:var(--stn-paper-tool,16px)!important;
    }
-   & :is(input,textarea)::placeholder{color:var(--page-sub)!important;opacity:.9}
-   & :is(input,textarea,button,select,.menu_button):focus-visible{outline:1px dashed var(--page-accent)!important;outline-offset:1px}
-   & :is(input[type=checkbox],input[type=radio]){accent-color:var(--page-accent)}
+   & :is(input,textarea):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *))::placeholder{color:var(--page-sub)!important;opacity:.9}
+   & :is(input,textarea,button,select,.menu_button):focus-visible:not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){outline:1px dashed var(--page-accent)!important;outline-offset:1px}
+   & :is(input[type=checkbox],input[type=radio]):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){accent-color:var(--page-accent)}
   }
-  & .popup:not(.transparent_dialogue_popup):not(:has(.img_enlarged_container)){
+  & .popup:not(.transparent_dialogue_popup):not(:has(.img_enlarged_container)):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
    border:1px solid var(--page-rule)!important;border-radius:16px;box-shadow:0 6px 25px #14213224!important;
-   & .popup-controls{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding-block:8px}
-   & :is(.popup-button-cancel,.popup-button-ok){min-height:34px;padding-inline:12px}
+   /* Keep the native close control inside the paper without clipping notifications. */
+   &:not(.wide_dialogue_popup,.wider_dialogue_popup,.large_dialogue_popup):not(:has(.cropper-container,.popup-crop-image[src]:not([src=""]),[data-stn-native],.stm-plugin-slot,.mes_text)) > .popup-button-close{inset-inline-end:3px!important;top:3px!important}
+   & .popup-controls:not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding-block:8px}
+   & :is(.popup-button-cancel,.popup-button-ok):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){min-height:34px;padding-inline:12px}
   }
 
   /* Native chat controls live outside both the popup stack and message HTML.
@@ -248,6 +250,9 @@
    & .cms-segment-row-trim{padding-left:0}
   }
   & .stm-catalog-sheet{
+   background:var(--page-portal-paper,var(--page-paper))!important;box-shadow:none!important;
+   font-family:var(--page-type)!important;text-shadow:none!important;color:var(--page-ink)!important;
+   border-color:var(--page-rule)!important;
    & .stm-catalog-floor-tag{background:none!important;color:var(--page-accent)!important}
    & .stm-catalog-title-row{flex-wrap:wrap}
    & .stm-catalog-head{border-bottom:1px dashed var(--page-rule)}

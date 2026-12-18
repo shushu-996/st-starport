@@ -50,6 +50,7 @@ import {
   RspModal,
   RspSearchBtn,
   type GroupOption,
+  RspBatchCheck,
 } from './rspShared';
 
 type PluginFilter = 'all' | 'enabled' | 'updatable';
@@ -183,7 +184,7 @@ function PluginDetailModal({
         pluginHeader={panel && (
           <div class="stm-plugin-header" ref={header}>
             <small>{[ext.version && 'v' + ext.version, src.author].filter(Boolean).join('　·　')}</small>
-            <div class="stm-plugin-seg" role="group" aria-label="扩展详情">
+            <div data-stn-part="segments" class="stm-plugin-seg" role="group" aria-label="扩展详情">
               <button type="button" aria-pressed={showingSettings} onClick={() => setNotesTab(false)}>插件设置</button>
               <button type="button" aria-pressed={notesTab} onClick={() => setNotesTab(true)}>分类与备注</button>
             </div>
@@ -211,7 +212,7 @@ function PluginDetailModal({
                 </button>
               )}
               {!isSelf && (
-                <button
+                <button data-stn-intent="delete"
                   type="button"
                   class="stm-rsp-btn danger"
                   onClick={() => {
@@ -223,7 +224,7 @@ function PluginDetailModal({
                 </button>
               )}
             </div>
-            <button type="button" class="stm-rsp-btn primary" onClick={save}>
+            <button data-stn-intent="save" type="button" class="stm-rsp-btn primary" onClick={save}>
               保存
             </button>
           </div>
@@ -333,9 +334,9 @@ function PluginCheckRow({ list, fresh }: { list: ExtInfo[]; fresh: ExtInfo[] }) 
         {pending ? `检查中 ${ids.length - pending}/${ids.length}` : !failed.length && '扩展检查完成'}
         {failed.length > 0 && `${pending ? ' · ' : ''}${failed.length} 个未查到`}
       </span>
-      <div class="stm-rsp-head-acts" style={{ marginInlineStart: 'auto', flexWrap: 'wrap', maxWidth: '100%' }}>
+      <div data-stn-part="tools" class="stm-rsp-head-acts" style={{ marginInlineStart: 'auto', flexWrap: 'wrap', maxWidth: '100%' }}>
         {failed.length > 0 && (
-          <button type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates(failed, true)}>重试</button>
+          <button data-stn-intent="retry" type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates(failed, true)}>重试</button>
         )}
         {!pending && (
           <button type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates(ids, true)}>重新检查</button>
@@ -508,14 +509,14 @@ export function PluginsPage() {
   return (
     <div class="stn-page stm-rsp-plugins-page">
       {/* 顶部星港版本状态卡（图 3 风格） */}
-      <section class="stm-rsp-ver-card">
+      <section data-stn-part="card" class="stm-rsp-ver-card">
         <div class="stm-rsp-ver-top">
           <div class="stm-rsp-ver-left">
-            <span class="stm-rsp-ver-badge" aria-hidden="true">✦</span>
+            <span data-stn-part="badge" class="stm-rsp-ver-badge" aria-hidden="true">✦</span>
             <b>星港</b>
-            <span class="stm-rsp-ver-pill">v{curVer || '?'}</span>
+            <span data-stn-part="badge" class="stm-rsp-ver-pill">v{curVer || '?'}</span>
           </div>
-          <div class="stm-rsp-head-acts">
+          <div data-stn-part="tools" class="stm-rsp-head-acts">
             <button
               type="button"
               class={`stm-rsp-btn ${showDupPanel || activeDupCount > 0 ? 'accent-soft' : 'soft'}`}
@@ -527,7 +528,7 @@ export function PluginsPage() {
             >
               {probing ? '查重中…' : activeDupCount > 0 ? `查重 (${activeDupCount})` : '查重'}
             </button>
-            <button
+            <button data-stn-intent="check"
               type="button"
               class="stm-rsp-btn soft"
               title="仅检查星港自身的更新"
@@ -571,13 +572,13 @@ export function PluginsPage() {
       {showDupPanel && <DuplicatePluginScanner />}
 
       {/* 已安装扩展主卡片（高密度单行清单） */}
-      <section class="stm-rsp-card">
+      <section data-stn-part="card" class="stm-rsp-card">
         <div class="stm-rsp-card-head">
           <div class="stm-rsp-card-title">
             <strong>已安装扩展</strong>
             <span class="stm-rsp-count-plain">{list.length} 个</span>
           </div>
-          <div class="stm-rsp-head-acts">
+          <div data-stn-part="tools" class="stm-rsp-head-acts">
             <RspSearchBtn
               active={searchOpen || Boolean(q)}
               title="搜索已安装扩展"
@@ -586,7 +587,7 @@ export function PluginsPage() {
                 else setSearchOpen((v) => !v);
               }}
             />
-            <button
+            <button data-stn-intent="organize"
               type="button"
               class={`stm-rsp-btn ${batchMode ? 'primary' : 'soft'}`}
               disabled={!list.length}
@@ -613,7 +614,7 @@ export function PluginsPage() {
         )}
 
         <div class="stm-rsp-filter-row">
-          <div class="stm-rsp-scope-seg" role="tablist" aria-label="扩展状态筛选">
+          <div data-stn-part="segments" class="stm-rsp-scope-seg" role="tablist" aria-label="扩展状态筛选">
             <button
               type="button"
               role="tab"
@@ -643,8 +644,8 @@ export function PluginsPage() {
             </button>
           </div>
 
-          <div class="stm-rsp-head-acts">
-            <button
+          <div data-stn-part="tools" class="stm-rsp-head-acts">
+            <button data-stn-part="filter"
               type="button"
               class={`stm-rsp-grp-trigger ${catFilter !== 'ALL' ? 'on' : ''}`}
               onClick={() => setCatPickerOpen(true)}
@@ -658,9 +659,9 @@ export function PluginsPage() {
         <PluginCheckRow list={list} fresh={fresh} />
 
         {batchMode && (
-          <div class="stm-rsp-batch-top">
+          <div data-stn-part="tools" data-stn-frame="none" class="stm-rsp-batch-top">
             <span>已选 {pickedExts.length} 个扩展</span>
-            <div class="stm-rsp-head-acts">
+            <div data-stn-part="tools" class="stm-rsp-head-acts">
               <button
                 type="button"
                 class="stm-rsp-link-btn"
@@ -693,15 +694,7 @@ export function PluginsPage() {
               return (
                 <div key={e.id} ref={local ? undefined : drawerRowRef('plugins', 'global', '', e.id)} class={`stm-rsp-row ${on ? '' : 'dim'}`}>
                   {batchMode && (
-                    <button
-                      type="button"
-                      class={`stm-rsp-chk ${picked ? 'on' : ''}`}
-                      aria-label={`勾选 ${e.name}`}
-                      aria-pressed={picked}
-                      onClick={() => togglePick(e.id)}
-                    >
-                      {picked ? '✓' : ''}
-                    </button>
+                    <RspBatchCheck checked={picked} label={`勾选 ${e.name}`} onChange={() => togglePick(e.id)} />
                   )}
                   <div
                     class="stm-rsp-row-main"
@@ -744,7 +737,7 @@ export function PluginsPage() {
 
         {/* 整理模式底部批量操作栏 */}
         {batchMode && (
-          <div class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作扩展">
+          <div data-stn-part="action-dock" class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作扩展">
             <button
               type="button"
               class="stm-rsp-btn soft"
@@ -780,7 +773,7 @@ export function PluginsPage() {
             >
               改分类
             </button>
-            <button
+            <button data-stn-intent="delete"
               type="button"
               class="stm-rsp-btn danger"
               disabled={busy}
@@ -797,17 +790,17 @@ export function PluginsPage() {
 
         {/* 开关变更 / 拉取更新后的底部保存刷新条 */}
         {!batchMode && (changed.length > 0 || updated.length > 0) && (
-          <div class="stm-rsp-batch-dock" role="toolbar" aria-label="应用扩展更改">
+          <div data-stn-part="action-dock" class="stm-rsp-batch-dock" role="toolbar" aria-label="应用扩展更改">
             <span class="stm-rsp-dock-msg">
               {changed.length ? `已改 ${changed.length} 个扩展开关，刷新后生效` : `${updated.length} 个扩展已更新，刷新后生效`}
             </span>
-            <div class="stm-rsp-head-acts">
+            <div data-stn-part="tools" class="stm-rsp-head-acts">
               {changed.length > 0 && (
-                <button type="button" class="stm-rsp-btn soft" disabled={busy} onClick={() => setWant({})}>
+                <button data-stn-intent="undo" type="button" class="stm-rsp-btn soft" disabled={busy} onClick={() => setWant({})}>
                   撤销
                 </button>
               )}
-              <button type="button" class="stm-rsp-btn primary" disabled={busy} onClick={() => void applyStaged()}>
+              <button data-stn-intent={changed.length ? 'save' : 'refresh'} type="button" class="stm-rsp-btn primary" disabled={busy} onClick={() => void applyStaged()}>
                 {busy ? '保存中…' : changed.length ? '保存并刷新' : '立即刷新'}
               </button>
             </div>

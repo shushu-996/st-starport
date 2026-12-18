@@ -30,7 +30,7 @@ function NaiTransportHelp({ id, value }: { id: string; value: NaiTransport }) {
           : '未检测到所需接口，当前不支持完整代发。'}
         {check.state === 'luker' && <><br/>Luker {check.version}{check.revision && <> · 提交 <code>{check.revision}</code></>}</>}
       </p>
-      {check.state !== 'checking' && <button type="button" class="stn-linkbtn" onClick={()=>void detectLukerNai()}>重新检测版本</button>}
+      {check.state !== 'checking' && <button data-stn-intent="check" type="button" class="stn-linkbtn" onClick={()=>void detectLukerNai()}>重新检测版本</button>}
       <p>版本检测仅供参考。即使无法确认的情况下，本机LUKER也可能支持VPS代发。总之想使用本功能，一定要更新到Luker最新的开发版！更新后请重启酒馆并刷新页面。Docker 用户请拉取最新 <code>:dev</code> 镜像并重建容器。</p>
       <ol>
         <li>确认运行 Luker 的设备能访问 NovelAI，在酒馆保存 NovelAI 密钥。</li>

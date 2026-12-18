@@ -28,19 +28,16 @@ import './ui/studioMobile.css';
 // Load the shared template independently of the pet controller. Keep the cascade explicit.
 import './shell/commands.css';
 import './shell/desktop.css';
-import './look/fufuSurfaces.css';
 import './look/paperTemplate.css';
 import './look/paperLayout.css';
 import './look/paperControls.css';
 import './look/paperHost.css';
-import './look/fufuModules.css';
 import './look/paperWriter.css';
 import './look/paperStates.css';
-import './look/fufuMotion.css';
-import './look/fufuSoft.css';
+import './look/paperRoles.css';
+import './look/paperFrames.css';
+import './look/paperDock.css';
 import './look/paperTypography.css';
-import './look/fufuDesktop.css';
-import './look/fufuSmooth.css';
 import { LOOK_COPY } from './ui/copy';
 import { installLongTaskLog, slow, withTimeout } from './st/perf';
 import { applyLook, syncShellTheme, lookOn, setLook, useBuiltInLook, watchStThemeSwitch, watchSurface } from './look/look';
@@ -66,6 +63,7 @@ import { installChatSaves } from './shell/chatSaves';
 import { installRecentWatch } from './shell/recent';
 import { installCardScanWatch } from './tools/cards/chatScan';
 import { SheetHost } from './shell/Sheet';
+import { PaperUpgradeHost } from './ui/PaperUpgrade';
 import { handleHubMenuBack } from './ui/hubBack';
 import { closeImport, importModalActive, importOpen } from './ui/quickImport';
 import { CompassHost } from './shell/CompassHost';
@@ -110,7 +108,7 @@ import { closeNaiInspector, naiInspectorOpen, naiInspectorState, openNaiInspecto
 import { closeParaEditor, closeSelectionIllust, getParaEditTrigger, installParagraphQuickEdit, paraEditorOpen, paraEditorState, selectionIllustOpen, selectionIllustState, setParaEditTrigger, type ParaEditTrigger } from './tools/paraEdit';
 import { LazyErrorFallback, useLazyComponent, useLazyState, ViewErrorBoundary } from './ui/LazyMount';
 import { dismissBlockingHostOverlays } from './ui/hostCompat';
-import { Panel, openPanel, panelOpen } from './ui/Panel';
+import { Panel, closePanel, openPanel, panelOpen } from './ui/Panel';
 import { PersonaQuickPopover, closePersonaPopover, personaPopoverOpen } from './ui/PersonaQuickPopover';
 import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarMemory, openStarOrbit, openStarPaint, openStarPortPersonaWeaver, openStarPortWardrobe, openStarWriter, openView, resolveView, sheetOpen, hubSheetOpen, shellActive, VIEW_ICONS, VIEW_LABELS } from './ui/views';
 import { installThemeScriptBindWatch } from './tools/studio/themeBind';
@@ -236,7 +234,7 @@ function addMenuButton(): boolean {
   item.tabIndex = 0;
   item.innerHTML = `<div class="fa-solid fa-compass extensionsMenuExtensionButton"></div><span>${APP_NAME}</span>`;
   item.addEventListener('click', () => {
-    if (panelOpen.value) panelOpen.value = false;
+    if (panelOpen.value) closePanel();
     else openPanel();
   });
   // 星绘独立直开按钮：无需先进星航台再切分页，点一下直接打开星绘大面板
@@ -272,7 +270,7 @@ function addSettingsDrawer(): boolean {
   const wrap = document.createElement('div');
   wrap.id = 'stm_settings';
   const row = (id: string, title: string, desc: string, compact?: string) =>
-    `<label class="stn-check-row stn-set-row"><input type="checkbox" class="stn-cb" id="${id}" /><span class="stn-check-text"><span>${title}</span><small>${desc}</small>${compact ? `<small class="stm-plugin-short">${compact}</small>` : ''}</span></label>`;
+    `<label class="stn-check-row stn-set-row"><input data-stn-part="check" type="checkbox" class="stn-cb" id="${id}" /><span class="stn-check-text"><span>${title}</span><small>${desc}</small>${compact ? `<small class="stm-plugin-short">${compact}</small>` : ''}</span></label>`;
   wrap.innerHTML = `
     <div class="inline-drawer">
       <div class="inline-drawer-toggle inline-drawer-header">
@@ -335,8 +333,8 @@ function addSettingsDrawer(): boolean {
               <input type="text" class="text_pole" id="stn_think_tags_input" />
               <small>用逗号分开。只看回复最开头的那一段。</small>
               <div class="stn-set-btns">
-                <button type="button" class="menu_button" id="stn_think_tags_save">保存</button>
-                <button type="button" class="menu_button" id="stn_think_tags_reset">恢复默认</button>
+                <button data-stn-intent="save" type="button" class="menu_button" id="stn_think_tags_save">保存</button>
+                <button data-stn-intent="reset" type="button" class="menu_button" id="stn_think_tags_reset">恢复默认</button>
               </div>
             </div>
           </div>
@@ -347,7 +345,7 @@ function addSettingsDrawer(): boolean {
         </div>
         <div class="stn-set-foot">
           <span>版本 <span id="stn_version"></span></span>
-          <button type="button" class="stn-set-link" id="stn_check_update">检查更新</button>
+          <button data-stn-intent="check" type="button" class="stn-set-link" id="stn_check_update">检查更新</button>
           <a class="stn-set-link" id="stn_readme_link" href="https://github.com/Wellilam/st-starport#readme" target="_blank" rel="noopener">使用说明 ↗</a>
         </div>
       </div>
@@ -486,6 +484,8 @@ function installTauriTavernBackBridge(): void {
   const prev = g.__TAURITAVERN_HANDLE_BACK__;
   g.__TAURITAVERN_HANDLE_BACK__ = (): boolean => {
     if (closeStarSelect()) return true;
+    // 让酒馆先接住返回键。不能同时关闭下层的导入页或有草稿的右栏。
+    if (document.querySelector('dialog.popup[open]')) return typeof prev === 'function' ? Boolean(prev()) : false;
     const preview = document.querySelector<HTMLDialogElement>('dialog[data-stn-theme-preview][open]');
     if (preview) { preview.dispatchEvent(new Event('cancel', {cancelable:true})); return true; }
     const stitcherCancel = document.querySelector<HTMLElement>(
@@ -514,7 +514,7 @@ function installTauriTavernBackBridge(): void {
     if (menuBack !== undefined) return menuBack;
     if (detailStack.value.length > 0) { goBack(); return true; }
     if (sheetOpen.value) { closeSheet(); return true; }
-    if (!shellActive.value && panelOpen.value) { panelOpen.value = false; return true; }
+    if (!shellActive.value && panelOpen.value) { closePanel(); return true; }
     return typeof prev === 'function' ? Boolean(prev()) : false;
   };
 }
@@ -533,7 +533,8 @@ function addSlashCommand(): void {
     const r = arg ? resolveView(arg) : null;
     if (r?.view === 'global') openGlobal(r.tab);
     else if (r) openView(r.view);
-    else panelOpen.value = !panelOpen.value;
+    else if (panelOpen.value) closePanel();
+    else openPanel();
     return '';
   };
   const helpString = `打开/关闭${APP_NAME}。参数：card（角色档案）/ writer（独立打开${WRITER_NAME}写卡台）/ orbit（${ORBIT_NAME}离场推演）/ memory（${MEMORY_NAME}五维记忆）/ illust（当前聊天星绘与角色库）/ paint（独立打开${ILLUSTRATION_NAME}）/ flow（花费明细）/ vars（变量）/ table（角色配套总表）/ personas、presets、worlds、regex、scripts、plugins、backup（星航台各分页）；/stp shell 开关三栏界面。`;
@@ -635,6 +636,7 @@ async function init(): Promise<void> {
       >
         <SheetHost />
       </HostIsolationBoundary>
+      <HostIsolationBoundary name="PaperUpgrade"><PaperUpgradeHost /></HostIsolationBoundary>
       <HostIsolationBoundary name="PersonaQuickPopover"><PersonaQuickPopover /></HostIsolationBoundary>
       <HostIsolationBoundary name="LazyGachaHost"><LazyGachaHost /></HostIsolationBoundary>
       <HostIsolationBoundary name="LazyCharFolderHost"><LazyCharFolderHost /></HostIsolationBoundary>

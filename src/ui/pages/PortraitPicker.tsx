@@ -1,6 +1,5 @@
 import { useEffect, useState, useRef } from 'preact/hooks';
 import { series, fields, lettering, isSeries, crop, type Labels } from '../../core/portraitSeries';
-import { fufuPortraits, type FufuPortrait } from '../../core/fufuPortrait';
 import { avatarForTheme, DEFAULT_BIG_AVATAR, type BigAvatarConfig, type BigAvatarMode } from '../../core/themeCssScan';
 import { currentCharacter } from '../../st/st';
 import { currentPersona } from '../../st/personas';
@@ -46,7 +45,8 @@ function SmallThumbnail({mode,user,src,name}:{mode:BigAvatarMode;user:boolean;sr
 }
 
 interface Props {
-  fufu:boolean;
+  portrait:string;
+  portraitLabel:string;
   cfg:BigAvatarConfig;
   modes: {id:BigAvatarMode;label:string;desc:string}[];
   description:string;
@@ -57,9 +57,9 @@ interface Props {
   cancel:()=>void;
   apply:()=>void;
 }
-export function PortraitPicker({fufu,cfg,modes,description,applied,changed,choose,change,cancel,apply}:Props) {
-  const {mode,labels,alwaysSmall,fufuPortrait}=avatarForTheme(cfg,fufu);
-  const currentTab=fufuPortrait||mode==='off'||isSeries(mode)?0:1;
+export function PortraitPicker({portrait,portraitLabel,cfg,modes,description,applied,changed,choose,change,cancel,apply}:Props) {
+  const {mode,labels,alwaysSmall,paperPortrait}=avatarForTheme(cfg,portrait);
+  const currentTab=paperPortrait||mode==='off'||isSeries(mode)?0:1;
   const [user,setUser]=useState(false);
   const [compactPreview,setSmall]=useState(false);
   const small=alwaysSmall || compactPreview;
@@ -88,11 +88,11 @@ export function PortraitPicker({fufu,cfg,modes,description,applied,changed,choos
       const {paint,release}=await import('../../tools/studio/portraits/render');
       if(!active)return;
       const face=people[+user];
-      paint(target,{...cfg,mode},{user,small,fufuPortrait,src:files[+user]||face.src,name:face.name,no:user?'43':'42',date:'2026.12.15',clock:user?'19:27':'19:26',count:user?'24':'386'});
+      paint(target,{...cfg,mode},{user,small,paperPortrait,src:files[+user]||face.src,name:face.name,no:user?'43':'42',date:'2026.12.15',clock:user?'19:27':'19:26',count:user?'24':'386'});
       cleanup=()=>release(target);
     });
     return ()=>{active=false;cancelAnimationFrame(frame);cleanup?.()};
-  },[cfg,mode,user,small,files,fufuPortrait]);
+  },[cfg,mode,user,small,files,paperPortrait]);
   const key=user?'userCrop':'characterCrop';
   const values=cfg[key];
   const words=isSeries(mode)?fields[mode]:alwaysSmall?[]:classicFields[mode]||[];
@@ -101,8 +101,8 @@ export function PortraitPicker({fufu,cfg,modes,description,applied,changed,choos
     {value:user,set:setUser,titles:['角色','我']},
     ...(alwaysSmall ? [] : [{value:small,set:setSmall,titles:['最新两楼','连续对话']}]),
   ];
-  const select=(id:BigAvatarMode|FufuPortrait)=>{
-    if(id==='photo')change({fufuPortrait:id});
+  const select=(id:BigAvatarMode|'theme')=>{
+    if(id==='theme')change({paperPortrait:portrait});
     else choose(id);
     if(preview.current && getComputedStyle(preview.current.parentElement!).gridTemplateColumns.split(' ').length===1)
       preview.current.scrollIntoView({block:'nearest'});
@@ -112,14 +112,14 @@ export function PortraitPicker({fufu,cfg,modes,description,applied,changed,choos
       <div class="stm-portrait-library">
         <div class="stm-portrait-choices">
           <button type="button" class={`stm-pill ${mode==='off'?'active':''}`} onClick={()=>select('off')}>跟随当前主题</button>
-          {fufu && <button type="button" class={`stm-pill ${fufuPortrait?'active':''}`} aria-pressed={!!fufuPortrait}
-            onClick={()=>select('photo')}>{fufuPortraits.photo}</button>}
+          {portrait && <button type="button" class={`stm-pill ${paperPortrait?'active':''}`} aria-pressed={!!paperPortrait}
+            onClick={()=>select('theme')}>{portraitLabel}</button>}
         </div>
         <div class="stm-folder-pills">
           {['星港系列','经典版式'].map((v,i)=><button type="button" key={v} aria-pressed={tab===i} class={`stm-pill ${tab===i?'active':''}`} onClick={()=>setTab(i)}>{v}</button>)}
         </div>
         <div class="stm-portrait-tiles">
-          {items.map(m=><button type="button" key={m.id} aria-pressed={!fufuPortrait && mode===m.id} title={alwaysSmall?m.label+' · 小头像':m.desc} onClick={()=>select(m.id)}>
+          {items.map(m=><button type="button" key={m.id} aria-pressed={!paperPortrait && mode===m.id} title={alwaysSmall?m.label+' · 小头像':m.desc} onClick={()=>select(m.id)}>
             {alwaysSmall
               ? <SmallThumbnail mode={m.id} user={user} src={files[+user]||people[+user].src} name={people[+user].name}/>
               : <span>{pairs[m.id]?.map(i=><img key={i} loading="lazy" src={thumbs[i]} alt="" />)}</span>}
@@ -137,7 +137,7 @@ export function PortraitPicker({fufu,cfg,modes,description,applied,changed,choos
         </div>
         <div class="stm-portrait-sample"><div ref={host}/><div>{user?'我接过咖啡，放慢了脚步。':'渡轮靠岸时，他已经在灯下等了很久。'}</div></div>
         <div class="stm-portrait-row">
-          <small>{fufuPortrait?fufuPortraits[fufuPortrait]:isSeries(mode)?series[mode][user?2:1]:mode==='off'?'主题示意':modes.find(m=>m.id===mode)?.label}</small>
+          <small>{paperPortrait?portraitLabel:isSeries(mode)?series[mode][user?2:1]:mode==='off'?'主题示意':modes.find(m=>m.id===mode)?.label}</small>
           <label class="stm-ghost-pill">换预览图<input type="file" accept="image/*" hidden onChange={e=>{
             const file=e.currentTarget.files?.[0];if(!file)return;
             const i=+user;
@@ -148,20 +148,20 @@ export function PortraitPicker({fufu,cfg,modes,description,applied,changed,choos
         </div>
       </div>
     </div>
-    {fufuPortrait ? <small class="stn-muted">芙芙的拍立得会用于所有楼层。切换主题后恢复原来的头像设置。</small>
+    {paperPortrait ? <small class="stn-muted">{portraitLabel}会用于所有楼层。切换主题后恢复原来的头像设置。</small>
       : !alwaysSmall && <small class="stn-muted">{description}</small>}
-    {mode!=='off' && <label><input type="checkbox" checked={cfg.showDate} onChange={e=>change({showDate:e.currentTarget.checked})}/> 在发送时间旁显示年月日</label>}
+    {mode!=='off' && <label><input data-stn-part="check" type="checkbox" checked={cfg.showDate} onChange={e=>change({showDate:e.currentTarget.checked})}/> 在发送时间旁显示年月日</label>}
     {isSeries(mode) && <>
       <div class="stm-portrait-row"><strong>{user?'我':'角色'}的构图</strong>
-        <button type="button" class="stm-ghost-pill" onClick={()=>change({[key]:crop()})}>还原构图</button>
+        <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={()=>change({[key]:crop()})}>还原构图</button>
       </div>
       <div class="stm-slider-grid">
         {(['zoom','x','y'] as const).map((k,i)=><label class="stm-slider-item" key={k}>
           <div class="stm-slider-head"><span>{['缩放','左右','上下'][i]}</span><b>{values[k]}%</b></div>
-          <input type="range" min={i?0:100} max={i?100:200} value={values[k]} onInput={e=>change({[key]:{...values,[k]:Number(e.currentTarget.value)}})} />
+          <input data-stn-part="range" type="range" min={i?0:100} max={i?100:200} value={values[k]} onInput={e=>change({[key]:{...values,[k]:Number(e.currentTarget.value)}})} />
         </label>)}
       </div>
-      {mode==='premiere' && <label><input type="checkbox" checked={cfg.ticketTheme} onChange={e=>change({ticketTheme:e.currentTarget.checked})}/> 票面跟随主题配色</label>}
+      {mode==='premiere' && <label><input data-stn-part="check" type="checkbox" checked={cfg.ticketTheme} onChange={e=>change({ticketTheme:e.currentTarget.checked})}/> 票面跟随主题配色</label>}
     </>}
     {!!words.length && <details key={mode}><summary>编辑装饰文字</summary>
       <div class="stm-portrait-fields">{words.map(k=><label class="stn-field" key={k}>
@@ -172,7 +172,7 @@ export function PortraitPicker({fufu,cfg,modes,description,applied,changed,choos
     </details>}
     <div class="stm-portrait-row">
       <small class="stn-muted">使用中 · {applied}</small>
-      {changed && <button type="button" class="stm-ghost-pill" onClick={cancel}>撤销试调</button>}
+      {changed && <button data-stn-intent="undo" type="button" class="stm-ghost-pill" onClick={cancel}>撤销试调</button>}
       <button type="button" class="stn-btn stn-btn-primary" disabled={!changed} onClick={apply}>{changed?'应用款式':'已应用'}</button>
     </div>
   </div>;

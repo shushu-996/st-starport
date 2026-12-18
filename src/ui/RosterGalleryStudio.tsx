@@ -36,7 +36,7 @@ export function RosterGalleryTabs({ tab, onChange, count }: {
     : cardRosterSnapshot(cardKey).dedupCardList.length,
     [tab, illustTick.value, c.chatId, c.chat, cardKey]);
   return (
-    <div class="sp-rg-tabs" role="tablist" aria-label="角色与画廊">
+    <div data-stn-part="segments" class="sp-rg-tabs" role="tablist" aria-label="角色与画廊">
       <button type="button" role="tab" aria-selected={tab === 'roster'} onClick={() => onChange('roster')}>
         本卡角色库 ({tab === 'roster' ? count : otherCount})
       </button>
@@ -56,9 +56,9 @@ export function RosterGalleryCard({ title, summary, actions, children, collapsed
   onToggle: () => void;
 }) {
   return (
-    <section class="sp-rg-card" aria-label={title}>
-      <div class="sp-rg-heading">
-        <button type="button" class="sp-rg-title" aria-expanded={!collapsed} onClick={onToggle}>
+    <section data-stn-part="card" class="sp-rg-card" aria-label={title}>
+      <div data-stn-part="tools" class="sp-rg-heading">
+        <button data-stn-part="fold-trigger" type="button" class="sp-rg-title" aria-expanded={!collapsed} onClick={onToggle}>
           <span aria-hidden="true">▸</span>{title}{collapsed && <small>{summary}</small>}
         </button>
         {!collapsed && actions}

@@ -90,7 +90,7 @@ function NaiEditor({ initial, onClose, onDone, pick }: {
     finally { setBusy(false); }
   }
   return <ApiDialog title={initial.id ? '编辑 NAI 连接' : '新建 NAI 连接'} onClose={onClose} busy={busy}
-    footer={<button type="button" class="primary" disabled={busy || !name.trim() || !url.trim() || (!retain && !key.trim())}
+    footer={<button data-stn-intent="save" type="button" class="primary" disabled={busy || !name.trim() || !url.trim() || (!retain && !key.trim())}
       onClick={()=>void save()}>{busy ? '保存中…' : pick ? '保存并选用' : '保存到连接库'}</button>}>
     <fieldset disabled={busy} class="stm-api-v5-fields">
       <label>连接名称<input value={name} placeholder="例如：我的 NAI 账号" onInput={e=>setName(e.currentTarget.value)} /></label>
@@ -142,24 +142,24 @@ export function NaiConnectionLibrary({ onClose, endpoints = [] }: { onClose?:()=
   }
   const row = (entry:ApiVaultEntry, editable:boolean) => {
     const selected = cfg.naiApiRef === vaultRef(entry);
-    return <div key={entry.id} class={'stm-api-v5-row' + (selected ? ' is-current' : '')}>
+    return <div key={entry.id} data-stn-frame={selected ? 'focus' : undefined} class={'stm-api-v5-row' + (selected ? ' is-current' : '')}>
       <div class="stm-api-v5-info"><b>{entry.name}</b><small>{entry.url}</small></div>
-      <div class="stm-api-v5-actions">
+      <div data-stn-part="tools" class="stm-api-v5-actions">
         {editable && <button type="button" class="link" disabled={busy} onClick={()=>setPanel({edit:entry})}>编辑</button>}
         <button type="button" disabled={busy} class={selected ? '' : 'primary'} onClick={()=>choose(entry)}>
           {selected ? '已选用' : onClose ? '选用' : '星绘选用'}</button>
-        {editable && <button type="button" class="link danger" disabled={busy} onClick={()=>setPanel({remove:entry})}>删除</button>}
+        {editable && <button data-stn-intent="delete" type="button" class="link danger" disabled={busy} onClick={()=>setPanel({remove:entry})}>删除</button>}
       </div>
     </div>;
   };
-  const library = <div class="stm-api-v5-card stm-nai-library">
+  const library = <div data-stn-frame="card" class="stm-api-v5-card stm-nai-library">
     <header class="stm-api-v5-between stm-api-v5-library-head">
       <span><strong>NAI 生图</strong> <small>{entries.length} 条</small></span>
-      <div class="stm-api-v5-actions">
+      <div data-stn-part="tools" class="stm-api-v5-actions">
         {canSave && <button type="button" disabled={busy} onClick={()=>setPanel({edit:{
           name:new URL(cfg.naiApiUrl).hostname, url:cfg.naiApiUrl, apiKey:cfg.naiApiKey,
         }})}>存入星绘当前连接</button>}
-        <button type="button" class="primary" disabled={busy} onClick={()=>setPanel({edit:{}})}>＋ 新建</button>
+        <button data-stn-intent="create" type="button" class="primary" disabled={busy} onClick={()=>setPanel({edit:{}})}>＋ 新建</button>
       </div>
     </header>
     <ApiSearch value={search} onChange={setSearch} placeholder="搜索 NAI 连接名称或地址…" />
@@ -197,7 +197,7 @@ export function NaiConnectionLibrary({ onClose, endpoints = [] }: { onClose?:()=
     const used = getApiDeletionBlocks([id]).length > 0;
     return <ApiDialog title="删除 NAI 连接" busy={busy} onClose={back} footer={<>
       <button type="button" onClick={back} disabled={busy}>取消</button>
-      <button type="button" class="danger" disabled={busy || used} onClick={()=>void run(async()=>{await deleteNaiConnection(id);back();})}>确认删除</button>
+      <button data-stn-intent="delete" type="button" class="danger" disabled={busy || used} onClick={()=>void run(async()=>{await deleteNaiConnection(id);back();})}>确认删除</button>
     </>}>
       <p>{panel.remove.name}</p>
       <p>{used ? '星绘或已保存的生图方案仍在使用这条连接，请先解除绑定。' : '仅移除连接，保留酒馆密钥库里的密钥。'}</p>
@@ -239,7 +239,7 @@ export function NaiServiceBinding({ cfg, endpoints }: { cfg:IllustConfig; endpoi
     {missing && !current && needKey && <small class="stm-nai-key-hint" role="status">
       请填写当前站点的密钥，或选择已保存的 NAI 副 API。
     </small>}
-    {ref && <div class="stm-api-v5-actions">
+    {ref && <div data-stn-part="tools" class="stm-api-v5-actions">
       {current && (relay || state === 'missing' || state === 'session') && <button type="button" class="stn-linkbtn"
         onClick={()=>show('key')}>{state === 'missing' ? '补填密钥' : '更换本页密钥'}</button>}
       <button type="button" class="stn-linkbtn" onClick={()=>updateIllustConfig({naiApiRef:'', naiApiKey:'',

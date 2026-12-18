@@ -113,7 +113,7 @@ function PreviewImage({ theme, manual, src, partial, online, children }: { theme
       {children}
     </span>
     {open && createPortal(
-      <dialog ref={dialog} data-stn-theme-preview="image" aria-label={`${name}的预览图`}
+      <dialog data-stn-part="viewer" ref={dialog} data-stn-theme-preview="image" aria-label={`${name}的预览图`}
         onCancel={e => { e.preventDefault(); setOpen(false); }}
         onClick={e => { e.stopPropagation(); setOpen(false); }}>
         {!manual && detail?.html ? <OnlinePreview html={detail.html}/> :

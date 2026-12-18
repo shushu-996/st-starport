@@ -43,7 +43,7 @@ function HostInkEditor({pickers,close}: {pickers:Pickers; close:()=>void}) {
     }
     close();
   }
-  return <div class="stm-flat-card stm-host-ink">
+  return <div data-stn-part="card" class="stm-flat-card stm-host-ink">
     <InkWorkbench ink={ink} canvas={canvas} onChange={(k,v)=>set(prev=>({...prev,[k]:v}))}
       onReset={k=>set(prev=>({...prev,[k]:original[k]}))}/>
     <small>试读使用模拟底色。应用只改酒馆的文字颜色，保留透明度。星港自定义字色优先。</small>

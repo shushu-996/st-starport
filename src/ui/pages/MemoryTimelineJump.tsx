@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { SearchField } from '../SearchField';
 import { MemoryIcon } from './MemoryLesson';
 import {
   findTimelineJumps, timelineJumpPage, timelineJumpSwipe,
@@ -43,7 +44,7 @@ export function MemoryTimelineJump({ entries, allSelected, close, choose, showAl
   function turn(delta: number) {
     setRequested(Math.min(total, Math.max(1, page + delta)));
   }
-  return <dialog ref={dialog} class="mem-lesson mem-window mem-jump-sheet" aria-label="快速定位"
+  return <dialog data-stn-part="dialog" data-stn-frame="viewport" ref={dialog} class="mem-lesson mem-window mem-jump-sheet" aria-label="快速定位"
     onCancel={event => { event.preventDefault(); close(); }} onKeyDown={event => event.stopPropagation()}
     onClick={event => {
       if (event.target !== event.currentTarget) return;
@@ -51,9 +52,9 @@ export function MemoryTimelineJump({ entries, allSelected, close, choose, showAl
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) close();
     }}>
     <header class="mem-sheet-heading"><b>快速定位</b>
-      <button type="button" aria-label="关闭" autoFocus onClick={close}><MemoryIcon name="close"/></button>
+      <button data-stn-part="icon" type="button" aria-label="关闭" autoFocus onClick={close}><MemoryIcon name="close"/></button>
     </header>
-    <div class="mem-jump-tabs" role="group" aria-label="定位方式">
+    <div data-stn-part="segments" class="mem-jump-tabs" role="group" aria-label="定位方式">
       {modes.map(([value, label]) => <button key={value} type="button" aria-pressed={mode === value} onClick={() => {
         if (mode === value) return;
         setMode(value);
@@ -61,17 +62,16 @@ export function MemoryTimelineJump({ entries, allSelected, close, choose, showAl
         search('');
       }}>{label}</button>)}
     </div>
-    <div class="mem-find mem-jump-search">
+    <div data-stn-part="search-box" class="mem-find mem-jump-search">
       <MemoryIcon name="search"/>
-      <input ref={input} type="search" autoComplete="off" placeholder={placeholders[mode]} aria-label={placeholders[mode]}
-        onInput={event=>{if (!event.isComposing) search(event.currentTarget.value);}}
-        onCompositionEnd={event=>search(event.currentTarget.value)}/>
+      <SearchField inputRef={input} type="search" placeholder={placeholders[mode]} aria-label={placeholders[mode]}
+        value={query} onSearch={search}/>
       {query && <button type="button" aria-label="清空搜索" onClick={()=>{
         if (input.current) { input.current.value = ''; input.current.focus(); }
         search('');
       }}><MemoryIcon name="close"/></button>}
     </div>
-    <button class="mem-jump-all" type="button" aria-pressed={allSelected} onClick={showAll}>
+    <button data-stn-part="option" class="mem-jump-all" type="button" aria-pressed={allSelected} onClick={showAll}>
       <b>全部节点</b>{allSelected && <MemoryIcon name="yes"/>}
     </button>
     {nearest && <small class="mem-jump-note">没有这一楼的记录，显示最近的楼层。</small>}

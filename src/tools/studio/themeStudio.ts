@@ -100,12 +100,14 @@ export const currentTypography = computed(() => {
   const ink = readingOverrides(cfg, readingContext.value.key);
   return { ...cfg, customBodyColor: ink.body, customEmColor: ink.em, customQuoteColor: ink.quote };
 });
-import { fufuActive, pauseAvatars } from '../../look/storePolicy';
+import { paperProfile } from '../../look/paperLayout';
+import { appliedCardTheme } from '../../look/cardLook';
+import { pauseAvatars } from '../../look/storePolicy';
 function runtimeAvatar(){
-  const cfg=avatarForTheme(normalizeBigAvatarConfig(studioBigAvatar.value), fufuActive.value);
+  const cfg=avatarForTheme(normalizeBigAvatarConfig(studioBigAvatar.value), paperProfile.value.portrait);
   if (!shellActive.peek()) return {...DEFAULT_BIG_AVATAR, mode:'off' as const, showDate:false, alwaysSmall:false, autoFitExternal:false};
   if (pauseAvatars.value) return {...cfg,mode:'off' as const,autoFitExternal:false,externalScale:100,focusY:50};
-  return cfg.alwaysSmall || fufuActive.value ? {...cfg,autoFitExternal:false,externalScale:100} : cfg;
+  return cfg.alwaysSmall || paperProfile.value.portrait ? {...cfg,autoFitExternal:false,externalScale:100} : cfg;
 }
 export const studioBigAvatar = signal<BigAvatarConfig>({ ...DEFAULT_BIG_AVATAR });
 export const studioMaterialLab = signal<MaterialLabConfig>({ ...DEFAULT_MATERIAL_LAB });
@@ -581,10 +583,11 @@ export function applyBigAvatarToDom(): void {
   portraitDates.value = cfg.showDate;
   alwaysSmallAvatars.value = cfg.alwaysSmall;
   bigAvatarLayoutMode.value = cfg.mode;
+  document.documentElement.toggleAttribute('data-stn-theme-portrait',shellActive.peek() && !!cfg.paperPortrait && cfg.mode !== 'off');
   syncPortraits(cfg);
-  ensureStyleTag('stm-studio-big-avatar-style').textContent = shellActive.peek() ? buildBigAvatarCss(cfg,false,cfg.fufuPortrait) : '';
+  ensureStyleTag('stm-studio-big-avatar-style').textContent = shellActive.peek() ? buildBigAvatarCss(cfg,false,cfg.paperPortrait) : '';
   ensureStyleTag('stm-studio-ext-avatar-style').textContent = shellActive.peek() ? buildExternalAvatarAssistCss(cfg, !lookOn.value) : '';
-  const perfKey = `${cfg.fufuPortrait ?? ""}:${cfg.alwaysSmall}:${cfg.mode}:${cfg.size}:${cfg.bannerHeight}:${cfg.posterHeight}`;
+  const perfKey = `${cfg.paperPortrait ?? ""}:${cfg.alwaysSmall}:${cfg.mode}:${cfg.size}:${cfg.bannerHeight}:${cfg.posterHeight}`;
   if (perfKey !== lastBigAvatarPerfKey) {
     lastBigAvatarPerfKey = perfKey;
     invalidatePerfFloorHeights(estimateBigAvatarFloorHeight(cfg));
@@ -630,7 +633,12 @@ export function getThemeCoverPreviewUrl(themeName: string, origUrl: string, slot
 }
 
 export function applyActiveThemeModsToDom(): void {
-  const tName = shellActive.peek() && !lookOn.value ? currentStTheme() : '';
+  // A recoloured copy is an overlay on the live global stylesheet. Do not
+  // leave a second theme mounted when a character or the native editor takes over.
+  const source = document.getElementById('custom-style') as HTMLStyleElement | null;
+  const tName = shellActive.peek() && !lookOn.value && !appliedCardTheme.peek() &&
+    !document.getElementById('stn-card-look') && !source?.sheet?.disabled && source?.media !== 'not all'
+    ? currentStTheme() : '';
   const mod = tName ? themeModsMap.value[tName] : undefined;
 
   // 1. 调色重映射
@@ -660,10 +668,11 @@ export function applyActiveThemeModsToDom(): void {
   const hueShift = Number(pal?.hueShift || 0);
   const colorMap = pal?.colorMap ?? {};
   const hasHardcodedColorMod = hueShift !== 0 || Object.keys(colorMap).length > 0;
-  const themeObj = themeDocument(stThemes.value.find((x) => x.name === tName));
-  const rawCss = themeObj?.custom_css ?? '';
-  if ((Object.keys(covers).length > 0 || hasHardcodedColorMod) && rawCss) {
-    let patched = rawCss;
+  const overlay = ensureStyleTag('stm-studio-covers-style');
+  const needsPatch = Object.keys(covers).length > 0 || hasHardcodedColorMod;
+  const rawCss = needsPatch ? source?.textContent || '' : '';
+  let patched = rawCss;
+  if (rawCss) {
     if (hasHardcodedColorMod) {
       patched = rewriteCssHardcodedColors(patched, { hueShift, colorMap });
     }
@@ -672,10 +681,8 @@ export function applyActiveThemeModsToDom(): void {
       if (!replacementUrl) continue;
       patched = patched.split(origUrl).join(replacementUrl);
     }
-    ensureStyleTag('stm-studio-covers-style').textContent = patched;
-  } else {
-    ensureStyleTag('stm-studio-covers-style').textContent = '';
   }
+  if (overlay.textContent !== patched) overlay.textContent = patched;
 
   // 3. 装饰文案替换
   const texts = mod?.texts ?? {};
@@ -1038,7 +1045,7 @@ export function setStudioBigAvatarMode(nextMode: BigAvatarMode): void {
 }
 
 export function switchAvatarDraft(cur: BigAvatarConfig, nextMode: BigAvatarMode): BigAvatarConfig {
-  if (fufuActive.peek() && cur.fufuPortrait) return {...cur, fufuPortrait:undefined, alwaysSmall:true, smallMode:nextMode};
+  if (cur.paperPortrait && cur.paperPortrait === paperProfile.peek().portrait) return {...cur, paperPortrait:undefined, alwaysSmall:true, smallMode:nextMode};
   if (cur.alwaysSmall) return {...cur, smallMode: nextMode};
   let nextRadius = cur.radius;
   const presetR = MODE_DEFAULT_RADIUS[nextMode];
@@ -1401,13 +1408,13 @@ export async function installThemeStudioRuntime(): Promise<void> {
     }
   }
 
-  // Reapply CSS replacements once the active theme's saved CSS is available.
+  // Clear global modifications immediately during a card or theme change.
+  // The stylesheet observer handles edits that keep the same theme name.
   effect(() => {
-    const name = !lookOn.value ? currentStTheme() : '';
-    if (!name || !themeModsMap.value[name]) return;
-    const row = stThemes.value.find(t => t.name === name);
-    if (row?._summary && !themeDocument(row)) void loadThemeDocument(row);
-    else if (row) applyActiveThemeModsToDom();
+    void appliedCardTheme.value;
+    void themeTick.value;
+    void shellActive.value;
+    applyActiveThemeModsToDom();
   });
 
   let prevTheme = '';

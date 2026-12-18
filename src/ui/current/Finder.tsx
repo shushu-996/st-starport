@@ -46,11 +46,11 @@ export function Finder({ page }: { page: CurrentPage }) {
   const results = findTasks(filter.text);
   return (
     <div class="stm-current-find">
-      <div class="stm-current-search">
+      <div data-stn-part="search-box" class="stm-current-search">
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
         <SearchField inputRef={input} type="search" value={filter.text} placeholder="搜索功能，如画风、头像、变量" aria-label="搜索功能"
           onSearch={text => update({ text, limit: 6 })} />
-        {filter.text && <button type="button" class="stm-current-icon" aria-label="清空搜索" onClick={() => {
+        {filter.text && <button data-stn-part="icon" type="button" class="stm-current-icon" aria-label="清空搜索" onClick={() => {
           update({ text: '', limit: 6 }); input.current?.focus();
         }}><i class="fa-solid fa-xmark" /></button>}
       </div>

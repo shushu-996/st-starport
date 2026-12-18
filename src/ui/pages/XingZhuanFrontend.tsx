@@ -5,7 +5,8 @@ import DOMPurify from 'dompurify';
 import type { XingZhuanDraft } from '../../core/xingzhuan/cardModel';
 import type { State } from '../../core/xingzhuan/mvu';
 import type { PreviewOutput } from '../../core/xingzhuan/frontend';
-import { mutateActiveDraft, xzTrialResult } from '../../tools/xingzhuan/engine';
+import { confirmText } from '../../st/st';
+import { mutateActiveDraft, xzActiveDraft, xzTrialResult } from '../../tools/xingzhuan/engine';
 
 const samples = {
   status: '<style>.bar{padding:18px;background:#172b35;color:#eefafa;border-radius:14px} progress{width:100%;accent-color:#44bfa4}</style>\n<% const n=getvar("stat_data.角色.好感",{defaults:0}); %>\n<section class="bar">好感度 · <%= n %> / 100\n<progress value="<%= n %>" max="100"></progress>\n<%= n>=60 ? "亲近" : "相识" %></section>',
@@ -38,8 +39,13 @@ export function FrontendWorkbench({draft,state}:{draft:XingZhuanDraft; state?:St
   const update=(change:Partial<typeof initial>)=>mutateActiveDraft(prev=>({
     ...prev,frontend:{...(prev.frontend ?? initial),...change},
   }));
-  function replace(value:string) {
-    if (!template || confirm('替换当前模板？来源条目不会改动。')) update({[mode]:value});
+  async function replace(value: string) {
+    if (template && !await confirmText('替换当前模板？', '来源条目不会改动。', '替换')) return;
+    if (container.current?.isConnected && currentInput()) update({[mode]:value});
+  }
+  function currentInput() {
+    const active = xzActiveDraft.peek();
+    return active?.draftId === draft.draftId && active.frontend === draft.frontend;
   }
   useEffect(()=>{
     const observer=new ResizeObserver(([entry])=>setAvailable(entry.contentRect.width));
@@ -95,7 +101,10 @@ export function FrontendWorkbench({draft,state}:{draft:XingZhuanDraft; state?:St
       onInput={e=>update({[mode]:e.currentTarget.value})} placeholder={samples[mode]}/>
     <label class="stm-xz-field-label" for="xz-preview-text">模拟消息</label>
     <textarea id="xz-preview-text" data-stn-part="field" class="stm-xz-textarea" value={input.text} placeholder="可用 <%= message %> 输出本楼文本" onInput={e=>update({text:e.currentTarget.value})}/>
-    {trial && <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={()=>{if (!input.text || input.text===trial.replyText || confirm('替换手写的模拟消息？')) update({text:trial.replyText});}}>填入上轮回复</button>}
+    {trial && <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={async () => {
+      if (input.text && input.text !== trial.replyText && !await confirmText('替换手写的模拟消息？', '将填入上轮试跑回复。', '替换')) return;
+      if (container.current?.isConnected && currentInput() && xzTrialResult.peek() === trial) update({text:trial.replyText});
+    }}>填入上轮回复</button>}
     <div class="stm-xz-chips">
       {[390,1024].map(n=><button type="button" data-stn-action="choice" class={'stm-xz-chip'+(width===n?' is-active':'')} aria-pressed={width===n} onClick={()=>setWidth(n)}>{n===390?'手机':'桌面'} · {n}px</button>)}
       <small>{Math.round(scale*100)}%</small>

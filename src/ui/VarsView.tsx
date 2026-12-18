@@ -10,7 +10,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CurrentLine } from './current/Line';
 import { backCurrent, openCurrent, type VariablesDetail } from './current/navigation';
-import { registerCardLocalGuard } from './pages/CardLocalNav';
+import { confirmDiscard, registerCardLocalGuard } from './pages/CardLocalNav';
 import './current/dataViews.css';
 import { describeNpcAffinity } from '../core/ecosystem';
 import { detectVarValueKind, parseTypedVarInput, type VarValueKind } from '../core/mvu';
@@ -31,6 +31,7 @@ import { currentChat } from '../tools/flow/capture';
 import { thTick } from '../tools/scripts/th';
 import {
   applyChatMvuSnapshotToFloor,
+  captureVariableTarget,
   deleteChatMvuSnapshot,
   deleteScopeVarAtPath,
   fixMvuScriptHealth,
@@ -114,6 +115,21 @@ function buildGroups(leaves: Leaf[], changes: VarChange[]): Group[] {
   return [...groups.values()].sort((a, b) => Number(!!a.key) - Number(!!b.key));
 }
 
+async function confirmVariableWrite(
+  scope: MvuEditScope, floor: number | null, stillHere: () => boolean,
+  title: string, text: string, ok: string, throughLatest = false,
+) {
+  try {
+    const unchanged = captureVariableTarget(scope, floor, throughLatest);
+    if (!await confirmText(title, text, ok)) return false;
+    if (stillHere() && unchanged()) return true;
+    toast('warning', '聊天、目标楼层或变量已变化，请重新确认。');
+  } catch (error) {
+    toast('warning', (error as Error).message || '无法核对变量，已取消操作。');
+  }
+  return false;
+}
+
 function VarRow({
   r,
   sources,
@@ -186,8 +202,9 @@ function VarRow({
     setDraft(String(stepped));
   };
 
-  const handleDelete = async () => {
-    const ok = await confirmText('删除变量', `确定删除变量「${r.path}」吗？`, '确认删除');
+  const handleDelete = async (button: HTMLButtonElement) => {
+    const ok = await confirmVariableWrite(scope, floorIdx, () => button.isConnected,
+      '删除变量', `确定删除变量「${r.path}」吗？`, '确认删除', scope === 'message' && isHistoricalFloor && propagate);
     if (!ok) return;
     setSaving(true);
     try {
@@ -231,7 +248,7 @@ function VarRow({
               <div class="stm-mvu-edit-bar">
                 <small class="stn-muted">该变量在本轮被移除</small>
                 {ch?.before !== undefined && (
-                  <button
+                  <button data-stn-intent="reset"
                     type="button"
                     class="stm-ghost-pill primary"
                     disabled={saving}
@@ -268,7 +285,7 @@ function VarRow({
                       }
                     }}
                   />
-                  <button
+                  <button data-stn-intent="save"
                     type="button"
                     class="stm-ghost-pill primary"
                     disabled={saving}
@@ -276,12 +293,12 @@ function VarRow({
                   >
                     保存
                   </button>
-                  <button
+                  <button data-stn-intent="delete" data-stn-part="icon"
                     type="button"
                     class="stm-ghost-pill"
                     disabled={saving}
                     title="删除此变量"
-                    onClick={() => void handleDelete()}
+                    onClick={e => void handleDelete(e.currentTarget)}
                   >
                     <i class="fa-solid fa-trash-can" aria-hidden="true" />
                   </button>
@@ -298,12 +315,12 @@ function VarRow({
                   <i class={`fa-solid ${r.value ? 'fa-toggle-on' : 'fa-toggle-off'}`} aria-hidden="true" />{' '}
                   {r.value ? '当前：开启 (true) · 点击关闭' : '当前：关闭 (false) · 点击开启'}
                 </button>
-                <button
+                <button data-stn-intent="delete" data-stn-part="icon"
                   type="button"
                   class="stm-ghost-pill"
                   disabled={saving}
                   title="删除此变量"
-                  onClick={() => void handleDelete()}
+                  onClick={e => void handleDelete(e.currentTarget)}
                 >
                   <i class="fa-solid fa-trash-can" aria-hidden="true" />
                 </button>
@@ -332,7 +349,7 @@ function VarRow({
                   />
                 )}
                 <div class="stm-mvu-edit-actions">
-                  <button
+                  <button data-stn-intent="save"
                     type="button"
                     class="stm-ghost-pill primary"
                     disabled={saving}
@@ -340,12 +357,12 @@ function VarRow({
                   >
                     保存修改
                   </button>
-                  <button
+                  <button data-stn-intent="delete"
                     type="button"
                     class="stm-ghost-pill"
                     disabled={saving}
                     title="删除此变量"
-                    onClick={() => void handleDelete()}
+                    onClick={e => void handleDelete(e.currentTarget)}
                   >
                     <i class="fa-solid fa-trash-can" aria-hidden="true" /> 删除
                   </button>
@@ -357,7 +374,7 @@ function VarRow({
                   {(r.value as string[]).map((item, idx) => (
                     <span key={`${item}_${idx}`} class="stm-mvu-arr-chip">
                       <span>{item}</span>
-                      <button
+                      <button data-stn-intent="remove" data-stn-part="icon"
                         type="button"
                         disabled={saving}
                         title="移除此项"
@@ -388,7 +405,7 @@ function VarRow({
                       }
                     }}
                   />
-                  <button
+                  <button data-stn-intent="create"
                     type="button"
                     class="stm-ghost-pill primary"
                     disabled={saving || !newArrItem.trim()}
@@ -404,12 +421,12 @@ function VarRow({
                   <button type="button" class="stn-linkbtn" onClick={() => setForceRawJson(true)}>
                     JSON
                   </button>
-                  <button
+                  <button data-stn-intent="delete" data-stn-part="icon"
                     type="button"
                     class="stm-ghost-pill"
                     disabled={saving}
                     title="删除此变量"
-                    onClick={() => void handleDelete()}
+                    onClick={e => void handleDelete(e.currentTarget)}
                   >
                     <i class="fa-solid fa-trash-can" aria-hidden="true" />
                   </button>
@@ -429,7 +446,7 @@ function VarRow({
                       切回标签视图
                     </button>
                   )}
-                  <button
+                  <button data-stn-intent="save"
                     type="button"
                     class="stm-ghost-pill primary"
                     disabled={saving}
@@ -437,11 +454,11 @@ function VarRow({
                   >
                     校验并保存 JSON
                   </button>
-                  <button
+                  <button data-stn-intent="delete"
                     type="button"
                     class="stm-ghost-pill"
                     disabled={saving}
-                    onClick={() => void handleDelete()}
+                    onClick={e => void handleDelete(e.currentTarget)}
                   >
                     <i class="fa-solid fa-trash-can" aria-hidden="true" /> 删除
                   </button>
@@ -451,7 +468,7 @@ function VarRow({
 
             {scope === 'message' && isHistoricalFloor && !removed && (
               <label class="stm-mvu-check" style={{ marginTop: '4px' }}>
-                <input
+                <input data-stn-part="check"
                   type="checkbox"
                   checked={propagate}
                   onChange={(e) => setPropagate((e.currentTarget as HTMLInputElement).checked)}
@@ -534,11 +551,11 @@ function filterGroups(groups: Group[], q: string): Group[] {
 }
 
 function DataSearch({ value, set, placeholder }: { value: string; set: (s: string) => void; placeholder: string }) {
-  return <label class="stm-current-search">
+  return <label data-stn-part="search-box" class="stm-current-search">
     <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
     <SearchField type="search" value={value} aria-label={placeholder} placeholder={placeholder}
       onSearch={set} />
-    {value && <button type="button" aria-label="清空搜索" class="stm-current-icon" onClick={() => set('')}><i class="fa-solid fa-xmark" /></button>}
+    {value && <button data-stn-part="icon" type="button" aria-label="清空搜索" class="stm-current-icon" onClick={() => set('')}><i class="fa-solid fa-xmark" /></button>}
   </label>;
 }
 
@@ -641,7 +658,7 @@ function Ledger({ book, acu, floorPicker }: {
       : { ...table, rows: table.rows.filter(row => matchSearch(q, ...row)) }
   ).filter(table => table.rows.length > 0);
   return <div class="stm-data stn-vars">
-    {book && acu && <div class="stm-data-seg" role="tablist" aria-label="台账来源">
+    {book && acu && <div data-stn-part="segments" class="stm-data-seg" role="tablist" aria-label="台账来源">
       <button type="button" role="tab" aria-selected={mode === 'book'} onClick={() => setMode('book')}>柏宝书</button>
       <button type="button" role="tab" aria-selected={mode === 'acu'} onClick={() => setMode('acu')}>龙血玄黄</button>
     </div>}
@@ -787,9 +804,9 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
       if (leaving.current) return true;
       if (busyAction) return false;
       const dirty = drawer === 'json' ? rawJsonDraft !== rawStart.current : !!addPath.trim() || addValue !== '0';
-      return !dirty || window.confirm('变量还没保存，要放弃修改并返回吗？');
+      return !dirty || confirmDiscard('变量');
     });
-  }, [editing, drawer, rawJsonDraft, addPath, addValue, busyAction]);
+  }, [editing, drawer, rawJsonDraft, addPath, addValue, busyAction, detail, chatId]);
   const finish = () => { leaving.current = true; backCurrent(); };
 
   const handleFixScriptHealth = async (keepId?: string) => {
@@ -835,13 +852,22 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
     }
   };
 
+  // 酒馆确认期间消息仍可能到达、切换或重刷。不要把一份旧答复用到新楼层。
+  const targetVersion = useRef(0);
+  useLayoutEffect(() => () => { targetVersion.current++; }, [detail, chatId, activeFloor, scope, rawJsonDraft]);
+  const confirmWrite = (title: string, text: string, ok: string, floor: number | null, targetScope: MvuEditScope = 'message', throughLatest = false) => {
+    const version = targetVersion.current;
+    return confirmVariableWrite(targetScope, floor,
+      () => targetVersion.current === version && currentChat.peek() === chatId, title, text, ok, throughLatest);
+  };
+
   const handleSaveRawJson = async () => {
     setBusyAction('save-json');
     try {
       try { JSON.parse(rawJsonDraft); }
       catch { throw new Error('JSON 格式有误，请检查。'); }
       const target = messageScope ? floorLabel : scopeLabel;
-      if (!window.confirm('将用这份 JSON 替换' + target + '的全部变量，确定写入吗？')) return;
+      if (!await confirmWrite('写入变量？', '将用这份 JSON 替换' + target + '的全部变量。', '替换并写入', activeFloor, scope)) return;
       await replaceScopeTreeJson({
         scope,
         floorIdx: activeFloor,
@@ -863,9 +889,10 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
       'restore-prev': '要用上一楼的变量覆盖' + floorLabel + '吗？',
       replay: '从' + floorLabel + '重演到最新楼？这会更新后续楼层的变量。',
     };
-    if (message[key] && !window.confirm(message[key] + '建议先保存快照。')) return;
     setBusyAction(key);
     try {
+      const floor = key === 'extra' ? chatLen - 1 : activeFloor;
+      if (message[key] && !await confirmWrite('执行变量急救？', message[key] + '建议先保存快照。', '继续', floor, 'message', key === 'replay')) return;
       const msg = await fn();
       toast('success', msg);
     } catch (err) {
@@ -916,13 +943,13 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
   if (drawer) return <div class="stm-data stn-vars">
     {drawer === 'aid' && <div class="stm-current-box">{floorPicker}</div>}
       {drawer === 'api' && (
-        <div class="stm-mvu-drawer-card">
+        <div data-stn-part="card" class="stm-mvu-drawer-card">
           <MvuApiConfigCard compact />
         </div>
       )}
 
       {drawer === 'aid' && (
-        <div class="stm-mvu-drawer-card">
+        <div data-stn-part="card" class="stm-mvu-drawer-card">
           <div class="stm-mvu-row-between">
             <b>
               <i class="fa-solid fa-kit-medical" aria-hidden="true" /> 楼层急救
@@ -1017,7 +1044,7 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
                 value={snapNote}
                 onInput={(e) => setSnapNote((e.currentTarget as HTMLInputElement).value)}
               />
-              <button
+              <button data-stn-intent="save"
                 type="button"
                 class="stm-ghost-pill primary"
                 disabled={activeFloor === null}
@@ -1050,12 +1077,12 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
                         title={`将此存档恢复到第 ${activeFloor ?? chatLen - 1} 楼`}
                         onClick={async () => {
                           const dest = activeFloor ?? chatLen - 1;
-                          const ok = await confirmText(
+                          const ok = await confirmWrite(
                             '读取变量快照',
                             `确定将快照「${sn.label}」覆盖恢复到第 ${dest} 楼吗？`,
-                            '确认读档',
+                            '确认读档', dest,
                           );
-                          if (!ok) return;
+                          if (!ok || !listChatMvuSnapshots().includes(sn)) return;
                           try {
                             const written = await applyChatMvuSnapshotToFloor(sn.id, dest);
                             toast('success', `已将快照「${sn.label}」恢复到第 ${written} 楼`);
@@ -1066,7 +1093,7 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
                       >
                         读档到第 {activeFloor ?? Math.max(0, chatLen - 1)} 楼
                       </button>
-                      <button
+                      <button data-stn-intent="delete" data-stn-part="icon"
                         type="button"
                         class="stm-ghost-pill"
                         title="删除此快照"
@@ -1089,7 +1116,7 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
       )}
 
       {drawer === 'add' && (
-        <div class="stm-mvu-drawer-card">
+        <div data-stn-part="card" class="stm-mvu-drawer-card">
           <div class="stm-mvu-row-between">
             <b>
               <i class="fa-solid fa-plus" aria-hidden="true" /> {scopeLabel} · {messageScope ? floorLabel + ' · ' : ''}新增或覆盖
@@ -1102,6 +1129,7 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
                 type="text"
                 class="text_pole"
                 placeholder="如 主角.金币 或 关系.雪乃.好感度"
+                disabled={busyAction !== null}
                 value={addPath}
                 onInput={(e) => setAddPath((e.currentTarget as HTMLInputElement).value)}
               />
@@ -1110,6 +1138,7 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
               <span class="stn-field-label">值类型</span>
               <select
                 class="text_pole stn-select"
+                disabled={busyAction !== null}
                 value={addKind}
                 onChange={(e) => {
                   const nextK = (e.currentTarget as HTMLSelectElement).value as VarValueKind;
@@ -1133,6 +1162,7 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
             {addKind === 'boolean' ? (
               <select
                 class="text_pole stn-select"
+                disabled={busyAction !== null}
                 value={addValue}
                 onChange={(e) => setAddValue((e.currentTarget as HTMLSelectElement).value)}
               >
@@ -1144,6 +1174,7 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
                 rows={3}
                 class="text_pole stm-mvu-textarea mono"
                 placeholder='如 ["铁剑", "药水"] 或 {"等级": 1}'
+                disabled={busyAction !== null}
                 value={addValue}
                 onInput={(e) => setAddValue((e.currentTarget as HTMLTextAreaElement).value)}
               />
@@ -1152,6 +1183,7 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
                 type={addKind === 'number' ? 'number' : 'text'}
                 step="any"
                 class="text_pole"
+                disabled={busyAction !== null}
                 value={addValue}
                 onInput={(e) => setAddValue((e.currentTarget as HTMLInputElement).value)}
               />
@@ -1160,8 +1192,9 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
 
           {scope === 'message' && !latest && (
             <label class="stm-mvu-check">
-              <input
+              <input data-stn-part="check"
                 type="checkbox"
+                disabled={busyAction !== null}
                 checked={addPropagate}
                 onChange={(e) => setAddPropagate((e.currentTarget as HTMLInputElement).checked)}
               />
@@ -1183,7 +1216,7 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
       )}
 
       {drawer === 'json' && (
-        <div class="stm-mvu-drawer-card">
+        <div data-stn-part="card" class="stm-mvu-drawer-card">
           <div class="stm-mvu-row-between">
             <b>
               {'{ }'} 原始 JSON（{SCOPE_TABS.find((x) => x.id === scope)?.label}
@@ -1193,16 +1226,17 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
           <textarea
             rows={10}
             class="text_pole stm-mvu-textarea mono"
+            disabled={busyAction !== null}
             value={rawJsonDraft}
             onInput={(e) => setRawJsonDraft((e.currentTarget as HTMLTextAreaElement).value)}
           />
           <div class="stm-mvu-edit-actions">
-            <button type="button" class="stm-ghost-pill" onClick={() => {
+            <button type="button" class="stm-ghost-pill" disabled={busyAction !== null} onClick={() => {
               try { setRawJsonDraft(JSON.stringify(JSON.parse(rawJsonDraft), null, 2)); }
               catch { toast('warning', 'JSON 格式有误，请检查。'); }
             }}>整理格式</button>
-            <button type="button" class="stm-ghost-pill" onClick={() => setRawJsonDraft(rawStart.current)}>恢复原文</button>
-            <button
+            <button data-stn-intent="reset" type="button" class="stm-ghost-pill" disabled={busyAction !== null} onClick={() => setRawJsonDraft(rawStart.current)}>恢复原文</button>
+            <button data-stn-intent="copy"
               type="button"
               class="stm-ghost-pill"
               onClick={async () => {
@@ -1236,7 +1270,7 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
   };
   const chatVars = flattenVars(local).size;
   return <div class="stm-data stn-vars">
-    <div class="stm-data-seg" role="tablist" aria-label="变量作用域">
+    <div data-stn-part="segments" class="stm-data-seg" role="tablist" aria-label="变量作用域">
       {SCOPE_TABS.map(t => <button key={t.id} type="button" role="tab" title={t.tip}
         aria-selected={scope === t.id} onClick={() => useScope(t.id)}>{t.label}</button>)}
     </div>
@@ -1250,10 +1284,10 @@ export function VarsView({ initialTool, detail }: { initialTool?: 'aid' | 'ledge
     </>}
     <div class="stm-current-section">
       <b>{messageScope ? '楼层变量' : scopeLabel + '变量'}{activeLeaves.length ? ' · ' + activeLeaves.length : ''}</b>
-      <button type="button" disabled={!editable} onClick={() => open('add')}>＋ 新增</button>
+      <button data-stn-intent="create" type="button" disabled={!editable} onClick={() => open('add')}>＋ 新增</button>
     </div>
     <DataSearch value={q} set={setQ} placeholder="搜索名称、路径或值" />
-    {messageScope && <div class="stm-data-seg stm-data-change" role="tablist" aria-label="变量筛选">
+    {messageScope && <div data-stn-part="segments" class="stm-data-seg stm-data-change" role="tablist" aria-label="变量筛选">
       <button type="button" role="tab" aria-selected={!showingOnlyChanges} onClick={() => setOnlyChanged(false)}>全部</button>
       <button type="button" role="tab" aria-selected={showingOnlyChanges} disabled={!nChanged}
         onClick={() => setOnlyChanged(true)}>仅看变化{nChanged ? ' · ' + nChanged : ''}</button>

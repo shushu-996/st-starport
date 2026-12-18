@@ -112,7 +112,7 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
           }), { flushImmediate: true });
           finish();
         }}>仅带入 URL 与模型</button>
-        <button type="button" class="primary" disabled={!key.trim() || busy}
+        <button data-stn-intent="save" type="button" class="primary" disabled={!key.trim() || busy}
           onClick={() => void select(target, key)}>保存并应用到 MVU</button>
       </>}>
       <div class="stm-api-v5-note">{target.name}<br />{target.model} · {target.url || toMvuStoredApiUrl('', target.source)}</div>
@@ -133,7 +133,7 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
         name:item.name,detail:item.model || item.group,select:()=>select(item),
       }))},
     ]}
-    footer={<button type="button" class="primary" onClick={() => setDialog('new')} disabled={busy}>＋ 新建连接</button>}>
+    footer={<button data-stn-intent="create" type="button" class="primary" onClick={() => setDialog('new')} disabled={busy}>＋ 新建连接</button>}>
     <p class="stm-api-v5-note">选用会把地址、密钥和模型一次性复制给 MVU。以后修改副 API，请在这里重新同步。</p>
     {exposure === false && <div class="stm-api-v5-between stm-api-v5-note">
       <span>选酒馆原有的 API 配置需补填一次 Key</span>

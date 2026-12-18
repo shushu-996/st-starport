@@ -4,9 +4,7 @@ import { parseColorCode } from '../../core/colorCode';
 import { ReadingInkPanel, resetPalette } from './ReadingPalette';
 import { paperLayout } from '../../look/paperLayout';
 import { compact } from '../../shell/Shell';
-import { fufuPortraits } from '../../core/fufuPortrait';
-import { fufuActive } from '../../look/storePolicy';
-import { fufuReady } from '../../look/fufuPalette';
+import { paperProfile } from '../../look/paperLayout';
 import { isSeries, series, type Series } from '../../core/portraitSeries';
 import { PortraitPicker } from './PortraitPicker';
 import { activeAvatarMode, avatarForTheme, DEFAULT_BIG_AVATAR, normalizeBigAvatarConfig, type BigAvatarConfig } from '../../core/themeCssScan';
@@ -87,8 +85,9 @@ const BIG_AVATAR_MODES: { id: BigAvatarMode; label: string; desc: string }[] = [
   { id: 'top-left', label: '顶置居左', desc: '轻小说名片风：左上圆角大头像配右侧大号名字与时间线，下方全宽正文' },
 ];
 
-const ST_AVATAR_STYLES: { code: number; label: string }[] = [
-  { code: 1, label: '长方形（激活第三方大头美化）' },
+const RECT_AVATAR_NOTE = '激活第三方大头美化';
+const ST_AVATAR_STYLES: { code: number; label: string; note?: string }[] = [
+  { code: 1, label: '长方形', note: RECT_AVATAR_NOTE },
   { code: 0, label: '圆形' },
   { code: 3, label: '圆角' },
   { code: 2, label: '直角' },
@@ -97,17 +96,19 @@ const ST_AVATAR_STYLES: { code: number; label: string }[] = [
 export function BigAvatarStudioCard() {
   void studioTick.value;
   const applied = studioBigAvatar.value;
-  const fufu = fufuActive.value && fufuReady.value;
-  const {fufuPortrait:exclusive, alwaysSmall:small} = avatarForTheme(applied,fufu);
+  const {portrait,portraitLabel} = paperProfile.value;
+  const {paperPortrait:exclusive, alwaysSmall:small} = avatarForTheme(applied,portrait);
   const [cfg, setDraft] = useState(applied);
   useEffect(() => setDraft(applied), [applied]);
   const change = (patch: Partial<BigAvatarConfig>) => setDraft(old => normalizeBigAvatarConfig({...old,...patch}));
-  const changed = JSON.stringify(applied) !== JSON.stringify(cfg);
-  const previewSmall = small || (fufu && !!cfg.fufuPortrait);
+  // The default and normalized objects have different key orders on a fresh install.
+  const changed = applied !== cfg &&
+    JSON.stringify(normalizeBigAvatarConfig(applied)) !== JSON.stringify(normalizeBigAvatarConfig(cfg));
+  const previewSmall = small || (!!portrait && cfg.paperPortrait === portrait);
   const activeMeta = BIG_AVATAR_MODES.find((m) => m.id === activeAvatarMode(cfg)) ?? BIG_AVATAR_MODES[0];
   const isBanner = cfg.mode === 'banner';
   const isPoster = cfg.mode === 'poster';
-  const externalThemeOn = !lookOn.value && !fufuReady.value;
+  const externalThemeOn = !lookOn.value && !portrait;
   const stAvStyle = readNativeStAvatarStyle();
 
   const focusHint = cfg.focusY <= 28 ? '偏上·防切头' : cfg.focusY >= 68 ? '偏下' : '居中';
@@ -117,29 +118,33 @@ export function BigAvatarStudioCard() {
     <Section
       title="头像选择和设置"
       hint="默认仅放大最新两楼。高清原图防糊始终开启，原图加载失败时保留缩略图。"
-      actions={!previewSmall && <button type="button" class="stm-ghost-pill" onClick={() => setDraft(switchAvatarDraft({...DEFAULT_BIG_AVATAR,smallMode:cfg.smallMode,fufuPortrait:cfg.fufuPortrait},cfg.mode))}>恢复默认</button>}
+      actions={!previewSmall && <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={() => setDraft(switchAvatarDraft({...DEFAULT_BIG_AVATAR,smallMode:cfg.smallMode,paperPortrait:cfg.paperPortrait},cfg.mode))}>恢复默认</button>}
     >
       <CheckRow label="始终使用小头像" checked={small}
-        detail={fufu ? '未选过小头像款式时默认用芙芙的拍立得。关闭后恢复原版式。' : '所有楼层都用下方选的小头像款式。关闭后恢复原版式。'}
-        onChange={alwaysSmall => updateStudioBigAvatar(exclusive ? {alwaysSmall,fufuPortrait:undefined} : {alwaysSmall})}/>
-      <PortraitPicker key={String(fufu)} fufu={fufu} cfg={cfg} change={change} modes={BIG_AVATAR_MODES}
+        detail={portrait ? '未选过小头像款式时默认用「'+portraitLabel+'」。关闭后恢复原版式。' : '所有楼层都用下方选的小头像款式。关闭后恢复原版式。'}
+        onChange={alwaysSmall => updateStudioBigAvatar(exclusive ? {alwaysSmall,paperPortrait:undefined} : {alwaysSmall})}/>
+      <PortraitPicker key={portrait} portrait={portrait} portraitLabel={portraitLabel} cfg={cfg} change={change} modes={BIG_AVATAR_MODES}
         choose={mode => setDraft(switchAvatarDraft(cfg,mode))} description={activeMeta.desc}
-        applied={exclusive ? fufuPortraits[exclusive] : BIG_AVATAR_MODES.find(m => m.id===activeAvatarMode(applied))?.label ?? ''} changed={changed}
+        applied={exclusive ? portraitLabel : BIG_AVATAR_MODES.find(m => m.id===activeAvatarMode(applied))?.label ?? ''} changed={changed}
         apply={()=>updateStudioBigAvatar(cfg)} cancel={()=>setDraft(applied)} />
       {!previewSmall && cfg.mode === 'off' && externalThemeOn && (
-        <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <div class="stm-folder-pills">
+        <div class="stm-avatar-fit" style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div class="stm-folder-pills stm-avatar-fit-actions">
             <button
               type="button"
+              aria-pressed={cfg.autoFitExternal}
+              data-stn-action="choice"
               class={`stm-pill ${cfg.autoFitExternal ? 'active' : ''}`}
               onClick={() => change({ autoFitExternal: !cfg.autoFitExternal })}
               title="自动识别拍立得/大相框内头像缩成 50px 小方块的情况，自动开启长方形档位并 100% 铺满相框"
             >
-              <i class="fa-solid fa-expand" aria-hidden="true" /> 自动铺满大头相框：{cfg.autoFitExternal ? '开' : '关'}
+              <i class="fa-solid fa-expand" aria-hidden="true" /> 自动铺满大头相框<span class="stm-avatar-fit-state"><span>：</span>{cfg.autoFitExternal ? '开' : '关'}</span>
             </button>
-            <button
+            <button data-stn-intent="check"
               type="button"
               class="stm-pill"
+              data-stn-action="secondary"
+              data-avatar-action="recheck"
               onClick={recheckExternalAvatarFit}
               title="立即重新测量当前聊天框里的主题相框并铺满头像"
             >
@@ -147,26 +152,32 @@ export function BigAvatarStudioCard() {
             </button>
           </div>
 
-          <div class="stm-folder-pills">
+          <div data-stn-part="visual-choices" class="stm-folder-pills stm-avatar-shapes" role="group" aria-label="头像形状">
             {ST_AVATAR_STYLES.map((st) => (
               <button
                 key={st.code}
                 type="button"
+                data-avatar-shape={st.code}
+                data-stn-action="choice"
+                aria-pressed={stAvStyle === st.code}
                 class={`stm-pill ${stAvStyle === st.code ? 'active' : ''}`}
                 onClick={() => setNativeStAvatarStyle(st.code)}
               >
-                {st.label}
+                {st.label}{st.note && <span class="stm-avatar-inline-note">（{st.note}）</span>}
               </button>
             ))}
+            <small class="stm-avatar-shape-hint" style={{ display: 'var(--stn-shape-hint, none)' }}>
+              选择长方形可{RECT_AVATAR_NOTE}。
+            </small>
           </div>
 
           <div class="stm-slider-grid" style={{ marginTop: '4px' }}>
             <label class="stm-slider-item">
               <div class="stm-slider-head">
                 <span>外部美化头像缩放</span>
-                <b>{cfg.externalScale === 100 ? '100% · 自动铺满' : `${cfg.externalScale}%`}</b>
+                <b>{cfg.autoFitExternal && cfg.externalScale === 100 ? '100% · 自动铺满' : `${cfg.externalScale}%`}</b>
               </div>
-              <input
+              <input data-stn-part="range"
                 type="range"
                 min="50"
                 max="220"
@@ -181,7 +192,7 @@ export function BigAvatarStudioCard() {
                 <span>竖图上下对焦</span>
                 <b>{cfg.focusY}% · {focusHint}</b>
               </div>
-              <input
+              <input data-stn-part="range"
                 type="range"
                 min="0"
                 max="100"
@@ -192,7 +203,9 @@ export function BigAvatarStudioCard() {
             </label>
           </div>
 
-          <small class="stn-muted">提示：已开启「自动铺满大头相框」——遇到相框很大但头像缩在左上角的美化会自动撑满并防切额头；也可拖动上方滑块按住透视微调缩放与脸部位置。</small>
+          <small class="stn-muted">
+            {cfg.autoFitExternal ? '已开启自动铺满，头像会适应相框大小。' : '已关闭自动铺满。'}可拖动滑块微调头像大小和脸部位置。
+          </small>
         </div>
       )}
 
@@ -205,7 +218,7 @@ export function BigAvatarStudioCard() {
                   <span>海报总高度</span>
                   <b>{cfg.posterHeight}px</b>
                 </div>
-                <input
+                <input data-stn-part="range"
                   type="range"
                   min="220"
                   max="520"
@@ -220,7 +233,7 @@ export function BigAvatarStudioCard() {
                   <span>大卡头高度</span>
                   <b>{cfg.bannerHeight}px</b>
                 </div>
-                <input
+                <input data-stn-part="range"
                   type="range"
                   min="80"
                   max="620"
@@ -235,7 +248,7 @@ export function BigAvatarStudioCard() {
                   <span>{cfg.mode === 'side-portrait' ? '侧边立绘尺寸' : cfg.mode === 'polaroid' ? '拍立得相纸尺寸' : '头像尺寸'}</span>
                   <b>{cfg.size}px</b>
                 </div>
-                <input
+                <input data-stn-part="range"
                   type="range"
                   min="52"
                   max="180"
@@ -251,7 +264,7 @@ export function BigAvatarStudioCard() {
                 <span>脸部上下对焦</span>
                 <b>{cfg.focusY}%（{focusHint}）</b>
               </div>
-              <input
+              <input data-stn-part="range"
                 type="range"
                 min="0"
                 max="100"
@@ -267,7 +280,7 @@ export function BigAvatarStudioCard() {
                   <span>标题半透明度</span>
                   <b>{cfg.posterTitleOpacity}%</b>
                 </div>
-                <input
+                <input data-stn-part="range"
                   type="range"
                   min="10"
                   max="95"
@@ -282,7 +295,7 @@ export function BigAvatarStudioCard() {
                   <span>卡片外框圆角</span>
                   <b>{cfg.bannerRadius}px</b>
                 </div>
-                <input
+                <input data-stn-part="range"
                   type="range"
                   min="0"
                   max="28"
@@ -297,7 +310,7 @@ export function BigAvatarStudioCard() {
                   <span>头像圆角形状</span>
                   <b>{cfg.radius}%（{radiusHint}）</b>
                 </div>
-                <input
+                <input data-stn-part="range"
                   type="range"
                   min="0"
                   max="50"
@@ -313,7 +326,7 @@ export function BigAvatarStudioCard() {
                 <span>底层头像暗纹</span>
                 <b>{cfg.watermarkOpacity > 0 ? `${cfg.watermarkOpacity}%` : '关闭（可拉开）'}</b>
               </div>
-              <input
+              <input data-stn-part="range"
                 type="range"
                 min="0"
                 max="28"
@@ -411,7 +424,8 @@ function ReadingControl({field}: {field: ReadingField}) {
   const value = currentTypography.value[field] ?? 0;
   const automatic = value < min;
   const follow = field === 'menuFontSize' ? '跟随正文' : '跟随主题';
-  const fallback = field === 'fontSize' && fufuReady.value ? (layout ? '主题 17' : '主题 20') : follow;
+  const size = layout ? paperProfile.value.chatSize : paperProfile.value.desktopSize;
+  const fallback = field === 'fontSize' && size ? '主题 ' + size : follow;
   const [draft, setDraft] = useState<string | null>(null);
   const original = useRef(value);
   const stopPreview = useRef<(() => void) | undefined>(undefined);
@@ -451,7 +465,7 @@ function ReadingControl({field}: {field: ReadingField}) {
         <span>{unit}</span>
       </label>
       {invalid && <small role="alert">请输入 {min} 至 {max} 之间的数字</small>}
-      <input
+      <input data-stn-part="range"
         type="range" min={rangeMin} max={rangeMax} step={step}
         value={automatic ? rangeMin : Math.min(value,rangeMax)}
         aria-label={label+'滑杆'} aria-valuetext={automatic ? fallback : value+unit}
@@ -483,7 +497,7 @@ function FontRow({ name, source, active, onSelect, onRemove }: {
         <span class="stm-font-state">{active ? <><i class="fa-solid fa-check" aria-hidden="true" /> 在用</> : '启用'}</span>
       </button>
       {onRemove && (
-        <button type="button" class="stm-font-delete" aria-label={`删除字体「${name}」`} onClick={onRemove}>
+        <button data-stn-intent="delete" data-stn-part="icon" type="button" class="stm-font-delete" aria-label={`删除字体「${name}」`} onClick={onRemove}>
           <i class="fa-solid fa-trash-can" aria-hidden="true" />
         </button>
       )}
@@ -521,9 +535,9 @@ function BodyLayout() {
           {(['left','right'] as const).map(side => {
             const label = side === 'left' ? '左留白' : '右留白';
             const value = side === 'left' ? left : right;
-            return <label key={side} class="stm-body-inset">
+            return <label key={side} data-stn-frame="none" class="stm-body-inset">
               <span>{label}</span>
-              <input type="range" min="0" max="25" step="0.5" value={value} aria-label={label}
+              <input data-stn-part="range" type="range" min="0" max="25" step="0.5" value={value} aria-label={label}
                 aria-valuetext={insets ? value+'%' : '跟随主题'}
                 onInput={e => {
                   const n = Number(e.currentTarget.value);
@@ -583,12 +597,12 @@ export function FontsTypoPanel() {
             ? `思维链跟随正文。菜单字号控制书架、侧栏、聊天信息和工具面板，清空后跟随正文（最高 ${readingControlSpec('menuFontSize', compact.value).max}px）。`
             : '点数值可输入小数，清空后跟随主题。拖动正文字号可预览聊天。')}
         actions={hasTypoMod ? (
-          <button type="button" class="stm-ghost-pill" onClick={resetStudioTypo}>
+          <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={resetStudioTypo}>
             <i class="fa-solid fa-rotate-left" aria-hidden="true" /> 恢复默认排版
           </button>
         ) : undefined}
       >
-        <div class="stm-slider-grid stm-reading-grid">
+        <div data-stn-frame="none" class="stm-slider-grid stm-reading-grid">
           {(Object.keys(readingFields) as ReadingField[]).map(field =>
             (field !== 'menuFontSize' || paperLayout.value) && <ReadingControl key={field + compact.value} field={field}/>
           )}
@@ -649,6 +663,7 @@ export function FontsTypoPanel() {
                 key={r.id}
                 type="button"
                 class={`stm-pill ${active ? 'active' : ''}`}
+                aria-pressed={active}
                 title={r.desc}
                 onClick={() => updateStudioTypo(r.patch)}
               >
@@ -668,9 +683,11 @@ export function FontsTypoPanel() {
                 key={`q_${d.id}`}
                 type="button"
                 class={`stm-pill ${(typo.quoteDeco ?? 'none') === d.id ? 'active' : ''}`}
+                aria-pressed={(typo.quoteDeco ?? 'none') === d.id}
+                data-text-deco={d.id}
                 onClick={() => updateStudioTypo({ quoteDeco: d.id })}
               >
-                {d.label}
+                <span>{d.label}</span>
               </button>
             ))}
           </div>
@@ -681,9 +698,11 @@ export function FontsTypoPanel() {
                 key={`e_${d.id}`}
                 type="button"
                 class={`stm-pill ${(typo.emDeco ?? 'none') === d.id ? 'active' : ''}`}
+                aria-pressed={(typo.emDeco ?? 'none') === d.id}
+                data-text-deco={d.id}
                 onClick={() => updateStudioTypo({ emDeco: d.id })}
               >
-                {d.label}
+                <span>{d.label}</span>
               </button>
             ))}
           </div>
@@ -715,12 +734,12 @@ export function FontsTypoPanel() {
             <button type="button" class="stm-ghost-pill" aria-expanded={addingWeb} onClick={() => setAddingWeb(!addingWeb)}>
               <i class="fa-solid fa-link" aria-hidden="true" /> 网络字体
             </button>
-            <button type="button" class="stm-ghost-pill" onClick={() => fileRef.current?.click()}>
+            <button data-stn-intent="import" type="button" class="stm-ghost-pill" onClick={() => fileRef.current?.click()}>
               <i class="fa-solid fa-upload" aria-hidden="true" /> 导入本地
             </button>
           </div>
           {addingWeb && (
-            <div class="stm-studio-editor-box stm-font-web">
+            <div data-stn-part="subsection" class="stm-studio-editor-box stm-font-web">
               <div class="stm-font-fields">
                 <label class="stn-field">
                   <span class="stn-field-label">显示名称</span>
@@ -737,7 +756,7 @@ export function FontsTypoPanel() {
               </label>
               <div class="stm-font-pair">
                 <button type="button" class="stm-ghost-pill" onClick={() => setAddingWeb(false)}>取消</button>
-                <button
+                <button data-stn-intent="add"
                   type="button"
                   class="stm-ghost-pill"
                   disabled={!webUrl.trim()}
@@ -842,7 +861,7 @@ export function PaletteRemapPanel() {
             <button type="button" class="stm-ghost-pill" onClick={() => resetPalette(tName)}>
               <i class="fa-solid fa-rotate-left" aria-hidden="true" /> 还原原色
             </button>
-            <button type="button" class="stm-ghost-pill primary" onClick={() => void exportModifiedStTheme(tName)}>
+            <button data-stn-intent="export" type="button" class="stm-ghost-pill primary" onClick={() => void exportModifiedStTheme(tName)}>
               <i class="fa-solid fa-download" aria-hidden="true" /> 导出改装主题
             </button>
           </>
@@ -881,7 +900,7 @@ export function PaletteRemapPanel() {
         </div>
 
         <label class="stn-check-row" style={{ marginTop: '8px' }}>
-          <input
+          <input data-stn-part="check"
             type="checkbox"
             class="stn-cb"
             checked={Boolean(pal.lockSidebarNeutral)}
@@ -898,7 +917,7 @@ export function PaletteRemapPanel() {
         title="CSS 色彩替换与色相" summary={scannedHardcoded.length + " 组"}
         hint="不少第三方美化将粉色/金色直接写死在 CSS 里。拖动「全局色相旋转」可一键将整套主题平滑换色（黑白灰正文自动保护不变色），也可单独点选某块写死颜色精准替换。"
         actions={(hueShift !== 0 || Object.keys(colorMap).length > 0) ? (
-          <button type="button" class="stm-ghost-pill" onClick={() => updateThemePalette(tName, { hueShift: 0, colorMap: {} })}>
+          <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={() => updateThemePalette(tName, { hueShift: 0, colorMap: {} })}>
             <i class="fa-solid fa-rotate-left" aria-hidden="true" /> 重置写死色改写
           </button>
         ) : undefined}
@@ -909,7 +928,7 @@ export function PaletteRemapPanel() {
               <span>整套主题写死色彩色相旋转</span>
               <b>{hueShift === 0 ? '原色 (0°)' : `${hueShift > 0 ? `+${hueShift}` : hueShift}°`}</b>
             </div>
-            <input
+            <input data-stn-part="range"
               type="range"
               min="-180"
               max="180"
@@ -1003,7 +1022,7 @@ export function MaterialLabPanel() {
               <span>毛玻璃模糊度</span>
               <b>{lab.blur}px</b>
             </div>
-            <input
+            <input data-stn-part="range"
               type="range"
               min="0"
               max="32"
@@ -1018,7 +1037,7 @@ export function MaterialLabPanel() {
               <span>卡片底色浓度</span>
               <b>{lab.opacity}%</b>
             </div>
-            <input
+            <input data-stn-part="range"
               type="range"
               min="8"
               max="92"
@@ -1033,7 +1052,7 @@ export function MaterialLabPanel() {
               <span>斜向折射高光强度</span>
               <b>{lab.specular}%</b>
             </div>
-            <input
+            <input data-stn-part="range"
               type="range"
               min="0"
               max="100"
@@ -1048,7 +1067,7 @@ export function MaterialLabPanel() {
               <span>玻璃卡片圆角</span>
               <b>{lab.radius}px</b>
             </div>
-            <input
+            <input data-stn-part="range"
               type="range"
               min="4"
               max="28"
@@ -1220,22 +1239,22 @@ function ThemeCoverPickerModal({
   const isFollowing = rep?.mode === 'follow-st-bg';
 
   return (
-    <div
+    <div data-stn-part="overlay"
       class="stm-style-editor-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="stm-cover-picker-modal" role="dialog" aria-modal="true" aria-label={`换图：${slot.label}`}>
+      <div data-stn-part="dialog" data-stn-dialog="picker" class="stm-cover-picker-modal" role="dialog" aria-modal="true" aria-label={`换图：${slot.label}`}>
         <div class="stm-cover-picker-head">
           <b>换图 · {slot.label}</b>
-          <button type="button" class="stm-ghost-pill" onClick={onClose} aria-label="关闭">
+          <button data-stn-part="icon" type="button" class="stm-ghost-pill" onClick={onClose} aria-label="关闭">
             <i class="fa-solid fa-xmark" aria-hidden="true" /> 关闭
           </button>
         </div>
 
         <div class="stm-cover-picker-body">
-          <div class={`stm-cover-quick-card ${isFollowing ? 'is-active' : ''}`}>
+          <div data-stn-frame="card" class={`stm-cover-quick-card ${isFollowing ? 'is-active' : ''}`}>
             {isTransparentCover(curBg)
               ? <span class="stm-cover-slot-thumb is-transparent" aria-hidden="true" />
               : <CoverSlotThumb src={curBg.thumb} />}
@@ -1272,7 +1291,7 @@ function ThemeCoverPickerModal({
             </div>
           </div>
 
-          <div class="stm-cover-quick-card">
+          <div data-stn-frame="card" class="stm-cover-quick-card">
             <div class="stm-cover-quick-main">
               <b>从本地上传</b>
               <small>
@@ -1390,18 +1409,18 @@ export function CoversAndTextsPanel() {
         actions={
           <>
             {Object.keys(replacedCovers).length > 0 && (
-              <button type="button" class="stm-ghost-pill" onClick={() => void resetThemeCoverSlot(tName)}>
+              <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={() => void resetThemeCoverSlot(tName)}>
                 全部还原
               </button>
             )}
-            <button type="button" class="stm-ghost-pill primary" onClick={() => void exportModifiedStTheme(tName)}>
+            <button data-stn-intent="export" type="button" class="stm-ghost-pill primary" onClick={() => void exportModifiedStTheme(tName)}>
               <i class="fa-solid fa-download" aria-hidden="true" /> 导出改装主题 (.json)
             </button>
           </>
         }
       >
         <label class="stn-check-row">
-          <input
+          <input data-stn-part="check"
             type="checkbox"
             class="stn-cb"
             checked={compressCoversDefault.value}
@@ -1421,7 +1440,7 @@ export function CoversAndTextsPanel() {
               const rep = replacedCovers[sl.url];
               const previewUrl = getThemeCoverPreviewUrl(tName, sl.url, rep);
               return (
-                <div key={sl.url} class={`stm-cover-slot-card ${rep ? 'is-replaced' : ''}`}>
+                <div key={sl.url} data-stn-frame="card" class={`stm-cover-slot-card ${rep ? 'is-replaced' : ''}`}>
                   <CoverSlotThumb src={previewUrl} />
                   <div class="stm-cover-slot-main">
                     <b>{sl.label}</b>
@@ -1436,7 +1455,7 @@ export function CoversAndTextsPanel() {
                       换图
                     </button>
                     {rep && (
-                      <button type="button" class="stm-ghost-pill" onClick={() => void resetThemeCoverSlot(tName, sl.url)}>
+                      <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={() => void resetThemeCoverSlot(tName, sl.url)}>
                         还原
                       </button>
                     )}
@@ -1469,13 +1488,13 @@ export function CoversAndTextsPanel() {
               const cur = tx.selector in replacedTexts ? replacedTexts[tx.selector] : tx.origText;
               const changed = tx.selector in replacedTexts;
               return (
-                <div key={tx.selector} class="stm-decor-text-card">
+                <div key={tx.selector} data-stn-frame="card" class="stm-decor-text-card">
                   <div class="stm-greet-title-row" style={{ justifyContent: 'space-between' }}>
                     <span>
                       <b>{tx.label}</b> <small class="stn-muted">{tx.selector}</small>
                     </span>
                     {changed && (
-                      <button type="button" class="stm-ghost-pill" onClick={() => updateThemeDecorText(tName, tx.selector, null)}>
+                      <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={() => updateThemeDecorText(tName, tx.selector, null)}>
                         还原原文
                       </button>
                     )}

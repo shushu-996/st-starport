@@ -22,7 +22,7 @@ def luker_files(public):
 
 def show_deck(tab,files,preview):
     if not files:
-        tab.evaluate(Path(__file__).with_name('toast-deck.js').read_text('utf8'),MESSAGES)
+        tab.evaluate(Path(__file__).with_name('toast-deck.js').read_text('utf8').replace('export default ', '', 1),MESSAGES)
         tab.wait_for_function('document.querySelectorAll(".luker-toast-surface").length===4')
         return 'fixture'
     # A pointer left over a previous dialog across navigation can expand
@@ -71,7 +71,7 @@ def check_deck(tab,mini,modal):
     note=tab.locator('#lab-native-dialog #toast-container>.toast')
     note.wait_for()
     tab.wait_for_timeout(300)
-    assert not tab.locator('dialog[data-ff-notice]').count()
+    assert not tab.locator('dialog[data-stn-notice-art]').count()
     assert note.locator('.toast-message').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
     if tab.evaluate('lab.ready()'):
         assert note.evaluate("""e=>{

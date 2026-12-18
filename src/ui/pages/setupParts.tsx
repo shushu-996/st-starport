@@ -48,7 +48,7 @@ export function Pill({ kind, img }: { kind: PillKind; img?: string }) {
   const icon = kind === 'chat' ? <i class="fa-solid fa-message" aria-hidden="true" />
     : kind === 'preset' ? <i class="fa-solid fa-sliders" aria-hidden="true" />
       : (kind === 'card' || kind === 'persona') && img ? <img class="stn-pill-av" src={img} alt="" /> : null;
-  return <span class={`stn-pill ${kind === 'global' ? 'stn-pill-g' : 'stn-pill-c'}`}>{icon}{PILL_TEXT[kind]}</span>;
+  return <span data-stn-part="badge" class={`stn-pill ${kind === 'global' ? 'stn-pill-g' : 'stn-pill-c'}`}>{icon}{PILL_TEXT[kind]}</span>;
 }
 
 
@@ -167,9 +167,9 @@ export function Popup({ title, placeholder, open, onClose, above, top, head, opt
     <div class={`stn-pick ${inline ? 'stm-picker-inline' : ''} ${open ? 'open' : ''} ${wide ? 'wide' : ''} ${cls ?? ''}`} ref={ref}>
       {children}
       {open && sheet(<>
-        {!inline && <div class="stn-menu-scrim" onClick={onClose} />}
-        <div data-stn-part="menu" class="stn-menu" role="listbox" aria-label={title} ref={sheetRef}>
-          {!inline && <div class="stn-menu-title">{title}<button type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}><i class="fa-solid fa-xmark" /></button></div>}
+        {!inline && <div data-stn-part="overlay" class="stn-menu-scrim" onClick={onClose} />}
+        <div data-stn-part="menu" data-stn-dialog={inline ? undefined : 'choice'} class="stn-menu" role="listbox" aria-label={title} ref={sheetRef}>
+          {!inline && <div class="stn-menu-title">{title}<button data-stn-part="icon" type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}><i class="fa-solid fa-xmark" /></button></div>}
           {above}
           {(options?.length ?? 0) > 8 && <ApiSearch placeholder={placeholder ?? `搜${title}名字`} value={q} onChange={setQ} />}
           <div class="stn-menu-scroll">
@@ -223,7 +223,7 @@ export function FoldSection({ title, summary, tone, action, defaultOpen = false,
   const can = !!children;
   return (
     <section ref={ref} data-stn-part="card" class="stn-card-section stn-setup stn-fold">
-      <div class={`stn-fold-head ${can ? 'can' : ''}`} role={can ? 'button' : undefined} tabIndex={can ? 0 : undefined} aria-expanded={can ? open : undefined}
+      <div data-stn-part="fold-trigger" class={`stn-fold-head ${can ? 'can' : ''}`} role={can ? 'button' : undefined} tabIndex={can ? 0 : undefined} aria-expanded={can ? open : undefined}
         onClick={() => can && setOpen(!open)} onKeyDown={(e) => { if (can && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(!open); } }}>
         <h3 class="stn-card-section-title">{title}</h3>
         <span class={`stn-fold-sum ${tone ?? ''}`}>{open && can ? '' : summary}</span>
@@ -252,7 +252,7 @@ export function UseRow({ name, on, sub, action, onToggle, onEdit }: {
       <span class="stn-use-n">{name}{sub && <small>{sub}</small>}</span>
       {action && <button type="button" class="stn-btn stn-btn-small stn-use-act" onClick={action.onClick}>{action.label}</button>}
       {onToggle && <Toggle checked={on} onChange={onToggle} title={`${on ? '停用' : '启用'}「${name}」`} />}
-      {onEdit && <button type="button" class="stn-iconbtn stn-use-edit" title={`编辑「${name}」`} aria-label={`编辑「${name}」`} onClick={onEdit}><i class="fa-solid fa-pen" /></button>}
+      {onEdit && <button data-stn-part="icon" type="button" class="stn-iconbtn stn-use-edit" title={`编辑「${name}」`} aria-label={`编辑「${name}」`} onClick={onEdit}><i class="fa-solid fa-pen" /></button>}
     </div>
   );
 }
@@ -528,7 +528,7 @@ export function PersonaSetupSection({ info, bare, primaryOnly }: { info: CardInf
       <PickRow k="用户人设" value={cur ? personaName(cur) : '没有人设'} sub={cur ? personaTitle(cur) || undefined : undefined} lead={cur ? personaThumb(cur) : undefined}
         pill={<Pill kind={kind} img={thumbnailUrl(info.avatar)} />} open={open === 'p'} onToggle={openMenu} onClose={close}
         above={live && <div class="stn-menu-scope">
-          <div class="stn-tabs" role="tablist">
+          <div data-stn-part="segments" class="stn-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={!chatScope} class={chatScope ? '' : 'active'} onClick={() => setScope('card')}>本卡</button>
             <button type="button" role="tab" aria-selected={chatScope} class={chatScope ? 'active' : ''} onClick={() => setScope('chat')}>本存档</button>
           </div>

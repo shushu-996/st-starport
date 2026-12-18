@@ -8,7 +8,7 @@ import paper from './paper.css?raw';
 import album from './album.css?raw';
 
 export interface Floor {
-  fufuPortrait?: BigAvatarConfig['fufuPortrait'];
+  paperPortrait?: BigAvatarConfig['paperPortrait'];
   user: boolean; small: boolean; src: string; name: string; no: string; clock: string; date?: string; count: string;
 }
 
@@ -82,19 +82,33 @@ function classic(root: ShadowRoot, cfg: BigAvatarConfig, f: Floor) {
   block.id = 'chat';
   block.innerHTML = '<div class="mes"><div class="mesAvatarWrapper"><div class="avatar"><img alt=""></div></div><div class="mes_block"><div class="ch_name"><div class="alignItemsBaseline"><span class="name_text"></span><div class="stn-mes-meta"></div></div></div></div></div>';
   block.firstElementChild!.setAttribute('is_user',String(f.user));
+  if(f.paperPortrait) {
+    const parts = {'.ch_name':'head','.alignItemsBaseline':'info','.name_text':'name','.stn-mes-meta':'meta',
+      '.mesAvatarWrapper':'wrap','.avatar':'avatar','img':'image'};
+    for (const [selector,part] of Object.entries(parts)) block.querySelector(selector)?.part.add('portrait-'+part);
+  }
   if(f.small) block.firstElementChild!.setAttribute('data-stm-small-avatar','');
   if (header) block.querySelector('.ch_name')!.prepend(block.querySelector('.mesAvatarWrapper')!);
   block.querySelector('img')!.src = f.src;
   block.style.setProperty('--stm-mes-avatar','url('+JSON.stringify(f.src)+')');
   block.querySelector('.name_text')!.textContent = f.name;
   const meta=block.querySelector('.stn-mes-meta')!;
+  // Let the theme preview reflect the native avatar selector without changing chat images.
+  if (cfg.mode === 'off' && root.host.parentElement?.classList.contains('stm-portrait-sample')) {
+    block.querySelector('img')!.part.add('native-avatar');
+    meta.part.add('native-meta');
+  }
   for(const part of [f.no?'#'+f.no:'', [cfg.showDate?f.date:'',f.clock].filter(Boolean).join(' '), f.count?f.count+' '+cfg.labels.unit:''].filter(Boolean)) {
     const item=document.createElement('span');
+    if(f.paperPortrait)item.part.add('portrait-field');
     item.textContent=part;meta.append(item);
   }
   const el=document.createElement('style');
+  const layout=buildBigAvatarCss(cfg,false,f.paperPortrait).replace(/html body #chat/g,'#chat');
+  // In a shadow tree, internal !important beats the outer ::part rules.
+  // Let the package paint the preview using the same values as a live floor.
   el.textContent = '*{box-sizing:border-box}.mes{display:flex;overflow:hidden;gap:8px}.ch_name{display:flex;gap:10px;align-items:center}.avatar img{width:50px;height:50px;border-radius:50%;object-fit:cover}.stn-mes-meta{font-size:12px}' +
-    buildBigAvatarCss(cfg,false,f.fufuPortrait).replace(/html body #chat/g,'#chat');
+    (f.paperPortrait ? layout.replaceAll('!important','') : layout);
   root.replaceChildren(el,block);
 }
 
@@ -110,6 +124,8 @@ export function paint(host: HTMLElement, cfg: BigAvatarConfig, f: Floor, colors=
   release(host);
   const root = host.shadowRoot ?? host.attachShadow({mode:'open'});
   const {mode,labels:l}=cfg, {user,small}=f;
+  host.toggleAttribute('data-stn-theme-portrait',!!f.paperPortrait);
+  host.toggleAttribute('data-stn-user',user);
   if (!isSeries(mode)) {
     host.parentElement?.style.removeProperty('--stm-portrait-paper');
     return classic(root,cfg,f);

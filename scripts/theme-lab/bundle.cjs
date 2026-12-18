@@ -13,6 +13,9 @@ esbuild.build({
   define:{__PRIVATE_EDITION__:'false','import.meta.glob':'window.fakeGlob','import.meta.url':'"https://preview.invalid/dist/index.js"'},
   loader:{'.webp':'dataurl','.css':'empty','.txt':'text'}, external:['/scripts/*','/script.js'],
   plugins:[raw,{name:'theme-lab',setup(b){
+    b.onResolve({filter:/^\.\/toast-deck\.js$/},()=>({path:path.join(__dirname,'toast-deck.js')}));
+    b.onResolve({filter:/^\.\/host-dialog\.js$/},()=>({path:path.join(__dirname,'host-dialog.js'),namespace:'host-fixture'}));
+    b.onLoad({filter:/.*/,namespace:'host-fixture'},a=>({contents:'export default '+fs.readFileSync(a.path,'utf8'),loader:'js'}));
     // Mirror the preview*.webp glob used by the live portrait picker.
     b.onLoad({filter:/[\\/]portraits[\\/]thumbs\.ts$/},a=>{
       const names=fs.readdirSync(path.dirname(a.path)).filter(n=>/^preview\d+\.webp$/.test(n));

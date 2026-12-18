@@ -1,6 +1,15 @@
 /* The same component roles with no Fufu images or runtime dependencies. */
 :root {
   --stn-template: paper;
+  --stn-controls: shared;
+  /* Cards, menus and split lists use this single CSS stroke. */
+  --stn-ui-card: transparent;
+  --stn-ui-card-border: 1px solid var(--stn-edge);
+  --stn-ui-card-frame: none;
+  --stn-ui-list-inset: 2px;
+  --stn-dock: framed;
+  --stn-dock-border: var(--stn-ui-card-border);
+  --stn-dock-frame: var(--stn-ui-card-frame);
   /* 可选，分别保留原有快捷入口或楼层排版。 */
   /* --stn-shortcuts: native; */
   /* --stn-floor: native; */

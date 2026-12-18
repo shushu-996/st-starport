@@ -10,7 +10,8 @@ import './StarSelect.css';
 // Keep the original field as a form control. One listbox handles Preact,
 // workbench HTML, and dynamically added choices without watching the page.
 const owned = [
-  '.stn-scope', '.stn-sheet', '.stn-set-item', '.stn-select', '[data-stn-select]',
+  '[data-stn-part="dialog"]', '[data-stn-part="drawer"]', '[data-stn-part="menu"]', '[data-stn-part="panel"]',
+  'select[data-stn-part="filter"]', '.stn-scope', '.stn-sheet', '.stn-set-item', '.stn-select', '[data-stn-select]',
   '.stm-api-v5', '.stm-mem-root', 'dialog.mem-window', 'dialog.mem-mini',
   '.st-ps-window', '#stm_ps_workbench_modal', '#stm_pw_wardrobe_modal',
   'select[class*="st-pw-"]', 'select[class*="st-ps-"]', 'select[data-change^="edit-draft-"]',
@@ -21,6 +22,7 @@ function eligible(target: EventTarget | null): target is HTMLSelectElement {
   if (!(target instanceof HTMLSelectElement) || target.multiple || target.size > 1 ||
       target.matches(':disabled,[hidden],.select2-hidden-accessible,[data-stn-native],[aria-hidden=true]') ||
       !target.options.length || !target.isConnected) return false;
+  if (target.closest('.stm-plugin-slot, .mes_text, [data-stn-native], [data-stn-theme-preview]')) return false;
   if (target.closest(owned)) return true;
   return document.documentElement.dataset.stnTemplate === 'paper' &&
     document.body.matches('.stn-shell:is(.stn-compact,.stn-paper-desktop)') && !!target.closest(tavern);
@@ -105,7 +107,7 @@ function SelectList({ field, title, choices, choose }: {
     if (!query) first()?.scrollIntoView({block:'nearest'});
     else if(list.current)list.current.scrollTop=0;
   },[query,items]);
-  return <div ref={menu} class="stn-menu" data-stn-part="menu" onKeyDown={event=>{
+  return <div ref={menu} class="stn-menu" data-stn-part="menu" data-stn-dialog="choice" onKeyDown={event=>{
     if(event.isComposing)return;
     event.stopPropagation();
     const input=event.target instanceof HTMLInputElement;
@@ -122,9 +124,9 @@ function SelectList({ field, title, choices, choose }: {
       event.key==='ArrowDown'?Math.min(current+1,buttons.length-1):current<0?buttons.length-1:Math.max(0,current-1);
     buttons[index]?.focus();
   }}>
-    <div class="stn-menu-title"><b>{title}</b><button type="button" class="stn-iconbtn" aria-label="关闭" onClick={closeStarSelect}>×</button></div>
+    <div class="stn-menu-title" data-stn-part="titlebar"><b>{title}</b><button data-stn-part="icon" type="button" class="stn-iconbtn" aria-label="关闭" onClick={closeStarSelect}>×</button></div>
     {(items.length>8 || query || field instanceof HTMLButtonElement) && <ApiSearch placeholder={'搜索'+title} value={query} onChange={search}/>}
-    <div class="stn-menu-scroll" role="listbox" aria-label={title} ref={list}>
+    <div data-stn-part="options" class="stn-menu-scroll" role="listbox" aria-label={title} ref={list}>
       {results.map((o,i)=>[
         o.group && o.group!==results[i-1]?.group && <MenuHead key={'g'+o.key}>{o.group}</MenuHead>,
         <MenuOpt key={o.key} title={o.label} disabled={o.disabled} selected={o.selected} onPick={()=>choose(o)}/>,
@@ -144,6 +146,7 @@ export function closeStarSelect() {
 function openList(field: Anchor, title: string, choices: Choice[], commit: (item: Choice) => void) {
   closeStarSelect();
   const dialog=document.createElement('dialog');
+  dialog.setAttribute('data-stn-part', 'overlay');
   dialog.setAttribute('role','dialog');
   if(field instanceof HTMLButtonElement)field.setAttribute('aria-expanded','true');
   dialog.className='stn-scope stn-menu-portal stn-choice-dialog';
@@ -209,7 +212,7 @@ export function SuggestedInput({title, value, placeholder, options, live, onValu
     });
   };
   return <span class="stn-suggested-input">
-    <input ref={input} type="text" class="text_pole" value={value} placeholder={placeholder} autoComplete="off" aria-label={title}
+    <input data-stn-part="field" ref={input} type="text" class="text_pole" value={value} placeholder={placeholder} autoComplete="off" aria-label={title}
       onInput={live?e=>onValue(e.currentTarget.value):undefined}
       onChange={live?undefined:e=>onValue(e.currentTarget.value)}
       onKeyDown={e=>{
@@ -217,7 +220,7 @@ export function SuggestedInput({title, value, placeholder, options, live, onValu
           e.preventDefault();e.stopPropagation();show();
         }
       }}/>
-    <button ref={button} type="button" class="stn-iconbtn" aria-label={'选择'+title} aria-haspopup="dialog"
+    <button data-stn-part="icon" ref={button} type="button" class="stn-iconbtn" aria-label={'选择'+title} aria-haspopup="dialog"
       disabled={!options.length} onClick={show}>
       <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>

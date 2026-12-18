@@ -19,6 +19,6 @@ html.stm-perf-drawers #top-settings-holder > .drawer > .drawer-content:not(:has(
 #chat .mes_text .stm-perf-fold { display: none !important; }
 #chat .mes_text .stm-perf-reveal {
   display: block; min-height: 44px; padding: 8px 12px; margin-block: 4px;
-  background: var(--stnd-bg2); color: var(--stnd-accent-ink, var(--stnd-accent));
-  border: 0; border-radius: 10px; cursor: pointer;
+  background: var(--stn-ui-tool); color: var(--stnd-accent-ink, var(--stnd-accent));
+  border: 0; cursor: pointer;
 }

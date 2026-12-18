@@ -466,7 +466,7 @@ export function LibraryBackupModal({
   if (typeof document === 'undefined') return null;
 
   const modal = (
-    <div
+    <div data-stn-part="overlay"
       class={`stm-style-editor-backdrop stn-scope${kind === 'styles' ? ' sp-illust-style-transfer' : ''}`}
       role="dialog"
       aria-modal="true"
@@ -475,7 +475,7 @@ export function LibraryBackupModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="stm-lib-backup-modal" onClick={(e) => e.stopPropagation()}>
+      <div data-stn-part="dialog" class="stm-lib-backup-modal" onClick={(e) => e.stopPropagation()}>
         <TitleBar
           icon="fa-swatchbook"
           title={`${action === 'export' ? '勾选导出' : '勾选导入'} · ${KIND_TITLES[kind]}`}
@@ -496,7 +496,7 @@ export function LibraryBackupModal({
                   if (f) void loadImportFile(f);
                 }}
               />
-              <button
+              <button data-stn-intent="import"
                 type="button"
                 class="stn-btn stn-btn-primary stn-btn-small"
                 onClick={() => fileInputRef.current?.click()}
@@ -524,7 +524,7 @@ export function LibraryBackupModal({
             </div>
             {kind !== 'styles' && pasteOpen && (
               <div class="stm-lib-strategy-bar" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '6px' }}>
-                <textarea
+                <textarea data-stn-part="field"
                   class="text_pole stn-textarea"
                   rows={4}
                   placeholder={
@@ -538,7 +538,7 @@ export function LibraryBackupModal({
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
                   <button
                     type="button"
-                    class="stn-btn stn-btn-ghost stn-btn-small"
+                    data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
                     onClick={() => setPasteText('')}
                     disabled={!pasteText.trim()}
                   >
@@ -546,7 +546,7 @@ export function LibraryBackupModal({
                   </button>
                   <button
                     type="button"
-                    class="stn-btn stn-btn-primary stn-btn-small"
+                    data-stn-action="primary" class="stn-btn stn-btn-primary stn-btn-small"
                     disabled={!pasteText.trim()}
                     onClick={() => {
                       if (loadImportJsonText(pasteText, '剪贴板 JSON')) {
@@ -566,9 +566,10 @@ export function LibraryBackupModal({
           <div class="stm-lib-strategy-bar">
             <div class="stm-lib-strat-group">
               <span>导入方式</span>
-              <div class="stm-style-view-seg">
+              <div data-stn-part="segments" class="stm-style-view-seg">
                 <button
                   type="button"
+                  aria-pressed={importMode === 'merge'}
                   class={importMode === 'merge' ? 'active' : ''}
                   onClick={() => setImportMode('merge')}
                 >
@@ -576,6 +577,7 @@ export function LibraryBackupModal({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={importMode === 'replace'}
                   class={importMode === 'replace' ? 'active' : ''}
                   onClick={() => setImportMode('replace')}
                 >
@@ -586,9 +588,10 @@ export function LibraryBackupModal({
             {importMode === 'merge' && (
               <div class="stm-lib-strat-group">
                 <span>遇到同名{conflictCount > 0 ? `（${conflictCount} 项）` : ''}</span>
-                <div class="stm-style-view-seg">
+                <div data-stn-part="segments" class="stm-style-view-seg">
                   <button
                     type="button"
+                    aria-pressed={dupStrategy === 'overwrite'}
                     class={dupStrategy === 'overwrite' ? 'active' : ''}
                     onClick={() => setDupStrategy('overwrite')}
                   >
@@ -596,6 +599,7 @@ export function LibraryBackupModal({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={dupStrategy === 'skip'}
                     class={dupStrategy === 'skip' ? 'active' : ''}
                     onClick={() => setDupStrategy('skip')}
                   >
@@ -603,6 +607,7 @@ export function LibraryBackupModal({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={dupStrategy === 'copy'}
                     class={dupStrategy === 'copy' ? 'active' : ''}
                     onClick={() => setDupStrategy('copy')}
                   >
@@ -614,9 +619,10 @@ export function LibraryBackupModal({
             {kind === 'bonus' && hasIncomingCustomBonusCategories(incomingBonus) && (
               <div class="stm-lib-strat-group" style={{ width: '100%' }}>
                 <span>分类收口（防分类爆满）</span>
-                <div class="stm-style-view-seg">
+                <div data-stn-part="segments" class="stm-style-view-seg">
                   <button
                     type="button"
+                    aria-pressed={bonusCatStrategy === 'single'}
                     class={bonusCatStrategy === 'single' ? 'active' : ''}
                     onClick={() => setBonusCatStrategy('single')}
                   >
@@ -624,6 +630,7 @@ export function LibraryBackupModal({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={bonusCatStrategy === 'keep'}
                     class={bonusCatStrategy === 'keep' ? 'active' : ''}
                     onClick={() => setBonusCatStrategy('keep')}
                   >
@@ -631,6 +638,7 @@ export function LibraryBackupModal({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={bonusCatStrategy === 'base'}
                     class={bonusCatStrategy === 'base' ? 'active' : ''}
                     onClick={() => setBonusCatStrategy('base')}
                   >
@@ -639,7 +647,7 @@ export function LibraryBackupModal({
                 </div>
                 {bonusCatStrategy === 'single' && (
                   <>
-                    <input
+                    <input data-stn-part="field"
                       type="text"
                       class="text_pole stn-input"
                       style={{ maxWidth: '170px' }}
@@ -647,7 +655,7 @@ export function LibraryBackupModal({
                       placeholder="合集子分类名"
                       onInput={(e) => setSingleCatName((e.currentTarget as HTMLInputElement).value)}
                     />
-                    <select
+                    <select data-stn-part="field"
                       class="text_pole stn-select"
                       style={{ width: 'auto' }}
                       value={singleCatBase}
@@ -668,7 +676,7 @@ export function LibraryBackupModal({
           </div>
         )}
 
-        <div class="stm-lib-toolbar">
+        <div data-stn-part="tools" class="stm-lib-toolbar">
           <SearchField type="search"
             class="text_pole stn-input"
             placeholder={`搜索 ${rows.length} 个词条名称、标签或描述…`}
@@ -678,14 +686,14 @@ export function LibraryBackupModal({
           <div class="stm-lib-bulk-btns">
             <button
               type="button"
-              class="stn-btn stn-btn-ghost stn-btn-small"
+              data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
               onClick={() => setSelectedKeys(new Set(filteredRows.map((r) => r.key)))}
             >
               全选
             </button>
             <button
               type="button"
-              class="stn-btn stn-btn-ghost stn-btn-small"
+              data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
               onClick={() =>
                 setSelectedKeys((prev) => {
                   const next = new Set(prev);
@@ -701,7 +709,7 @@ export function LibraryBackupModal({
             </button>
             <button
               type="button"
-              class="stn-btn stn-btn-ghost stn-btn-small"
+              data-stn-action="tool" class="stn-btn stn-btn-ghost stn-btn-small"
               onClick={() => setSelectedKeys(new Set())}
             >
               清空
@@ -729,8 +737,8 @@ export function LibraryBackupModal({
                   data-group-id={g.id}
                   class={`stm-sticky-cat ${!isCollapsed ? 'is-open' : ''}`}
                 >
-                  <div class="stm-sticky-cat-head">
-                    <input
+                  <div data-stn-part="float-tools" class="stm-sticky-cat-head">
+                    <input data-stn-part="check"
                       type="checkbox"
                       checked={checkedInGroup > 0 && checkedInGroup === g.items.length}
                       onChange={() => toggleGroupSelection(g.items)}
@@ -755,10 +763,10 @@ export function LibraryBackupModal({
                         return (
                           <li
                             key={item.key}
-                            class={`stm-lib-item-row ${checked ? 'is-checked' : ''}`}
+                            data-stn-part="subsection" data-selected={checked} class={`stm-lib-item-row ${checked ? 'is-checked' : ''}`}
                             onClick={() => toggleItem(item.key)}
                           >
-                            <input
+                            <input data-stn-part="check"
                               type="checkbox"
                               checked={checked}
                               onClick={(e) => e.stopPropagation()}
@@ -794,10 +802,10 @@ export function LibraryBackupModal({
             已勾选 <b>{selectedKeys.size}</b> / {rows.length} 项
           </span>
           <div class="stm-lib-foot-actions">
-            <button type="button" class="stn-btn stn-btn-ghost" onClick={onClose}>
+            <button type="button" data-stn-action="tool" class="stn-btn stn-btn-ghost" onClick={onClose}>
               取消
             </button>
-            <button
+            <button data-stn-intent={action === 'export' ? 'export' : 'import'}
               type="button"
               class="stn-btn stn-btn-primary"
               disabled={busy || selectedKeys.size === 0}

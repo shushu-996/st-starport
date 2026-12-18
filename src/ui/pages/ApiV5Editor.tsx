@@ -185,13 +185,13 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
     };
     return <IllustMobileSheet title={entry.id?'编辑副 API 渠道':'新建副 API 渠道'} onClose={onClose} busy={!!busy}
       footer={<>
-        {onStudioDelete ? <button type="button" class="sp-im-btn danger" disabled={!!busy} onClick={()=>setConfirmRemoval(true)}>删除</button>
+        {onStudioDelete ? <button data-stn-intent="delete" type="button" class="sp-im-btn danger" disabled={!!busy} onClick={()=>setConfirmRemoval(true)}>删除</button>
           : <button type="button" class="sp-im-btn" disabled={!!busy} onClick={onClose}>取消</button>}
-        <button type="button" class="sp-im-btn primary" disabled={!!busy} onClick={()=>void run('save')}>
+        <button data-stn-intent="save" type="button" class="sp-im-btn primary" disabled={!!busy} onClick={()=>void run('save')}>
           {busy==='save'?'保存中…':'存入酒馆并选用'}
         </button>
       </>}>
-      <fieldset class="sp-im-card" disabled={!!busy} style={{margin:0,border:0}}>
+      <fieldset data-stn-part="card" class="sp-im-card" disabled={!!busy} style={{margin:0,border:0}}>
         <small class="sp-im-hint">保存到酒馆原生连接库，已填密钥会一同保存。所有引用此连接的功能都会跟随修改。</small>
         <div class="sp-im-grid">
           <label class="sp-im-field">预设名称<input class="sp-im-input" value={entry.name} placeholder="如：DeepSeek 副 API" onInput={e=>patch({name:e.currentTarget.value})}/></label>
@@ -232,7 +232,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
           <input class="sp-im-input" id={`${fieldId}-model`} autoCapitalize="off" autocorrect="off" spellcheck={false} value={entry.model} placeholder={def.defaultModel?`默认：${def.defaultModel}`:'如 deepseek-chat / gemini-2.5-flash'}
             onInput={e=>patch({model:e.currentTarget.value})}/>
           {models.length>0 && <div class="sp-im-chips" aria-label="已拉取的模型" style={{maxHeight:144,overflowY:'auto'}}>
-            {models.map(model=><button key={model} type="button" class="sp-im-chip" aria-pressed={model===entry.model} title={model}
+            {models.map(model=><button key={model} type="button" data-stn-action="choice" class="sp-im-chip" aria-pressed={model===entry.model} title={model}
               onClick={()=>patch({model})}><span>{model}</span></button>)}
           </div>}
         </div>
@@ -257,15 +257,15 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
   return (
     <ApiDialog title={`${entry.id ? '编辑' : '新建'}${chat ? ' API 配置' : modeName}`} onClose={onClose} busy={Boolean(busy)}
       footer={<><button type="button" onClick={onClose} disabled={Boolean(busy)}>取消</button>
-        <button type="button" class="primary" onClick={() => void run('save')} disabled={Boolean(busy)}>{busy === 'save' ? '保存中…' : onStored ? '保存并返回星忆' : onSaved ? '存入酒馆并选用' : chat ? '保存到酒馆' : '保存到 Luker'}</button></>}>
+        <button data-stn-intent="save" type="button" class="primary" onClick={() => void run('save')} disabled={Boolean(busy)}>{busy === 'save' ? '保存中…' : onStored ? '保存并返回星忆' : onSaved ? '存入酒馆并选用' : chat ? '保存到酒馆' : '保存到 Luker'}</button></>}>
       <fieldset class="stm-api-v5-fields stm-api-v5-editor" disabled={Boolean(busy)}>
         {onSaved && <small>存入酒馆原生连接库，已填密钥会一起保存。所有引用此连接的功能都会跟随修改。</small>}
         <div class="stm-api-v5-smart">
           <div class="stm-api-v5-between"><b>智能识别粘贴</b>
-            <button type="button" class="link" onClick={() => { setRaw(EXAMPLES[sample]); setSample((sample + 1) % EXAMPLES.length); }}>填入示例</button>
+            <button type="button" data-stn-action="tool" class="link" onClick={() => { setRaw(EXAMPLES[sample]); setSample((sample + 1) % EXAMPLES.length); }}>填入示例</button>
           </div>
           <textarea value={raw} onInput={(event) => setRaw(event.currentTarget.value)} placeholder="粘贴整段配置文本，自动拆填名称、地址、密钥与模型（不限于 sk- 开头）…" />
-          <div class="stm-api-v5-actions"><button type="button" class="primary" onClick={parse}>一键识别填入</button></div>
+          <div data-stn-part="tools" class="stm-api-v5-actions"><button type="button" class="primary" onClick={parse}>一键识别填入</button></div>
         </div>
         <label>{chat ? '连接名称' : '配置名称'}<input value={entry.name} onInput={(event) => patch({ name: event.currentTarget.value })} /></label>
         <div class={chat ? 'stm-api-v5-form-grid' : ''}>
@@ -296,9 +296,9 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
                 placeholder={entry.secretId ? '已关联酒馆密钥，留空保留' : '粘贴完整的服务账号 JSON，或从文件导入'}
                 onInput={e => { setAccountJson(e.currentTarget.value); setStatus(null); }}/>
             </label>
-            <div class="stm-api-v5-actions">
-              <button type="button" class="link" onClick={() => setVisible(!visible)}>{visible ? '隐藏' : '显示'}</button>
-              <button type="button" class="link" onClick={() => document.getElementById(fieldId + '-json')?.click()}>导入 JSON 文件</button>
+            <div data-stn-part="tools" class="stm-api-v5-actions">
+              <button type="button" data-stn-action="tool" class="link" onClick={() => setVisible(!visible)}>{visible ? '隐藏' : '显示'}</button>
+              <button data-stn-intent="import" type="button" class="link" onClick={() => document.getElementById(fieldId + '-json')?.click()}>导入 JSON 文件</button>
               <input hidden style={{ display: 'none' }} id={fieldId + '-json'} type="file" accept=".json,application/json"
                 onChange={async e => {
                   const file = e.currentTarget.files?.[0]; e.currentTarget.value = '';
@@ -308,7 +308,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
                   catch { setStatus({ text: '无法读取 JSON 文件', error: true }); }
                   finally { setBusy(''); }
                 }}/>
-              <button type="button" class="link" onClick={async () => {
+              <button type="button" data-stn-action="tool" class="link" onClick={async () => {
                 setBusy('account');
                 try {
                   const secretId = await activeVertexAccountId();
@@ -339,7 +339,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         </label>}
         {!full && (def.secretKey || def.proxyKey) && <div class="stm-api-v5-field">
           <div class="stm-api-v5-between"><label htmlFor={`${fieldId}-key`}>API Key</label>
-            <button type="button" class="link" onClick={() => setVisible(!visible)}>{visible ? '隐藏' : '显示'}</button>
+            <button type="button" data-stn-action="tool" class="link" onClick={() => setVisible(!visible)}>{visible ? '隐藏' : '显示'}</button>
           </div>
           <input id={`${fieldId}-key`} type={visible ? 'text' : 'password'} autocomplete="off" value={entry.apiKey}
             placeholder={vertex ? '输入 API Key，或粘贴服务账号 JSON 自动切换模式' : keyHint}
@@ -355,9 +355,9 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         </div>}
         <div class="stm-api-v5-field">
           <div class="stm-api-v5-between"><label htmlFor={`${fieldId}-model`}>模型 ID</label>
-            {chat && <div class="stm-api-v5-actions">
-              <button type="button" class="link" onClick={() => void run('models')}>{busy === 'models' ? '拉取中…' : models.length ? '重新拉取' : '拉取模型'}</button>
-              <button type="button" class="link" disabled={!entry.model.trim()} onClick={() => void run('test')}>{busy === 'test' ? '测试中…' : '测试连通'}</button>
+            {chat && <div data-stn-part="tools" class="stm-api-v5-actions">
+              <button type="button" data-stn-action="tool" class="link" onClick={() => void run('models')}>{busy === 'models' ? '拉取中…' : models.length ? '重新拉取' : '拉取模型'}</button>
+              <button type="button" data-stn-action="tool" class="link" disabled={!entry.model.trim()} onClick={() => void run('test')}>{busy === 'test' ? '测试中…' : '测试连通'}</button>
             </div>}
           </div>
           <input id={`${fieldId}-model`} autoCapitalize="off" autocorrect="off" spellcheck={false} value={entry.model} placeholder={def.defaultModel ? `默认：${def.defaultModel}` : '可直接手填模型 ID，无需先拉取'}
@@ -366,13 +366,13 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
         {chat && <div class="stm-api-v5-field">
           <div class="stm-api-v5-between">
             <small>手动模型 · 随此连接保存</small>
-            <button type="button" class="link" disabled={!entry.model.trim() || manual.includes(entry.model.trim())}
+            <button data-stn-intent="add" type="button" class="link" disabled={!entry.model.trim() || manual.includes(entry.model.trim())}
               onClick={() => patch({ manualModels: [...manual, entry.model.trim()] })}>＋ 添加到列表</button>
           </div>
           {manual.map(id => <div key={id} class="stm-api-v5-between">
-            <button type="button" class="link" style={{overflowWrap:'anywhere', whiteSpace:'normal', minWidth:0}}
+            <button type="button" data-stn-action="tool" class="link" style={{overflowWrap:'anywhere', whiteSpace:'normal', minWidth:0}}
               aria-pressed={entry.model.trim() === id} onClick={() => patch({ model: id })}>{id}</button>
-            <button type="button" class="link" aria-label={'从列表移除 ' + id}
+            <button data-stn-intent="remove" type="button" class="link" aria-label={'从列表移除 ' + id}
               onClick={() => patch({ manualModels: manual.filter(m => m !== id) })}>移除</button>
           </div>)}
         </div>}
@@ -388,7 +388,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
           role={status.error ? 'alert' : 'status'}>{status.text}</p>}
         {chat && !onSaved && !onStored && <div class="stm-api-v5-divider">
           <label class="stm-api-v5-between"><b>{onApplyMvu ? '保存后立即应用到 MVU 副 API' : '保存后立即切换为当前主连接'}</b>
-            <input type="checkbox" checked={apply} onChange={(event) => setApply(event.currentTarget.checked)} />
+            <input data-stn-part="check" type="checkbox" checked={apply} onChange={(event) => setApply(event.currentTarget.checked)} />
           </label>
           {!onApplyMvu && <small>勾选后会立刻切走当前聊天的接口，正在生成回复时会中断</small>}
         </div>}

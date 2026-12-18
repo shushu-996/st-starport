@@ -1,0 +1,44 @@
+// Import/upgrade boundary for pre-v2 paper files and local preferences.
+// None of these old identifiers can enable a layout or install artwork.
+const plain = /--fv-(\w+):url\((data:image\/webp;base64,[\w+/=]+)\)/g;
+const saved = /--ff-tint-(\w+):"(data:image\/svg\+xml,[^"]*?)__FF_IMAGE__([^"]*)";/g;
+const indexRule = /:root\{--ff-asset-keys:([\w ]+);\}/;
+export function expandLegacyPaper(css: string) {
+  if (!indexRule.test(css)) return css;
+  const images = new Map(Array.from(css.matchAll(plain), m => [m[1], m[2]] as const));
+  let size = css.length;
+  return css.replace(saved, (all, key, prefix, suffix) => {
+    const image = images.get(key);
+    if (!image) return all;
+    if ((size += image.length) > 8 * 1024 * 1024) throw Error('主题过大');
+    return '--fv-' + key + ':url("' + prefix + image + suffix + '");';
+  }).replace(indexRule, '');
+}
+
+export function oldPaperSheet(css: Pick<CSSStyleDeclaration, 'getPropertyValue'>) {
+  const has = (key: string) => !!css.getPropertyValue(key).trim();
+  return has('--stn-fufu-package') || (has('--fv-hero') && has('--fv-scope') && has('--fv-cotton'));
+}
+
+const oldId = 'fufu';
+export function legacyPaperId() { return oldId; }
+export function legacyPortrait(raw: unknown) {
+  return (raw as {fufuPortrait?: unknown} | null)?.fufuPortrait === 'photo' ? oldId : undefined;
+}
+export function legacyPreferences(id: string, storage?: Storage) {
+  if (id !== oldId || !storage) return;
+  const key = 'st-starport.ff.ink';
+  const names = ['海盐蓝', '莓果粉', '松叶绿', '丁香紫', '月夜蓝'];
+  return {
+    tone: storage.getItem(key + '.paper') || ['seasalt', 'sakura', 'sage', 'lilac', 'dark'][names.indexOf(storage.getItem(key) || '')],
+    header: storage.getItem(key + '.header.v2'),
+    quiet: storage.getItem(key + '.smooth') === '1',
+  };
+}
+export function legacyChoicePrefix(id: string) {
+  return id === oldId ? 'st-starport' : '';
+}
+// The original palette already owns this key in saved typography and harmony maps.
+export function paperColorKey(id: string, tone: string) {
+  return 'paper:' + (id === oldId ? '' : id + ':') + tone;
+}

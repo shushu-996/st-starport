@@ -33,7 +33,7 @@ def memory_scene(tab,page):
         return
     tab.locator('.stm-mem-root').first.wait_for()
     if page=='mem-wizard':
-        tab.locator('button.mem-begin').first.click()
+        tab.locator('button.mem-begin').filter(has_text='新手指南').click()
         tab.locator('.mem-wizard').first.wait_for()
         return
     if page in ('mem-start','mem-empty'):
@@ -131,7 +131,7 @@ def studio_scene(tab,page):
         tab.get_by_role('tab',name='样式调整',exact=True).click()
         if not tab.locator('.stm-extra-css[open]').count():
             tab.locator('.stm-extra-css summary').click()
-        tab.locator('.stm-extra-css textarea').fill('#chat .mes_text p {\n  line-height: 1.8 !important;\n}')
+        tab.locator('.stm-extra-css textarea[aria-label="自定义 CSS"]').fill('#chat .mes_text p {\n  line-height: 1.8 !important;\n}')
     elif page=='api-mvu':
         tab.get_by_role('tab',name='MVU 副 API',exact=True).click()
         tab.locator('.stm-api-v5-mvu-connection').wait_for()
@@ -141,7 +141,7 @@ def studio_scene(tab,page):
         btn.click()
         btn.evaluate("e=>e.scrollIntoView({block:'start'})")
         if tab.evaluate('lab.ready()'):
-            assert tab.locator('.stm-ft-row select').first.input_value()==tab.evaluate('document.documentElement.dataset.fufuPaper')
+            assert tab.locator('.stm-ft-row select').first.input_value()==tab.evaluate('document.documentElement.dataset.stnTone')
         else:
             tab.locator('.stm-ft-row select').first.select_option('warm')
         tab.locator('select[aria-label=搭配头像]').select_option('celestial')

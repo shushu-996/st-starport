@@ -3,23 +3,24 @@ import {policy} from './storePolicy';
 import {hasExternalStyle,parseShop,unpackTheme} from './themePackages';
 it('only pauses presentation for ordinary external themes and retains preferences',()=>{
  const prefs={pauseExternalAvatar:false,pauseExternalThought:true};
- expect(policy('外部',false,{})).toEqual({avatar:true,thought:true,fufu:false});
- expect(policy('外部',false,prefs)).toEqual({avatar:false,thought:true,fufu:false});
- expect(policy('外部',true,prefs)).toEqual({avatar:false,thought:false,fufu:false});
- expect(policy('原生',false,{},false)).toEqual({avatar:false,thought:false,fufu:false});
+ expect(policy(false,{},true)).toEqual({avatar:true,thought:true});
+ expect(policy(false,prefs,true)).toEqual({avatar:false,thought:true});
+ expect(policy(true,prefs,true)).toEqual({avatar:false,thought:false});
+ expect(policy(false,{},false)).toEqual({avatar:false,thought:false});
  expect(prefs.pauseExternalThought).toBe(true);
 });
-it('recognizes both Fufu variants without changing the shell',()=>{
- for(const v of ['轻量版','清晰版']){
-  const n='芙芙的手账 · '+v;
-  expect(policy(n,false,{pauseExternalAvatar:true})).toEqual({avatar:false,thought:false,fufu:true});
-  expect(policy(n,false,{pauseExternalAvatar:false}).avatar).toBe(false);
- }
+it('grants the two presentation features independently',()=>{
+ expect(policy(false,{},true,{portrait:'custom'})).toEqual({avatar:false,thought:true});
+ expect(policy(false,{},true,{clock:true})).toEqual({avatar:true,thought:false});
+ expect(policy(false,{},true,{portrait:'custom',clock:true})).toEqual({avatar:false,thought:false});
 });
 it('accepts future entries without new code and rejects foreign download paths',async()=>{
  const v={variant:'轻量版',file:'new/a.stheme',bytes:10,installed:90,sha256:'a'.repeat(64),cssSha256:'b'.repeat(64)};
  const t={id:'new',name:'测试',requiresThreeColumns:false,previews:['new/a.webp'],variants:[v]};
- expect(parseShop([t,{...t,id:'fufu'}])[1].requiresThreeColumns).toBe(true);
+ expect(parseShop([t,{...t,id:'fufu'}])[1].requiresThreeColumns).toBe(false);
+ expect(parseShop([{...t,paper:true,paperId:'new',requiresPaperVersion:2}])[0].paper).toBe(true);
+ for(const invalid of [{paper:'false'},{description:[]},{requiresPaperVersion:-1},{paperId:'a b'}])
+  expect(()=>parseShop([{...t,...invalid}])).toThrow();
  expect(()=>parseShop([{...t,previews:['https://example.org/image.webp']}])).toThrow();
  expect(()=>parseShop([t,t])).toThrow();
  await expect(unpackTheme(v,new Uint8Array(0))).rejects.toThrow();

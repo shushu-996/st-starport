@@ -10,7 +10,7 @@ def check_shortcuts(tab, left):
         assert not dialog.get_by_label('添加'+name,exact=True).count(),name+' 已占用仍可添加'
     def zone(index):
         dialog.locator('.ff-zones button').nth(index).click()
-    before=tab.evaluate('document.documentElement.dataset.fufuPaper')
+    before=tab.evaluate('document.documentElement.dataset.stnTone')
     if left:
         assert not tab.locator('.ff-mini-strip [data-side-art=API]').count()
         zone(1)
@@ -42,7 +42,7 @@ def check_shortcuts(tab, left):
         excluded('模型')
         click('取消')
         assert not tab.locator('.stm-current-bottom nav [data-side-art=模型]').count()
-    assert before==tab.evaluate('document.documentElement.dataset.fufuPaper')
+    assert before==tab.evaluate('document.documentElement.dataset.stnTone')
 
 
 def check_large_menu(tab):
@@ -327,15 +327,21 @@ def check_layout_tabs(tab,touch,photo):
         exclusive.click()
         tab.locator('.stm-portrait-sample [data-stm-small-avatar]').wait_for()
         assert exclusive.get_attribute('aria-pressed')=='true'
+        assert tab.locator('.stm-portrait-sample [part=portrait-avatar]').evaluate('''a=>{
+          const wrap=a.parentElement;
+          return a.offsetWidth===54 && a.offsetHeight===54 &&
+            getComputedStyle(a.querySelector('img')).borderRadius==='2px' &&
+            ['::before','::after'].every(p=>getComputedStyle(wrap,p).backgroundImage!=='none');
+        }'''),'拍立得预览与消息样式不符'
         tab.locator('.stm-portraits').get_by_role('button',name='应用款式').click()
         tab.locator('.stm-portrait-row small').filter(has_text='使用中 · 芙芙的拍立得').wait_for()
         assert toggle.is_checked()
         library.evaluate("e=>e.scrollIntoView({block:'center'})")
         tab.screenshot(path=photo('-small-fufu'))
-        tab.evaluate('lab.toggleFufu(false)')
+        tab.evaluate('lab.togglePaper(false)')
         exclusive.wait_for(state='detached')
         assert not toggle.is_checked()
-        tab.evaluate('lab.toggleFufu(true)')
+        tab.evaluate('lab.togglePaper(true)')
         exclusive.wait_for()
         assert exclusive.get_attribute('aria-pressed')=='true'
         toggle.uncheck()
@@ -412,7 +418,7 @@ def check_picker(tab, paper, touch):
     # Preserve intentionally native lists and third-party controls.
     assert tab.evaluate("""()=>{
       const d=document.createElement('div');document.body.append(d);
-      d.innerHTML='<select><option>A</option></select><div class="stn-scope"><select multiple><option>B</option></select><select size=3><option>C</option></select><select data-stn-native><option>D</option></select><select class="select2-hidden-accessible"><option>E</option></select></div>';
+      d.innerHTML='<select><option>A</option></select><div class="stn-scope"><select multiple><option>B</option></select><select size=3><option>C</option></select><select data-stn-native><option>D</option></select><select class="select2-hidden-accessible"><option>E</option></select><div class="stm-plugin-slot"><select><option>F</option></select></div><div class="mes_text"><select><option>G</option></select></div><div data-stn-native><select><option>H</option></select></div></div>';
       for(const s of d.querySelectorAll('select')) s.click();
       d.remove();return !document.querySelector('.stn-choice-dialog');
     }""")
@@ -476,7 +482,7 @@ def check_selects(tab,touch):
 def check_inks(tab,page):
     target={'left':'.stm-brand','shelf':'.stn-hcard-name','right':'.stm-current-name b','chat':'.stn-nav-name'}[page]
     rows=tab.locator(target).first.evaluate("""async e=>{
-      const before=document.documentElement.dataset.fufuPaper, colors=[];
+      const before=document.documentElement.dataset.stnTone, colors=[];
       const ctx=document.createElement('canvas').getContext('2d');
       try {
         for(const id of ['warm','sage','sakura','peach','pomegranate','light','seasalt','frost','moonmist','lilac','dark','twilight']){
@@ -507,7 +513,14 @@ def check_inks(tab,page):
 
 def check_css_editor(tab):
     box = tab.locator('.stm-extra-css')
-    field = box.locator('textarea')
+    field = box.get_by_role('textbox',name='自定义 CSS',exact=True)
+    box.get_by_role('button',name='全屏编辑',exact=True).click()
+    dialog=box.get_by_role('dialog',name='全屏编辑自定义 CSS')
+    dialog.get_by_role('textbox',name='全屏样式源码').fill('/* full */')
+    dialog.get_by_role('button',name='取色',exact=True).click()
+    assert dialog.locator('input[type=range]').is_visible()
+    dialog.get_by_role('button',name='返回',exact=True).click()
+    assert field.input_value()=='/* full */'
     def click(name):
         box.get_by_role('button', name=name, exact=True).click()
     def active(expected):
@@ -547,7 +560,7 @@ def check_toast_cats(tab,deck):
       const first=node.querySelector('.toast-title,.toast-message').getBoundingClientRect();
       const surface=node.querySelector('.luker-toast-surface') || node;
       const paper=surface.getBoundingClientRect(), gap=first.top-(top+h);
-      if(!(gap>=3.9 && gap<=8))throw Error('插画到首行的间隙异常 '+node.dataset.ffNotice+' '+gap);
+      if(!(gap>=3.9 && gap<=8))throw Error('插画到首行的间隙异常 '+node.dataset.stnNoticeArt+' '+gap);
       const buttons=node.querySelectorAll('.toast-close-button,.luker-toast-minimize-button');
       const icon=node.querySelector('.luker-toast-icon');
       for(const e of [...buttons,icon].filter(Boolean)){
@@ -570,20 +583,20 @@ def check_toast_cats(tab,deck):
       ctx.drawImage(im,(w-k*im.width)/2,h-k*im.height,k*im.width,k*im.height);
       const edge=Math.round(paper.top-top);
       const coverage=ctx.getImageData(0,edge+2,w,1).data.filter((alpha,n)=>n%4===3&&alpha>128).length;
-      if(!Number.isFinite(edge)||edge<8||edge>h-6||coverage<14)throw Error('爪子未贴住纸边 '+node.dataset.ffNotice+' '+coverage);
-      return {pose:node.dataset.ffNotice,coverage,clearance:gap,inset:first.top-paper.top};
+      if(!Number.isFinite(edge)||edge<8||edge>h-6||coverage<14)throw Error('爪子未贴住纸边 '+node.dataset.stnNoticeArt+' '+coverage);
+      return {pose:node.dataset.stnNoticeArt,coverage,clearance:gap,inset:first.top-paper.top};
     }))''')
     assert len(metrics)==4 and {m['pose'] for m in metrics}=={'wait','peek','flower','scope'}
     if deck:
         return metrics
     tab.evaluate("document.getElementById('toast-container').remove()")
     tab.evaluate("hostPortal('toast')")
-    assert notices.first.get_attribute('data-ff-notice')=='wait'
+    assert notices.first.get_attribute('data-stn-notice-art')=='wait'
     tab.evaluate("""()=>{
       const parent=document.getElementById('toast-container');
       parent.prepend(parent.firstElementChild.cloneNode(true));
     }""")
-    assert notices.evaluate_all('ns=>ns.map(n=>n.dataset.ffNotice)')==['peek','wait']
+    assert notices.evaluate_all('ns=>ns.map(n=>n.dataset.stnNoticeArt)')==['peek','wait']
     tab.evaluate('''()=>{
       document.getElementById('toast-container').remove();
       const dlg=document.createElement('dialog');dlg.id='lab-notice-modal';
@@ -595,8 +608,8 @@ def check_toast_cats(tab,deck):
       box.innerHTML='<div class="toast toast-warning"><div class="toast-message">测试</div></div>';
       document.querySelector('#lab-notice-modal').append(box);
     }''')
-    tab.locator('#lab-notice-modal .toast[data-ff-notice=flower]').wait_for(state='attached')
-    assert not tab.locator('dialog[data-ff-notice]').count()
+    tab.locator('#lab-notice-modal .toast[data-stn-notice-art=flower]').wait_for(state='attached')
+    assert not tab.locator('dialog[data-stn-notice-art]').count()
     tab.evaluate("document.querySelector('#lab-notice-modal').remove()")
     return metrics
 
@@ -636,9 +649,10 @@ def check_fold(tab,busy):
     if busy:
         icon=fold.locator('summary')
         assert icon.evaluate("""e=>{
-          const yarn=e.querySelector('.stm-yarn'),disk=getComputedStyle(yarn,'::before');
-          return disk.animationName==='stmYarnRoll' && disk.width===disk.height &&
-            getComputedStyle(yarn,'::after').animationName==='stmYarnPull' &&
+          const yarn=e.querySelector('.stn-thought-art'),disk=getComputedStyle(yarn,'::before');
+          const prefix=document.documentElement.dataset.stnPaperId==='fufu'?'ff14':'stm';
+          return disk.animationName===prefix+'YarnRoll' && disk.width===disk.height &&
+            getComputedStyle(yarn,'::after').animationName===prefix+'YarnPull' &&
             !getComputedStyle(e,'::before').backgroundImage.includes('animateTransform');
         }"""),'收线动画没有使用固定比例的线圈'
         icon.evaluate("e=>e.scrollIntoView({block:'center'})")
@@ -660,9 +674,9 @@ def check_fold(tab,busy):
             node.innerHTML='<summary><span class="custom-stn-thought-head" data-stn-thought-state="thinking"></span></summary>';
             host.replaceChildren(node);
             await new Promise(requestAnimationFrame);
-            const y=node.querySelector('.stm-yarn');
+            const y=node.querySelector('.stn-thought-art');
             if(!y||y.offsetWidth!==35)return false;
-            ticks.push(-parseFloat(y.style.getPropertyValue('--yarn-delay')));
+            ticks.push(-parseFloat(y.style.getPropertyValue('--stn-thought-delay')));
             await new Promise(ok=>setTimeout(ok,40));
           }
           host.replaceChildren();
@@ -885,7 +899,7 @@ def check_host_dialog(tab,touch,preview):
     popup=tab.locator('dialog#lab-tavern[open]')
     assert popup.evaluate("""e=>{
       const b=e.getBoundingClientRect();
-      return lab.paperSurface(e) && !e.dataset.ffNotice && b.left>=-1 && b.right<=innerWidth+1 &&
+      return lab.paperSurface(e) && !e.dataset.stnNoticeArt && b.left>=-1 && b.right<=innerWidth+1 &&
         e.scrollWidth<=e.clientWidth+1 && e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
     }"""),'酒馆原生弹窗未使用纸面或被遮住'
     if not preview:

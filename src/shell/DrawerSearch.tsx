@@ -1,3 +1,5 @@
+import { ModuleArt } from '../ui/ModuleArt';
+import { searchModule } from '../core/searchModule';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { batch, signal } from '@preact/signals';
 import { BookTitles, createMatcher, entries, labels, mergeScores, readBooks, rowKey, detailIndex, type DetailResult, type Hit, type Kind, type RowTarget } from '../core/drawerSearch';
@@ -289,17 +291,17 @@ export default function DrawerSearch({ query, onDone }: { query: string; onDone:
     finally { if (active.current) setBusy(false); }
   };
   return <div class="stm-dsearch">
-    {kinds.length > 0 && <div class="stm-dsearch-filters" role="group" aria-label="筛选匹配结果">
+    {kinds.length > 0 && <div data-stn-part="segments" class="stm-dsearch-filters" role="group" aria-label="筛选匹配结果">
       {(['', ...kinds] as (Kind | '')[]).map(kind => <button type="button" key={kind}
         aria-pressed={kind === filter} onClick={() => { setFilter(kind); setLimit(35); }}>
         {kind ? labels[kind] : '全部 ' + results.length}
       </button>)}
     </div>}
-    <div class="stm-dsearch-body" ref={list}>
+    <div class="stm-dsearch-body" data-stn-results="" ref={list}>
       {filtered.slice(0, limit).map(hit => <button key={hit.row ? rowKey(hit.row) : JSON.stringify([hit.kind,hit.parent,hit.id])}
-        class="stm-dsearch-hit" type="button" disabled={busy} onClick={() => void select(hit)}>
-        <i class={'fa-solid fa-fw ' + icons[hit.kind]} aria-hidden="true" />
-        <span><strong><Mark text={hit.title} query={query} /></strong>
+        class="stm-dsearch-hit" type="button" data-stn-part="option" data-module={searchModule(hit.kind,hit.tab,hit.shortcut)} disabled={busy} onClick={() => void select(hit)}>
+        <ModuleArt fallback={icons[hit.kind]}/>
+        <span><strong data-stn-part="option-label"><Mark text={hit.title} query={query} /></strong>
           <small>{labels[hit.kind]}{hit.note ? ' · ' + hit.note : ''}</small>
         </span>
         <em>{hit.row ? '定位' : hit.kind === 'preset' || hit.kind === 'prompt'
@@ -308,7 +310,7 @@ export default function DrawerSearch({ query, onDone }: { query: string; onDone:
       </button>)}
       {filtered.length > limit && <button type="button" class="stn-recent-showmore" onClick={() => setLimit(limit + 35)}>显示更多（还有 {filtered.length - limit} 项）</button>}
       {!results.length && details && !details.pending && !details.failed && !books.pending && !books.failed && <div class="stn-recent-empty">没有匹配结果</div>}
-      {bodyQuery !== query && <button type="button" class="stm-dsearch-deep" onClick={() => { setFilter(''); setBodyQuery(query); }}>
+      {bodyQuery !== query && <button type="button" data-stn-part="list-row" class="stm-dsearch-deep" onClick={() => { setFilter(''); setBodyQuery(query); }}>
         <i class="fa-solid fa-magnifying-glass" /> 在预设和世界书正文里找 <i class="fa-solid fa-chevron-right" />
       </button>}
       {(!details || details.pending || books.pending) && <small role="status">{deep ? '正在查找正文…' : !details || details.pending ? '正在查找预设条目和脚本等…' : '正在查找世界书条目…'}</small>}

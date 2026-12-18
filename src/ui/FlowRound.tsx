@@ -40,7 +40,7 @@ export const showPct = signal((() => getCompatStorage('stn-unit-pct') === '1')()
 export function UnitToggle() {
   const set = (v: boolean) => { showPct.value = v; try { localStorage.setItem('stn-unit-pct', v ? '1' : '0'); } catch { /* 存不了就只管这一次 */ } };
   return (
-    <span class="stn-seg2 stn-unit" role="tablist" aria-label="数值显示方式">
+    <span data-stn-part="segments" class="stn-seg2 stn-unit" role="tablist" aria-label="数值显示方式">
       <button type="button" role="tab" aria-selected={!showPct.value} class={!showPct.value ? 'on' : ''} onClick={() => set(false)}>数值</button>
       <button type="button" role="tab" aria-selected={showPct.value} class={showPct.value ? 'on' : ''} onClick={() => set(true)}>%</button>
     </span>

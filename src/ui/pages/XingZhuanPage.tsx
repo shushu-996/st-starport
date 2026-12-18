@@ -45,7 +45,7 @@ import {
   type WritingEntryCategory,
   type WritingEntryRole,
 } from '../../core/xingzhuan/writingEntries';
-import { currentCharacter, toast } from '../../st/st';
+import { confirmText, currentCharacter, toast } from '../../st/st';
 import { allCharacters, thumbnailUrl } from '../../tools/cards/cards';
 import { resolveSubApiEndpoint } from '../../tools/illust/engine';
 import { apiLiveTick } from '../../tools/studio/apiVault';
@@ -58,6 +58,7 @@ import {
   clearActiveWorkflowWritingEntries,
   clearActiveXingZaiThread,
   createNewWriterCard,
+  currentTrialId,
   cycleXingZaiMascot,
   deleteCustomWritingEntry,
   deleteDraftById,
@@ -161,7 +162,7 @@ function TavernCardPickerModal({
   }, [q]);
 
   return (
-    <div class="stm-xz-modal-backdrop" onMouseDown={onClose}>
+    <div data-stn-part="overlay" class="stm-xz-modal-backdrop" onMouseDown={onClose}>
       <div data-stn-part="panel" class="stm-xz-modal" role="dialog" aria-label="从酒馆角色库打开" onMouseDown={(e) => e.stopPropagation()}>
         <div data-stn-part="titlebar" class="stm-xz-modal-head">
           <span>从酒馆角色库挑一张卡</span>
@@ -225,7 +226,7 @@ function DraftsModal({
 }) {
   const list = xzDraftList.value;
   return (
-    <div class="stm-xz-modal-backdrop" onMouseDown={onClose}>
+    <div data-stn-part="overlay" class="stm-xz-modal-backdrop" onMouseDown={onClose}>
       <div data-stn-part="panel" class="stm-xz-modal" role="dialog" aria-label="星撰本地草稿箱" onMouseDown={(e) => e.stopPropagation()}>
         <div data-stn-part="titlebar" class="stm-xz-modal-head">
           <span>本地草稿箱（共 {list.length} 份）</span>
@@ -240,7 +241,7 @@ function DraftsModal({
             list.map((d) => {
               const isCur = d.draftId === activeDraft?.draftId;
               return (
-                <div key={d.draftId} class="stm-xz-item-card" style={{ padding: '10px 12px' }}>
+                <div key={d.draftId} data-stn-frame="card" class="stm-xz-item-card" style={{ padding: '10px 12px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                     <div style={{ minWidth: 0 }}>
                       <b style={{ fontSize: '13.5px' }}>
@@ -265,7 +266,7 @@ function DraftsModal({
                           切换
                         </button>
                       )}
-                      <button
+                      <button data-stn-intent="delete"
                         type="button"
                         class="stm-xz-btn sm ghost danger"
                         onClick={() => onDelete(d.draftId)}
@@ -302,7 +303,7 @@ function WritebackConfirmModal({
   });
 
   return (
-    <div class="stm-xz-modal-backdrop" onMouseDown={onClose}>
+    <div data-stn-part="overlay" class="stm-xz-modal-backdrop" onMouseDown={onClose}>
       <div data-stn-part="panel" class="stm-xz-modal" role="dialog" aria-label="写回酒馆前确认" onMouseDown={(e) => e.stopPropagation()}>
         <div data-stn-part="titlebar" class="stm-xz-modal-head">
           <span>写回酒馆前请确认</span>
@@ -314,7 +315,7 @@ function WritebackConfirmModal({
         <div class="stm-xz-modal-body">
           {preflight.sharedWorldOtherCards.length > 0 && (
             <div
-              class="stm-xz-item-card"
+              data-stn-frame="card" class="stm-xz-item-card"
               style={{ padding: '10px 12px', borderLeft: '3px solid var(--xz-amber)' }}
             >
               <b style={{ fontSize: '13px', display: 'block', marginBottom: '4px' }}>
@@ -336,7 +337,7 @@ function WritebackConfirmModal({
               {preflight.conflicts.map((c) => {
                 const picked = choices[c.field] ?? 'local';
                 return (
-                  <div key={c.field} class="stm-xz-item-card" style={{ padding: '10px 12px' }}>
+                  <div key={c.field} data-stn-frame="card" class="stm-xz-item-card" style={{ padding: '10px 12px' }}>
                     <div class="stm-xz-field-head" style={{ marginBottom: '6px' }}>
                       <b>{c.label}</b>
                       <div data-stn-part="segments" class="stm-xz-seg">
@@ -402,7 +403,7 @@ function TrialRunBox({ draft }: { draft: XingZhuanDraft }) {
     <div data-stn-part="card" class="stm-xz-card">
       <div class="stm-xz-field-head">
         <span class="stm-xz-field-label">免建档多轮试跑（纯内存拼装，不写任何聊天存档）</span>
-        <span class="stm-xz-tok-badge">仅走所选副 API</span>
+        <span data-stn-part="badge" class="stm-xz-tok-badge">仅走所选副 API</span>
       </div>
 
       {allGreetings.length > 1 && (
@@ -413,9 +414,12 @@ function TrialRunBox({ draft }: { draft: XingZhuanDraft }) {
               type="button"
               data-stn-action="choice" class={`stm-xz-chip ${greetIdx === idx ? 'is-active' : ''}`}
               disabled={busy}
-              onClick={() => {
+              onClick={async e => {
                 if (idx === greetIdx) return;
-                if (trialRes && !confirm('切换开场白会清空试跑记录，继续吗？')) return;
+                const button = e.currentTarget;
+                if (trialRes && !await confirmText('切换开场白？', '切换后会清空试跑记录。', '切换')) return;
+                if (!button.isConnected || xzActiveDraft.peek()?.greetings !== draft.greetings ||
+                    xzTrialBusy.peek() || xzTrialResult.peek() !== trialRes) return;
                 resetTrial();
                 setGreetIdx(idx);
               }}
@@ -450,7 +454,11 @@ function TrialRunBox({ draft }: { draft: XingZhuanDraft }) {
         </div>
       </div>
 
-      {busy && <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={()=>{if(confirm('停止并清空本次试跑？')) resetTrial();}}>停止并清空</button>}
+      {busy && <button data-stn-intent="stop" type="button" data-stn-action="danger" class="stm-xz-btn" onClick={async () => {
+        const id = currentTrialId();
+        if (!await confirmText('停止并清空本次试跑？', '本次试跑记录会被清空。', '停止并清空')) return;
+        if (currentTrialId() === id && xzActiveDraft.peek()?.draftId === draft.draftId) resetTrial();
+      }}>停止并清空</button>}
       {err && (
         <p class="stm-xz-hint" style={{ color: 'var(--xz-red)' }}>
           {err}
@@ -458,19 +466,19 @@ function TrialRunBox({ draft }: { draft: XingZhuanDraft }) {
       )}
 
       {trialRes && (
-        <div class="stm-xz-item-card" style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div data-stn-frame="card" class="stm-xz-item-card" style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div class="stm-xz-chips">
-            <span class="stm-xz-status-pill is-dirty">
+            <span data-stn-part="badge" class="stm-xz-status-pill is-dirty">
               携带常驻蓝灯：{trialRes.alwaysEntriesCount} 条
             </span>
             {trialRes.matchedGreenEntries.length > 0 ? (
               trialRes.matchedGreenEntries.map((m) => (
-                <span key={m.id} class="stm-xz-status-pill is-synced">
+                <span key={m.id} data-stn-part="badge" class="stm-xz-status-pill is-synced">
                   命中绿灯「{m.comment}」（{m.matchedKeys.join('、')}）
                 </span>
               ))
             ) : (
-              <span class="stm-xz-status-pill">本轮未触发绿灯条目</span>
+              <span data-stn-part="badge" class="stm-xz-status-pill">本轮未触发绿灯条目</span>
             )}
           </div>
           <div
@@ -484,7 +492,7 @@ function TrialRunBox({ draft }: { draft: XingZhuanDraft }) {
             }}
           >
             {trialRes.turns.map((t,i)=><div key={i}><strong>第 {i+1} 轮 · 玩家</strong><p>{t.userMessage}</p><strong>{draft.meta.name || '角色'}</strong><p>{t.replyText}</p></div>)}
-            <button data-stn-action="secondary" class="stm-xz-btn" type="button" disabled={busy} onClick={()=>{
+            <button data-stn-intent="delete" data-stn-action="danger" class="stm-xz-btn" type="button" disabled={busy} onClick={()=>{
               resetTrial();
             }}>清空试跑</button>
           </div>
@@ -588,7 +596,7 @@ function PreviewAndLintPane({
         </details>
 
         {issues.length === 0 ? (
-          <div class="stm-xz-status-pill is-synced" style={{ alignSelf: 'flex-start', padding: '6px 12px' }}>
+          <div data-stn-part="badge" class="stm-xz-status-pill is-synced" style={{ alignSelf: 'flex-start', padding: '6px 12px' }}>
             <i class="fa-solid fa-check" aria-hidden="true" />
             整卡静态体检全部通过，未发现宏拼写错误、空触发词或孤岛绿灯
           </div>
@@ -685,7 +693,7 @@ function InlineProposalCard({
               {w.mode === 'always' ? '常驻蓝灯' : '关键词绿灯'}
             </span>
             {w.mode !== 'always' && (w.keys?.length ?? 0) > 0 && (
-              <span class="stm-xz-tok-badge">
+              <span data-stn-part="badge" class="stm-xz-tok-badge">
                 触发词：{(w.keys ?? []).join('、')}
               </span>
             )}
@@ -698,7 +706,7 @@ function InlineProposalCard({
       const r = item.parsedRegexRule;
       return (
         <div class="stm-xz-prop-preview">
-          <div class="stm-xz-tok-badge">匹配正则：{r.findRegex}</div>
+          <div data-stn-part="badge" class="stm-xz-tok-badge">匹配正则：{r.findRegex}</div>
           {r.replaceString && <div class="stm-xz-prop-prose">替换为：{r.replaceString}</div>}
         </div>
       );
@@ -707,7 +715,7 @@ function InlineProposalCard({
   };
 
   return (
-    <div class={`stm-xz-prop-card is-${item.status}`}>
+    <div data-stn-frame="card" class={`stm-xz-prop-card is-${item.status}`}>
       <div class="stm-xz-prop-head">
         <button
           type="button"
@@ -1019,17 +1027,17 @@ function WritingEntriesDrawer({
       </div>
 
       <div class="stm-xz-entries-cat-note">
-        <span class="stm-xz-entry-role-pill">{activeCategoryMeta.badge}</span>
+        <span data-stn-part="badge" class="stm-xz-entry-role-pill">{activeCategoryMeta.badge}</span>
         <span>{activeCategoryMeta.hint}</span>
       </div>
 
       {/* 自定义与导入分类专属工具栏 */}
       {activeTab === 'custom' && (
-        <div class="stm-xz-custom-toolbar">
-          <button type="button" data-stn-action="primary" class="stm-xz-btn sm primary" onClick={openCreateCustomForm}>
+        <div data-stn-part="tools" class="stm-xz-custom-toolbar">
+          <button data-stn-intent="create" type="button" data-stn-action="primary" class="stm-xz-btn sm primary" onClick={openCreateCustomForm}>
             + 新建自定义条目
           </button>
-          <button
+          <button data-stn-intent="import"
             type="button"
             data-stn-action="secondary" class="stm-xz-btn sm"
             title="支持直接选择酒馆聊天预设 JSON（如明月秋青、造物工坊预设）或世界书 JSON，自动清洗注释宏并勾选导入"
@@ -1053,7 +1061,7 @@ function WritingEntriesDrawer({
 
       {/* 预设/世界书 JSON 候选勾选导入面板 */}
       {activeTab === 'custom' && importCandidates && (
-        <div class="stm-xz-import-box">
+        <div data-stn-frame="card" class="stm-xz-import-box">
           <div class="stm-xz-field-head">
             <span class="stm-xz-label">
               识别到 {importCandidates.length} 条可导入条目（已选 {selectedImportKeys.length} 条）
@@ -1073,7 +1081,7 @@ function WritingEntriesDrawer({
               >
                 全不选
               </button>
-              <button type="button" data-stn-action="primary" class="stm-xz-btn sm primary" onClick={() => void handleConfirmImport()}>
+              <button data-stn-intent="import" type="button" data-stn-action="primary" class="stm-xz-btn sm primary" onClick={() => void handleConfirmImport()}>
                 导入所选 ({selectedImportKeys.length})
               </button>
               <button
@@ -1093,7 +1101,7 @@ function WritingEntriesDrawer({
               const checked = selectedImportKeys.includes(cand.key);
               return (
                 <label key={cand.key} class={`stm-xz-import-item ${checked ? 'is-checked' : ''}`}>
-                  <input
+                  <input data-stn-part="check"
                     type="checkbox"
                     checked={checked}
                     onChange={() => {
@@ -1107,7 +1115,7 @@ function WritingEntriesDrawer({
                   <div class="stm-xz-import-meta">
                     <div class="stm-xz-import-title-row">
                       <b>{cand.label}</b>
-                      <span class="stm-xz-token-pill">
+                      <span data-stn-part="badge" class="stm-xz-token-pill">
                         {cand.role === 'workflow' ? '专项工序' : '叠加护栏'} · 约 {cand.tokens}T
                       </span>
                     </div>
@@ -1167,7 +1175,7 @@ function WritingEntriesDrawer({
             />
           </div>
           <div class="stm-xz-row-actions">
-            <button type="button" data-stn-action="primary" class="stm-xz-btn sm primary" onClick={() => void handleSaveCustomEntry()}>
+            <button data-stn-intent="save" type="button" data-stn-action="primary" class="stm-xz-btn sm primary" onClick={() => void handleSaveCustomEntry()}>
               保存并启用
             </button>
             <button
@@ -1202,14 +1210,14 @@ function WritingEntriesDrawer({
             return (
               <div key={entry.id} class={`stm-xz-entry-item ${isOn ? 'is-on' : ''}`}>
                 <div class="stm-xz-entry-row">
-                  <button
+                  <button data-stn-part="switch"
                     type="button"
                     role="switch"
                     aria-checked={isOn}
                     class="stm-xz-entry-toggle-hit"
                     onClick={() => toggleXingZhuanWritingEntry(entry.id)}
                   >
-                    <span class={`stm-xz-switch-track ${isOn ? 'is-on' : ''}`} aria-hidden="true" />
+                    <span data-stn-part="switch-track" class={`stm-xz-switch-track ${isOn ? 'is-on' : ''}`} aria-hidden="true" />
                     <div class="stm-xz-entry-main">
                       <div class="stm-xz-entry-title-line">
                         <span class="stm-xz-entry-title">{entry.label}</span>
@@ -1226,7 +1234,7 @@ function WritingEntriesDrawer({
                   <div class="stm-xz-entry-actions">
                     <button
                       type="button"
-                      class="stm-xz-msg-tool-btn"
+                      data-stn-action="tool" class="stm-xz-msg-tool-btn"
                       onClick={() =>
                         setExpandedPromptId((prev) => (prev === entry.id ? null : entry.id))
                       }
@@ -1237,12 +1245,12 @@ function WritingEntriesDrawer({
                       <>
                         <button
                           type="button"
-                          class="stm-xz-msg-tool-btn"
+                          data-stn-action="tool" class="stm-xz-msg-tool-btn"
                           onClick={() => openEditCustomForm(rawCustom)}
                         >
                           编辑
                         </button>
-                        <button
+                        <button data-stn-intent="delete"
                           type="button"
                           class="stm-xz-msg-tool-btn is-danger"
                           onClick={() => void deleteCustomWritingEntry(rawCustom.id)}
@@ -1451,7 +1459,7 @@ function XingZaiChatStage({
       {/* 紧凑顶控卡：新手/熟手双模式 + 折叠式连接选择 + 四步引导条 */}
       <div ref={settingsRef} data-stn-part="card" class="stm-xz-card stm-xz-stage-head">
         {mobileStats && (
-          <button type="button" class="stm-xz-setup-row" aria-expanded={settingsOpen}
+          <button type="button" data-stn-part="fold-trigger" class="stm-xz-setup-row" aria-expanded={settingsOpen}
             onClick={() => setSettingsOpen(!settingsOpen)}>
             <strong>{coachMode === 'beginner'
               ? `${activeStepMeta.index} / 4　${activeStepMeta.shortTitle}`
@@ -1566,7 +1574,7 @@ function XingZaiChatStage({
             </div>
             <button
               type="button"
-              class="stm-xz-msg-tool-btn"
+              data-stn-action="tool" class="stm-xz-msg-tool-btn"
               title="关闭全部手动工序（保留文风护栏），恢复按聊天话题智能兜底"
               onClick={() => clearActiveWorkflowWritingEntries()}
             >
@@ -1624,7 +1632,7 @@ function XingZaiChatStage({
         {/* 星仔主动破冰欢迎气泡（无对话历史或刚切步骤时自然呈现） */}
         {thread.messages.length === 0 && (
           <div class="stm-xz-msg-wrap">
-            <div class="stm-xz-msg is-assistant">
+            <div data-stn-part="card" class="stm-xz-msg is-assistant">
               <div class="stm-xz-welcome-cover is-bleed">
                 <XingZaiAvatar
                   mascotId={prefs.mascotId}
@@ -1664,7 +1672,7 @@ function XingZaiChatStage({
                   <div key={opt} class="stm-xz-opt-row">
                     <button
                       type="button"
-                      class="stm-xz-opt-chip"
+                      data-stn-part="option" class="stm-xz-opt-chip"
                       disabled={busy}
                       onClick={() => dispatchChatMessage(opt, false)}
                     >
@@ -1672,7 +1680,7 @@ function XingZaiChatStage({
                     </button>
                     <button
                       type="button"
-                      class="stm-xz-opt-edit"
+                      data-stn-action="tool" class="stm-xz-opt-edit"
                       title="填入输入框补充两句再发"
                       aria-label="填入输入框编辑"
                       onClick={() => fillInputAndFocus(opt)}
@@ -1697,7 +1705,7 @@ function XingZaiChatStage({
 
           return (
             <div key={msg.id} class="stm-xz-msg-wrap">
-              <div class={`stm-xz-msg ${msg.role === 'user' ? 'is-user' : 'is-assistant'}`}>
+              <div data-stn-part="card" class={`stm-xz-msg ${msg.role === 'user' ? 'is-user' : 'is-assistant'}`}>
                 <div class="stm-xz-msg-meta">
                   <span class="stm-xz-msg-who">
                     {msg.role === 'assistant' && (
@@ -1720,7 +1728,7 @@ function XingZaiChatStage({
                       {msg.role === 'assistant' ? (
                         <button
                           type="button"
-                          class="stm-xz-msg-tool-btn"
+                          data-stn-action="tool" class="stm-xz-msg-tool-btn"
                           title="重刷这一轮回复（保留你的提问与已解析的立绘资料）"
                           onClick={() => void rerollXingZaiAssistantMessage(msg.id)}
                         >
@@ -1730,7 +1738,7 @@ function XingZaiChatStage({
                       ) : (
                         <button
                           type="button"
-                          class="stm-xz-msg-tool-btn"
+                          data-stn-action="tool" class="stm-xz-msg-tool-btn"
                           title="修改这句发言并从此处重新往下聊"
                           onClick={() => {
                             if (isEditingThis) {
@@ -1745,7 +1753,7 @@ function XingZaiChatStage({
                           {isEditingThis ? '取消' : '编辑'}
                         </button>
                       )}
-                      <button
+                      <button data-stn-intent="delete"
                         type="button"
                         class="stm-xz-msg-tool-btn is-danger"
                         title="删除这条消息（避免跑偏内容影响后续记忆）"
@@ -1764,7 +1772,7 @@ function XingZaiChatStage({
                       const imgUrl =
                         att.kind === 'image' ? getChatAttachmentPreviewUrl(att.blobKey) : '';
                       return (
-                        <div key={att.id} class="stm-xz-att-card">
+                        <div key={att.id} data-stn-frame="card" class="stm-xz-att-card">
                           <div class="stm-xz-att-head">
                             {att.kind === 'image' && imgUrl ? (
                               <img src={imgUrl} alt="" class="stm-xz-att-thumb" />
@@ -1823,7 +1831,7 @@ function XingZaiChatStage({
                       >
                         取消
                       </button>
-                      <button
+                      <button data-stn-intent="save"
                         type="button"
                         data-stn-action="primary" class="stm-xz-btn sm primary"
                         disabled={!editingMsgText.trim() || !hasValidEndpoint}
@@ -1897,14 +1905,14 @@ function XingZaiChatStage({
                       <div key={opt} class="stm-xz-opt-row">
                         <button
                           type="button"
-                          class="stm-xz-opt-chip"
+                          data-stn-part="option" class="stm-xz-opt-chip"
                           onClick={() => dispatchChatMessage(opt, false)}
                         >
                           {opt}
                         </button>
                         <button
                           type="button"
-                          class="stm-xz-opt-edit"
+                          data-stn-action="tool" class="stm-xz-opt-edit"
                           title="填入输入框补充细节后发送"
                           aria-label="填入输入框编辑"
                           onClick={() => fillInputAndFocus(opt)}
@@ -1928,13 +1936,13 @@ function XingZaiChatStage({
 
         {/* 实时流式生成气泡 */}
         {busy && (
-          <div class="stm-xz-msg is-assistant is-thinking">
+          <div data-stn-part="card" class="stm-xz-msg is-assistant is-thinking">
             <div class="stm-xz-msg-meta">
               <span class="stm-xz-msg-who" style={{ color: 'var(--xz-blue)' }}>
                 <XingZaiAvatar mascotId={prefs.mascotId} size="sm" thinking />
                 <span>{status || `${WRITER_ASSISTANT_NAME}正在回应…`}</span>
               </span>
-              <button
+              <button data-stn-intent="stop"
                 type="button"
                 class="stm-xz-btn sm ghost danger"
                 onClick={() => cancelActiveCopilotRun()}
@@ -2010,7 +2018,7 @@ function XingZaiChatStage({
                   />
                 )}
                 <span class="stm-xz-pending-name">{item.meta.name}</span>
-                <button
+                <button data-stn-intent="remove" data-stn-part="icon"
                   type="button"
                   class="stm-xz-pending-del"
                   aria-label={`移除 ${item.meta.name}`}
@@ -2076,7 +2084,7 @@ function XingZaiChatStage({
 
         <div class="stm-xz-composer-foot">
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-            <button
+            <button data-stn-intent="upload"
               type="button"
               data-stn-action="secondary" class="stm-xz-btn sm"
               disabled={busy}
@@ -2101,7 +2109,7 @@ function XingZaiChatStage({
           </div>
 
           {busy ? (
-            <button
+            <button data-stn-intent="stop"
               type="button"
               class="stm-xz-btn danger"
               onClick={() => cancelActiveCopilotRun()}
@@ -2154,6 +2162,7 @@ function LiveCardOutlineBoard({
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
           <button
             type="button"
+            data-stn-part={coverUrl ? 'artwork' : undefined} data-stn-action={coverUrl ? undefined : 'tool'}
             class="stm-xz-live-cover"
             title="点击去设置或用星绘生成封面"
             onClick={() => onJumpToModule('meta')}
@@ -2163,12 +2172,12 @@ function LiveCardOutlineBoard({
           <div style={{ minWidth: 0, flex: '1 1 auto' }}>
             <div class="stm-xz-field-head">
               <b style={{ fontSize: '15px' }}>{draft.meta.name || '未命名角色'}</b>
-              <span class="stm-xz-tok-badge">常驻 {tokenStats.total} Token</span>
+              <span data-stn-part="badge" class="stm-xz-tok-badge">常驻 {tokenStats.total} Token</span>
             </div>
             {draft.meta.tags.length > 0 ? (
               <div class="stm-xz-chips" style={{ marginTop: '6px' }}>
                 {draft.meta.tags.slice(0, 6).map((t) => (
-                  <span key={t} class="stm-xz-status-pill">
+                  <span key={t} data-stn-part="badge" class="stm-xz-status-pill">
                     {t}
                   </span>
                 ))}
@@ -2187,7 +2196,7 @@ function LiveCardOutlineBoard({
         <div class="stm-xz-field-head">
           <span class="stm-xz-field-label">人物设定</span>
           <div class="stm-xz-field-tools">
-            <span class="stm-xz-tok-badge">{tokenStats.byField.description} Token</span>
+            <span data-stn-part="badge" class="stm-xz-tok-badge">{tokenStats.byField.description} Token</span>
             <button
               type="button"
               class="stm-xz-btn sm ghost"
@@ -2264,7 +2273,7 @@ function LiveCardOutlineBoard({
             {activeRules.length > 0 && (
               <div class="stm-xz-chips">
                 {activeRules.map((r) => (
-                  <span key={r.id} class="stm-xz-status-pill is-dirty">
+                  <span key={r.id} data-stn-part="badge" class="stm-xz-status-pill is-dirty">
                     规则 · {r.label}
                   </span>
                 ))}
@@ -2494,7 +2503,7 @@ export function XingZhuanPage() {
   const moreMenuItems: MoreItem[] = [
     {
       icon: 'fa-file-circle-plus',
-      text: '新建空白角色卡（进入星仔共创）',
+      intent: 'create' as const, text: '新建空白角色卡（进入星仔共创）',
       onClick: () => {
         void createNewWriterCard('未命名角色');
         if (mobile) setMobilePane('ai');
@@ -2507,7 +2516,7 @@ export function XingZhuanPage() {
     },
     {
       icon: 'fa-file-import',
-      text: '导入外部 PNG / JSON 卡…',
+      intent: 'import' as const, text: '导入外部 PNG / JSON 卡…',
       onClick: () => importFileRef.current?.click(),
     },
     {
@@ -2524,12 +2533,12 @@ export function XingZhuanPage() {
       ? [
           {
             icon: 'fa-image',
-            text: '导出 PNG 角色卡（双块无损）',
+            intent: 'export' as const, text: '导出 PNG 角色卡（双块无损）',
             onClick: () => void exportDraftAsPng(draft, xzActiveCoverBlob.value),
           },
           {
             icon: 'fa-file-code',
-            text: '导出 JSON 角色卡',
+            intent: 'export' as const, text: '导出 JSON 角色卡',
             onClick: () => void exportDraftAsJson(draft),
           },
           {
@@ -2812,7 +2821,7 @@ export function XingZhuanPage() {
             </button>
           )}
           {draft && (
-            <button
+            <button data-stn-intent="save"
               type="button"
               data-stn-action="primary" class="stm-xz-btn primary"
               disabled={writeBusy}
@@ -2859,7 +2868,7 @@ export function XingZhuanPage() {
             <div class="stm-xz-launch-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
               <button
                 type="button"
-                data-stn-action="primary" class="stm-xz-btn primary"
+                data-stn-intent="create" data-stn-action="primary" class="stm-xz-btn primary"
                 onClick={() => {
                   updateXingZhuanPrefs({ coachMode: 'beginner' });
                   void createNewWriterCard('未命名角色');
@@ -2869,7 +2878,7 @@ export function XingZhuanPage() {
                 <i class="fa-solid fa-comments" aria-hidden="true" />
                 新手带飞 · 四步聊出新卡
               </button>
-              <button
+              <button data-stn-intent="create" data-stn-part="artwork"
                 type="button"
                 data-stn-action="secondary" class="stm-xz-btn"
                 onClick={() => {
@@ -2899,7 +2908,7 @@ export function XingZhuanPage() {
                 <i class="fa-solid fa-folder-open" aria-hidden="true" />
                 从酒馆角色库挑卡
               </button>
-              <button
+              <button data-stn-intent="import"
                 type="button"
                 data-stn-action="secondary" class="stm-xz-btn"
                 onClick={() => importFileRef.current?.click()}
@@ -2946,7 +2955,7 @@ export function XingZhuanPage() {
 
           {mobilePane === 'edit' && (
             <div class="stm-xz-col">
-              <button type="button" class="stm-xz-setup-row stm-xz-module-link"
+              <button type="button" data-stn-part="fold-trigger" class="stm-xz-setup-row stm-xz-module-link"
                 onClick={() => setMobilePane('nav')}>
                 <strong>{MODULE_NAV_ITEMS.find(item => item.id === activeModule)!.label}</strong>
                 <span>切换模块<i class="fa-solid fa-chevron-right" aria-hidden="true" /></span>

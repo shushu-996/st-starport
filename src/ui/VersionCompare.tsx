@@ -30,7 +30,7 @@ function CompareDialog({ versions, active, onLoad, onClose }: Props & { onClose:
     ['正向提示词', a.assembled?.fullPrompt ?? '', b.assembled?.fullPrompt ?? ''],
     ['负向提示词', a.assembled?.negativePrompt ?? '', b.assembled?.negativePrompt ?? ''],
   ];
-  return <dialog ref={dialog} class="stm-compare stn-scope" aria-label="版本对比"
+  return <dialog data-stn-part="dialog" ref={dialog} class="stm-compare stn-scope" aria-label="版本对比"
     onClose={onClose} onKeyDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
     <header><strong>版本对比</strong>
       <button type="button" onClick={() => dialog.current!.close()}>关闭</button>
@@ -39,7 +39,7 @@ function CompareDialog({ versions, active, onLoad, onClose }: Props & { onClose:
       {[left, right].map((index, side) => {
         const v = versions[index];
         return <div key={side}>
-          <select aria-label={side ? '对照版本' : '基准版本'} value={index}
+          <select data-stn-part="field" aria-label={side ? '对照版本' : '基准版本'} value={index}
             onChange={e => {
               const next = Number(e.currentTarget.value);
               if (next === (side ? left : right)) (side ? setLeft : setRight)(index);

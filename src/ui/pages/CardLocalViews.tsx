@@ -37,7 +37,7 @@ function LocalScripts({ info }: { info?: CardInfo }) {
   const group = scope === 'character' ? info && cardGroup(info.avatar)
     : scope === 'preset' ? preset && presetGroup(preset) : currentGroups('global')[0];
   return <div class="stn-page">
-    <div class="stm-cl-script-scopes" role="tablist" aria-label="脚本范围">
+    <div data-stn-part="segments" class="stm-cl-script-scopes" role="tablist" aria-label="脚本范围">
       {([['character', '角色卡'], ['preset', '预设'], ['global', '全局']] as const).map(([key, label]) =>
         <button type="button" key={key} role="tab" class={scope === key ? 'active' : ''} aria-selected={scope === key}
           disabled={key === 'character' && !info || key === 'preset' && !preset} onClick={() => setScope(key)}>{label}</button>)}

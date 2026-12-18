@@ -54,9 +54,9 @@ html[data-stn-template=paper] body.stn-shell.stn-paper-desktop .stn-home-gallery
   }
 
  }
- html[data-stn-template=paper]:not([data-stm-fufu]) body.stn-shell.stn-compact{
+ html[data-stn-template=paper]:not([data-stn-side-art]) body.stn-shell.stn-compact{
   & .stm-chat-id-group .stm-save-pill{background:none;color:var(--page-sub)}
-  & .stm-master-shelf-row .stm-gacha-chip{background:var(--page-control);border:1px dashed var(--page-dash)}
+  & .stm-master-shelf-row .stm-gacha-chip:not([data-stn-action]){background:var(--page-control);border:1px dashed var(--page-dash)}
   & .ff-picked-tool i{display:none}
   & .ff-personal-grid .stm-topbar-tile{padding-inline:2px}
   & .ff-personal-grid .stm-topbar-tile-lbl{font-size:min(var(--page-compact),4.2vw)!important}

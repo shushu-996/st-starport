@@ -49,7 +49,7 @@ export function AppearanceFold({id,title,summary,children,hint,actions,bookmark,
     data-stn-part={className === "stm-ink-fold" ? "subsection" : "card"} data-stn-bookmark={bookmark ? 'heading' : undefined}
     data-temporary={temporary || undefined}
     onToggle={e => { if (!temporary) remember(id,e.currentTarget.open); }}>
-    <summary class="stn-card-section-head">
+    <summary data-stn-part="fold-trigger" class="stn-card-section-head">
       <span class="stn-card-section-top">
         <span class="stn-card-section-title">{title}</span>
         {summary != null && <small>{summary}</small>}
@@ -71,7 +71,7 @@ export function AppearanceFoldActions() {
       if (!node.hasAttribute('data-temporary')) remember(node.dataset.studioFold!,open);
     });
   };
-  return <div class="stm-fold-actions" role="group" aria-label="当前页分区">
+  return <div data-stn-part="tools" class="stm-fold-actions" role="group" aria-label="当前页分区">
     <button type="button" class="stm-text-btn" data-stn-action="text" onClick={e=>change(e.currentTarget,true)}>全部展开</button>
     <button type="button" class="stm-text-btn" data-stn-action="text" onClick={e=>change(e.currentTarget,false)}>全部收起</button>
   </div>;

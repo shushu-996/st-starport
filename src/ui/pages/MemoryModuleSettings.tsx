@@ -47,15 +47,15 @@ export function MemoryModuleSettings({cfg, placement, seam}: {
         <small>{macroOnly ? '仅用预设宏时，位置由宏决定。切回自动注入后可调整。'
           : layout.enabled ? '关闭后恢复原布局，保留这里的选择。' : '默认沿用「省流与注入设置」中的布局。'}</small>
       </span>
-      <span class="stn-switch"><input type="checkbox" role="switch" aria-label="自定义各模块位置"
+      <span class="stn-switch"><input data-stn-part="switch" type="checkbox" role="switch" aria-label="自定义各模块位置"
         checked={layout.enabled} disabled={macroOnly} onChange={e=>{
           const enabled=e.currentTarget.checked;
           setEditing(null);
           updateStarMemConfig(p=>({...p,moduleLayout:{...p.moduleLayout,enabled}}),{flush:true});
-        }}/><span/></span>
+        }}/><span data-stn-part="switch-track"/></span>
     </label>
     {custom && <>
-      <div class="stm-mem-mseg" role="group" aria-label="位置方案">
+      <div data-stn-part="segments" class="stm-mem-mseg" role="group" aria-label="位置方案">
         {['逐项设置','全部放在聊天前'].map((name,i)=><button type="button" key={name}
           aria-pressed={layout.allBeforeChat===(i===1)} onClick={()=>{
             setEditing(null);
@@ -88,15 +88,15 @@ export function MemoryModuleSettings({cfg, placement, seam}: {
               onClick={()=>setEditing(editing===key?null:key)}>{label}<MemoryIcon name="right"/></button>
               : <small>{!enabled ? paused?'已暂停':'不发送' : locked?'按宏位置':'聊天记录前'}</small>)}
             {key==='knowing' ? <small>常开</small> :
-              <label class="stn-switch"><input type="checkbox" role="switch" aria-label={name}
+              <label class="stn-switch"><input data-stn-part="switch" type="checkbox" role="switch" aria-label={name}
                 disabled={paused} checked={enabled} onChange={e=>{
                   const send=e.currentTarget.checked;
                   if (editing===key) setEditing(null);
                   updateStarMemConfig(p=>({...p,moduleSend:{...p.moduleSend,[key]:send}}),{flush:true});
-                }}/><span/></label>}
+                }}/><span data-stn-part="switch-track"/></label>}
           </div>
-          {adjustable && editing===key && <div class="mem-position-list" role="group" aria-label={name+'的位置'}>
-            {choices.map(([position,title,hint])=><button key={position} type="button" aria-pressed={slot.position===position}
+          {adjustable && editing===key && <div data-stn-part="options" class="mem-position-list" role="group" aria-label={name+'的位置'}>
+            {choices.map(([position,title,hint])=><button data-stn-part="option" key={position} type="button" aria-pressed={slot.position===position}
               onClick={()=>setSlot(key,{position})}>
               <span><b>{title}</b><small>{hint || seam.positionSummary}</small></span>
               {slot.position===position && <MemoryIcon name="yes"/>}
@@ -106,7 +106,7 @@ export function MemoryModuleSettings({cfg, placement, seam}: {
                 onCommit={depth=>setSlot(key,{depth}).moduleLayout.slots[key]?.depth}/>
             </label>}
             <div class="mem-heading"><small>{notes[key]}</small>
-              <button type="button" class="mem-help" onClick={()=>setEditing(null)}>完成</button>
+              <button data-stn-action="text" type="button" class="mem-help" onClick={()=>setEditing(null)}>完成</button>
             </div>
           </div>}
         </div>;

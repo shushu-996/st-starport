@@ -1,0 +1,124 @@
+/* Page switchers in portals, embedded pages and the conversation sidebar. The shell owns scrolling, hiding, and panel changes. */
+@property --stn-dock-x { syntax:"<number>"; initial-value:.5; inherits:false }
+html[data-stn-template=paper][data-stn-dock=floating]:is(html,#stn-shell-root) body.stn-shell.stn-compact
+ :is(#stn-shell-root,.stn-sheet,.stm-current):is(.stn-sheet,.stm-current):has(.stm-sheet-dock-host,.stm-current-bottom) {
+ --dock-h:calc(89px + env(safe-area-inset-bottom,0px));
+ & .stn-sheet-body:has(+.stm-sheet-dock-host>*){scroll-padding-bottom:var(--dock-h)}
+ & .stm-sheet-dock-host>:is([data-stn-part=dock],.stm-resource-tabs,.stm-scope-tabs,.stm-studio-dock),
+ & .stn-sheet-body .stn-page>[data-stn-part=dock]:not(.stm-studio-segbar),
+ & .stm-current-bottom>nav{
+   pointer-events:auto;
+
+   --dock-cell:30%;--dock-start:.2;--dock-step:.3;--dock-index:0;
+   --dock-font:clamp(13px,3.7vw,16px);
+   &:has(>button:only-of-type){--dock-start:.5;--dock-cell:70%}
+   &:has(>button:nth-of-type(2):last-of-type){--dock-cell:36%;--dock-start:.32;--dock-step:.36}
+   &:has(>button:nth-of-type(4)){--dock-cell:24%;--dock-start:.14;--dock-step:.24;--dock-font:clamp(12px,3.5vw,15px)}
+   &:has(>button:nth-of-type(5)){--dock-cell:20%;--dock-start:.1;--dock-step:.2;--dock-font:clamp(11px,3vw,14px)}
+   &:has(>button:nth-of-type(2):is([aria-selected=true],[aria-pressed=true],[aria-current=page])){--dock-index:1}
+   &:has(>button:nth-of-type(3):is([aria-selected=true],[aria-pressed=true],[aria-current=page])){--dock-index:2}
+   &:has(>button:nth-of-type(4):is([aria-selected=true],[aria-pressed=true],[aria-current=page])){--dock-index:3}
+   &:has(>button:nth-of-type(5):is([aria-selected=true],[aria-pressed=true],[aria-current=page])){--dock-index:4}
+   &:has(>button:nth-of-type(6)){--dock-cell:16.66667%;--dock-start:.0833333;--dock-step:.1666667}
+   &:has(>button:nth-of-type(6):is([aria-selected=true],[aria-pressed=true],[aria-current=page])){--dock-index:5}
+   &[data-pending-tab=wardrobe]:has(>button:nth-child(2)){--dock-index:0}
+   &[data-pending-tab=weaver]:has(>button){--dock-index:1}
+   position:absolute!important;inset:auto 0 0!important;transform:translateY(0)!important;
+   width:100%!important;max-width:none!important;box-sizing:border-box!important;
+   height:var(--dock-h)!important;overflow:visible!important;margin:0!important;
+   padding:45px 0 env(safe-area-inset-bottom,0px)!important;
+   display:flex;align-items:center!important;justify-content:center!important;gap:0!important;isolation:isolate;
+   border:0!important;box-shadow:none!important;border-radius:0!important;
+   background:var(--stn-dock-paper,var(--page-paper))!important;
+   transition:opacity 180ms,transform 220ms ease-out!important;
+   &::before,&::after{content:""!important;position:absolute;box-sizing:border-box;pointer-events:none;z-index:0}
+   &::before{inset:33px 0 auto!important;width:100%!important;height:42px!important;opacity:.88;background:var(--stn-dock-track,none)!important}
+   &::after{
+     --stn-dock-x:calc(var(--dock-start) + var(--dock-step) * var(--dock-index));
+     --rise:calc((var(--stn-dock-x) - .5) * (var(--stn-dock-x) - .5));
+     inset:calc(14px + var(--stn-dock-curve,0px) * var(--rise)) auto auto calc(var(--stn-dock-x) * 100%)!important;
+     width:44px!important;height:38px!important;background:var(--stn-dock-marker,none)!important;
+     transform:translateX(-50%)!important;
+     transition:--stn-dock-x var(--stn-dock-trip,420ms ease)!important;
+   }
+   &>button{
+     position:relative;z-index:1;flex:0 0 var(--dock-cell)!important;min-width:0!important;
+     max-width:none!important;height:44px!important;margin:0!important;box-sizing:border-box!important;
+     background:none!important;color:var(--stn-dock-label,var(--page-sub))!important;
+     font:400 var(--dock-font)/1.3 var(--page-type)!important;letter-spacing:.025em;
+     padding:0 0 5px!important;box-shadow:none!important;border:0!important;border-radius:0!important;
+     white-space:normal!important;overflow-wrap:anywhere;text-align:center;
+     &::after,&::before{content:none!important}
+     &:is([aria-selected=true],[aria-pressed=true],[aria-current=page]){
+       color:var(--stn-dock-active,var(--page-ink))!important;font-weight:600!important;
+       background:var(--stn-dock-mark,var(--page-tab-mark))!important;
+     }
+   }
+   &[data-pending-tab]>button[role=tab]{background:none!important;color:var(--stn-dock-label,var(--page-sub))!important;font-weight:400!important}
+   &[data-pending-tab=weaver]>button[role=tab]:last-child,&[data-pending-tab=wardrobe]>button[role=tab]:first-child{
+     background:var(--stn-dock-mark,var(--page-tab-mark))!important;color:var(--stn-dock-active,var(--page-ink))!important;font-weight:600!important
+   }
+   @media(prefers-reduced-motion:reduce){&, &::after{transition:none!important}}
+ }
+ & .stm-current-bottom{padding:0!important;background:none!important;height:var(--dock-h);pointer-events:none}
+ & .stm-current-bottom>nav{display:flex!important}
+ & .stm-current-bottom::after{content:none!important}
+ & .stm-current-bottom>nav:not(:has(>button[aria-current=page]))::after{display:none}
+ & .stm-l2-hidden+.stm-current-bottom>nav,
+ & .stn-sheet-body:is(.stm-l2-hidden,.stm-l2-suppressed) .stn-page>[data-stn-part=dock],
+ & .stn-sheet-body:is(.stm-l2-hidden,.stm-l2-suppressed)+.stm-sheet-dock-host>:is(.stm-resource-tabs,.stm-scope-tabs,.stm-studio-dock){
+   pointer-events:none!important;opacity:0!important;transform:translateY(100%)!important;
+   transition:opacity 115ms,transform 165ms ease-in!important;
+   &>button{pointer-events:none!important}
+ }
+}
+
+/* Command bars keep native actions and danger states. No false selected tab. */
+html[data-stn-template=paper][data-stn-dock=floating]:is(html,#stn-shell-root) body.stn-shell.stn-compact{
+ & :is(.stn-selbar,.stn-manage-bar,.stm-org-bottombar,.stm-rsp-batch-dock,.stm-rsp-apply-bar,
+      .stm-api-v5-selection,.stm-multisel-bar,.st-pw-bulk-footer,.st-ps-flat-dock,.sp-lb-dock,
+      .st-ps-footer.is-flat,.stm-nai-sheet .sp-nai-style-actions,.mem-exclusion-actions,[data-stn-part=action-dock]){
+   border:0!important;border-radius:0!important;box-shadow:none!important;
+   background:var(--stn-dock-track,none),var(--page-paper)!important;
+   background-position:center -16px,center!important;background-size:100% 30px,cover!important;
+   padding-top:max(13px, .8em)!important;
+ }
+}
+
+/* The left rail contains commands, with a fixed central illustration. */
+html[data-stn-template=paper][data-stn-dock=floating]:is(html,#stn-shell-root) body.stn-shell.stn-compact
+ :is(.stn-left,.stm-left-sidebar,#stn-shell-root) :is(.stn-left-foot,[data-stn-part=command-rail]){
+  background:var(--stn-dock-marker,none),var(--stn-dock-track,none),var(--page-paper)!important;
+  background-position:center 0,center 19px,center!important;
+  background-repeat:no-repeat,no-repeat,repeat!important;
+  background-size:42px 38px,100% 42px,auto!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+}
+
+/* Paper strip on the existing floating host. Keep the host's intrinsic
+   width, scroll suppression, safe area and keyboard navigation. */
+@layer stn-commands {
+ html[data-stn-template=paper][data-stn-dock=framed] body.stn-shell.stn-compact {
+  & :is(.stm-sheet-dock-host,.stn-sheet-body .stn-page,.stm-current-bottom)>[data-stn-part=dock]:not([data-stn-native],[data-stn-native] *){
+   background:var(--stn-dock-paper,var(--page-paper))!important;
+   border:var(--stn-dock-border,1px solid var(--page-rule))!important;
+   border-image:var(--stn-dock-frame,none)!important;
+   border-radius:var(--stn-dock-radius,var(--page-ui-radius))!important;
+   box-shadow:var(--stn-dock-shadow,none)!important;
+   &>button{
+    color:var(--stn-dock-label,var(--page-sub))!important;
+    background:none!important;border:0!important;box-shadow:none!important;text-shadow:none!important;
+    &:is([aria-selected=true],[aria-pressed=true],[aria-current=page]){
+     background:var(--stn-dock-mark,var(--page-tab-mark))!important;
+     color:var(--stn-dock-active,var(--page-ink))!important;font-weight:600!important
+    }
+    &:focus-visible{outline:1.5px dashed var(--page-accent)!important;outline-offset:-2px}
+   }
+  }
+  & [data-stn-part=action-dock]:not([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *){
+   background:var(--stn-dock-paper,var(--page-paper))!important;
+   border-top:var(--stn-dock-border,1px solid var(--page-rule))!important;
+   box-shadow:var(--stn-dock-shadow,none)!important;
+  }
+ }
+}

@@ -147,12 +147,12 @@ export function MemoryLesson({ids,label='看动画'}:{ids:number[];label?:string
   useLayoutEffect(()=>{controller.current?.(playing)},[subject,frame,replay,playing]);
   const question=label==='?';
   return <>
-    <button type="button" class={question?'mem-help mem-question':'mem-help mem-play'} onClick={()=>{
+    <button data-stn-part={question ? "icon" : undefined} data-stn-action={question ? undefined : "text"} type="button" class={question?'mem-help mem-question':'mem-help mem-play'} onClick={()=>{
       start(ids.length===1?ids[0]:-1);dialog.current?.showModal();
     }} aria-label={question?titles[ids[0]]+'讲解':label}>
       {question?'?':<><MemoryIcon name="play"/>{label.replace('▷ ','')}</>}
     </button>
-    <dialog ref={dialog} class="mem-mini" aria-label={titles[subject]||'模块讲解'}
+    <dialog data-stn-part="dialog" ref={dialog} class="mem-mini" aria-label={titles[subject]||'模块讲解'}
       onKeyDown={e=>e.stopPropagation()} onClose={()=>{play(false);select(-1)}}>
       <div class="mem-mini-head"><b>{titles[subject]||'模块讲解'}</b>
         <button type="button" aria-label="关闭动画" onClick={()=>dialog.current?.close()}><MemoryIcon name="close"/></button>

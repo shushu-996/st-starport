@@ -6,7 +6,7 @@ import { signal } from '@preact/signals';
 import { contrast, QUOTE_COLORS } from '../../core/quote';
 import { validInks, availableSchemes, bindingKey, paletteForTarget, readingInks, schemeInks, uniqueSchemeNames, type ColorScheme, type ReadingInk, type ReadingPatch } from '../../core/readingPalette';
 import { stThemes, themeDocument } from '../../look/themeCatalog';
-import { papers } from '../../look/fufuPalette';
+import { mountedPapers } from '../../look/paperLayout';
 import { ACCENTS, AUTO_ACCENT_ID, accentId, LOOKS, quoteId, quoteLookKind, rgba, setAccent, setQuoteColor, setThemeColors } from '../../look/look';
 import { readingContext, readingOverrides, resolvedReading } from '../../look/readingColors';
 import { askText, confirmText, saveSettings, settings, toast } from '../../st/st';
@@ -26,7 +26,7 @@ export function InkGallery({paper, library = false}: {paper: boolean; library?: 
     <div class="stn-ink-gallery">
       <div>{LOOKS.map(l => <div key={l.id}>
         <strong>{l.label}</strong>
-        <Sample ink={readingInks[l.id]} canvas={paper ? papers[l.id].paper : l.preview.canvas} upright={studioTypo.value.uprightItalics}/>
+        <Sample ink={paper ? mountedPapers.value[l.id]?.reading ?? readingInks[l.id] : readingInks[l.id]} canvas={paper ? (mountedPapers.value[l.id]?.paper || l.preview.canvas) : l.preview.canvas} upright={studioTypo.value.uprightItalics}/>
       </div>)}</div>
     </div>
   </AppearanceFold>;
@@ -141,7 +141,7 @@ export function ReadingPalette() {
     setThemeColors(s.accent, null);
     toast('success', '已应用「' + s.name + '」');
   };
-  return <section class="stm-flat-card stn-ink-editor">
+  return <section data-stn-part="card" class="stm-flat-card stn-ink-editor">
     <AppearanceFold id="ink" className="stm-ink-fold" title="文字调色与试读" summary={c.label}>
       <InkWorkbench key={c.key} ink={ink} canvas={canvas} upright={cfg.uprightItalics}
         fontKey={fontKey} onChange={edit} onReset={key => edit(key,'')}/>
@@ -149,7 +149,7 @@ export function ReadingPalette() {
       {c.photo && <small class="stn-muted">背景图单独调色，试读使用模拟暗底。</small>}
       <div class="stn-ink-actions">
         <small class="stn-muted">点段落选文字，拖动试色，松手应用。也可输入色号。</small>
-        <button type="button" class="stm-ghost-pill" onClick={() => {
+        <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={() => {
           changeInk({});
           if (!hasSample && c.theme) updateThemePalette(c.theme,{mainText:undefined,italicsText:undefined,quoteText:undefined});
           if (c.built) setQuoteColor(null);
@@ -167,13 +167,13 @@ export function ReadingPalette() {
         <div class="stn-look-accents">{QUOTE_COLORS.map(q =>
           <button key={q.id} type="button" title={q.label} aria-label={q.label} aria-pressed={ink.quote === q[kind]}
             class={'stn-accent-dot ' + (ink.quote === q[kind] ? 'on' : '')} style={{'--c':q[kind]}} onClick={() => edit('quote',q[kind])}/>)}
-          <button type="button" class="stm-ghost-pill" onClick={() => edit('quote','')}>还原对白</button>
+          <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={() => edit('quote','')}>还原对白</button>
         </div>
     </AppearanceFold>
     <AppearanceFold id="accent" className="stm-ink-fold" title="强调色" summary={accent?.label ?? '自动跟随'}>
       <div class="stn-ink-actions">
         <small>仅影响当前主题的选中项与按钮</small>
-        <button type="button" class="stm-ghost-pill" onClick={() => setAccent(AUTO_ACCENT_ID)}>恢复跟随主题</button>
+        <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={() => setAccent(AUTO_ACCENT_ID)}>恢复跟随主题</button>
       </div>
       <div class="stn-look-accents">{ACCENTS.map(a =>
         <button key={a.id} type="button" class={'stn-accent-dot ' + (accent?.id === a.id ? 'on' : '')}
@@ -183,8 +183,8 @@ export function ReadingPalette() {
     <AppearanceFold id="schemes" className="stm-ink-fold" title="我的调色方案" summary={list.length + " 套"}>
       <CheckRow label="保存时仅绑定当前主题" checked={bound} onChange={on => setBindOnSave(on ? scope : '')}/>
       <div class="stn-ink-actions">
-        <button type="button" class="stm-ghost-pill primary" onClick={save}>保存调色方案</button>
-        <button type="button" class="stm-ghost-pill" onClick={() => resetPalette(c.theme)}>还原全部颜色</button>
+        <button data-stn-intent="save" type="button" class="stm-ghost-pill primary" onClick={save}>保存调色方案</button>
+        <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={() => resetPalette(c.theme)}>还原全部颜色</button>
       </div>
       <small class="stn-muted">默认通用，可跨主题应用。每套主题单独记住上次的颜色。还原不会删除方案。</small>
       {list.map(s => {
@@ -202,7 +202,7 @@ export function ReadingPalette() {
               saveList(library().map(item => item.name === s.name ? { ...item, boundTo } : item));
               toast('success', boundTo ? '已绑定「' + c.label + '」' : '已改为通用方案');
             }}>{s.boundTo ? '解除绑定' : '绑定当前主题'}</button>
-            <button type="button" class="stm-ghost-pill" onClick={async () => {
+            <button data-stn-intent="delete" type="button" class="stm-ghost-pill" onClick={async () => {
               if (await confirmText('删除「' + s.name + '」？','各主题当前颜色保持不变。','删除'))
                 saveList(library().filter(item => item.name !== s.name));
             }}>删除</button>

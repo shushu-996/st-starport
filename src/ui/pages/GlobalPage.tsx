@@ -115,7 +115,7 @@ export function SubItemList({ items, groupOff, scope }: { items: EnvSubItem[]; g
   const shown = items.filter((s) => (!filter || s.name.includes(filter)) && (!onlyOn || s.enabled));
   return (
     <div class="stn-sub-list">
-      {groupOff && <div class="stn-hint">上面的总开关关着，所以下面这些都不会运行。</div>}
+      {groupOff && <div data-stn-part="card" data-stn-frame="card" class="stn-hint">上面的总开关关着，所以下面这些都不会运行。</div>}
       {items.length > 10 && (
         <div class="stn-sub-tools">
           <ImeSearchInput value={filter} onSearch={setFilter} placeholder="搜索正则…" />
@@ -187,7 +187,7 @@ export function GlobalRegexList({ footer }: { footer?: ComponentChildren }) {
       <div ref={org.ref} class="stn-folder-list">
         {org.on ? visible.map((r) => (
           <label key={r.id} class={`stn-pickrow ${pickedSet.has(r.id) ? 'on' : ''}`}>
-            <input type="checkbox" checked={pickedSet.has(r.id)} onChange={() => setPicked((cur) => (cur.includes(r.id) ? cur.filter((x) => x !== r.id) : [...cur, r.id]))} />
+            <input data-stn-part="check" type="checkbox" checked={pickedSet.has(r.id)} onChange={() => setPicked((cur) => (cur.includes(r.id) ? cur.filter((x) => x !== r.id) : [...cur, r.id]))} />
             <span class="stn-navrow-main"><span class="stn-navrow-title">{r.scriptName || '(未命名正则)'}</span><span class="stn-navrow-sub">{r.disabled ? '关着' : '开着'}</span></span>
           </label>
         )) : visible.map((r) => {
@@ -211,9 +211,9 @@ export function GlobalRegexList({ footer }: { footer?: ComponentChildren }) {
         {!scripts.length && <small class="stn-muted">没有全局正则。</small>}
       </div>
       {org.on ? (
-        <div class="stn-selbar" role="toolbar" aria-label="对选中的正则">
+        <div data-stn-part="action-dock" class="stn-selbar" role="toolbar" aria-label="对选中的正则">
           <span class="stn-org-count">已选 {picked.length} 条</span>
-          <button type="button" class="stn-btn stn-btn-small stn-btn-danger stn-push" disabled={!picked.length || busy} onClick={del}>{busy ? '正在删除…' : `删除${picked.length ? ` ${picked.length} 条` : ''}`}</button>
+          <button data-stn-intent="delete" type="button" class="stn-btn stn-btn-small stn-btn-danger stn-push" disabled={!picked.length || busy} onClick={del}>{busy ? '正在删除…' : `删除${picked.length ? ` ${picked.length} 条` : ''}`}</button>
         </div>
       ) : footer}
     </Section>
@@ -313,7 +313,7 @@ export function AddGlobalWorld() {
   const options: Opt[] = open ? names.map((w) => ({ key: w, title: w, sub: scopes.character.has(w) ? '已关联当前角色卡' : undefined, onPick: () => { void add(w); } })) : [];
   return (
     <Popup title="添加全局世界书" placeholder="搜世界书" open={open} onClose={() => setOpen(false)} options={options} cls="stn-move">
-      <button type="button" class="stn-btn stn-btn-small" disabled={busy} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}><i class="fa-solid fa-plus" /> 添加全局世界书</button>
+      <button data-stn-intent="add" type="button" class="stn-btn stn-btn-small" disabled={busy} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}><i class="fa-solid fa-plus" /> 添加全局世界书</button>
     </Popup>
   );
 }
@@ -428,7 +428,7 @@ export function PluginList() {
           )}
           <MoreMenu title={e.name} items={[
             { icon: 'fa-pen', text: '我的备注', onClick: () => setNotesFor(notesFor === e.id ? null : e.id) },
-            { icon: 'fa-trash-can', text: '删除插件', danger: true, onClick: () => { void deletePlugin(e.id, e.name); } },
+            { icon: 'fa-trash-can', intent: 'delete' as const, text: '删除插件', danger: true, onClick: () => { void deletePlugin(e.id, e.name); } },
           ]} />
         </div>
         {notesFor === e.id && <div class="stn-plugin-more"><NotesSection sub kind="plugin" id={e.id} /></div>}
@@ -473,11 +473,11 @@ export function PluginList() {
       )}
       {/* 钉在底部：列表长时翻到哪都看得到；加到桌面的网页没有浏览器的刷新按钮，只能点这里 */}
       {(changed.length > 0 || updated.length > 0) && (
-        <div class="stn-selbar" role="toolbar" aria-label="刷新页面">
+        <div data-stn-part="action-dock" class="stn-selbar" role="toolbar" aria-label="刷新页面">
           <span class="stn-selbar-text">{changed.length ? `改了 ${changed.length} 个插件的开关，刷新页面后生效。` : `${updated.length} 个插件已更新，刷新页面后生效。`}</span>
           <span class="stn-selbar-btns">
-            {changed.length > 0 && <button type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={() => setWant({})}>撤销</button>}
-            <button type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={busy} onClick={changed.length ? apply : () => location.reload()}>{changed.length ? '保存并刷新' : '刷新页面'}</button>
+            {changed.length > 0 && <button data-stn-intent="undo" type="button" class="stn-btn stn-btn-small" disabled={busy} onClick={() => setWant({})}>撤销</button>}
+            <button data-stn-intent={changed.length ? 'save' : 'refresh'} type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={busy} onClick={changed.length ? apply : () => location.reload()}>{changed.length ? '保存并刷新' : '刷新页面'}</button>
           </span>
         </div>
       )}

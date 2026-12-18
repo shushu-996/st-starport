@@ -91,7 +91,7 @@ export function Spectrum({value,onChange,onPreview,label}: Props) {
       }}>
       <i style={{left:hsv.s*100+'%',top:(1-hsv.v)*100+'%',background:value}}/>
     </div>
-    <input type="range" min="0" max="360" step="1" class="stm-hue" aria-label={label+'色相'}
+    <input data-stn-part="hue" type="range" min="0" max="360" step="1" class="stm-hue" aria-label={label+'色相'}
       value={Math.round(hsv.h)} style={{'--hue':'hsl('+hsv.h+' 100% 50%)'}}
       onPointerDown={e => {
         if (!e.isPrimary || e.button !== 0) return;
@@ -112,8 +112,8 @@ export function ColorCodeField(props: Props) {
   const [open,setOpen]=useState(false);
   const [preview,setPreview]=useState<string|null>(null);
   const color=preview ?? props.value;
-  return <div class="stm-palette-picker-card stm-code-picker">
-    <button type="button" class="stm-color-chip" aria-label={'调节'+props.label} aria-expanded={open}
+  return <div data-stn-frame="card" class="stm-palette-picker-card stm-code-picker">
+    <button type="button" data-stn-part="artwork" class="stm-color-chip" aria-label={'调节'+props.label} aria-expanded={open}
       style={{'--chip':color}} onClick={() => setOpen(!open)}/>
     <div class="stm-palette-picker-meta">
       <b>{props.label}</b>

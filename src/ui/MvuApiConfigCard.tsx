@@ -177,7 +177,7 @@ export function MvuApiConfigCard({
 
   const body = (
     <div class="stm-api-v5 stm-api-v5-mvu">
-      <section class="stm-api-v5-card">
+      <section data-stn-frame="card" class="stm-api-v5-card">
         <header class="stm-api-v5-mvu-heading">
           <strong>变量更新方式</strong>
           <span
@@ -189,7 +189,7 @@ export function MvuApiConfigCard({
           </span>
           {compact && onClose && <button type="button" onClick={onClose}>收起</button>}
         </header>
-        <div class="stm-mvu-mode-grid" role="group" aria-label="变量更新方式">
+        <div data-stn-part="segments" class="stm-mvu-mode-grid" role="group" aria-label="变量更新方式">
           <button
             type="button"
             class="stm-mvu-mode-btn"
@@ -221,9 +221,9 @@ export function MvuApiConfigCard({
         )}
       </section>
 
-      <section class="stm-api-v5-card">
+      <section data-stn-frame="card" class="stm-api-v5-card">
         <header><strong>副 API 连接</strong></header>
-        <div class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="副 API 模型来源">
+        <div data-stn-part="segments" class="stm-sub-pills stm-sub-tabs" role="tablist" aria-label="副 API 模型来源">
           <button
             type="button"
             class="stm-chip-btn"
@@ -260,14 +260,14 @@ export function MvuApiConfigCard({
         )}
 
         {ex.模型来源 === '自定义' && <>
-          <div class="stm-api-v5-row stm-api-v5-mvu-connection">
+          <div data-stn-part="subsection" class="stm-api-v5-row stm-api-v5-mvu-connection">
             <span class="stm-api-v5-plug active"><i class="fa-solid fa-plug" aria-hidden="true" /></span>
             <span class="stm-api-v5-info"><b>{ex.当前api方案 || '独立副 API'}</b><small>{ex.模型名称 || '未指定模型'}</small></span>
-            <button type="button" onClick={() => openModal('picker')}>更换接口</button>
+            <button data-stn-action="tool" type="button" onClick={() => openModal('picker')}>更换接口</button>
           </div>
           <small class="stn-muted">同步给外部插件 · MVU 单独保存此配置。修改副 API 后，请在「更换接口」重新选用。</small>
-          <div class="stm-api-v5-actions stm-api-v5-mvu-create">
-            <button type="button" onClick={() => openModal('new')}>＋ 新建并同步到酒馆</button>
+          <div data-stn-part="tools" class="stm-api-v5-actions stm-api-v5-mvu-create">
+            <button data-stn-intent="create" type="button" onClick={() => openModal('new')}>＋ 新建并同步到酒馆</button>
           </div>
           <details class="stm-api-v5-mvu-fold stm-api-v5-mvu-details">
             <summary>
@@ -387,12 +387,12 @@ export function MvuApiConfigCard({
             </div>
           </details>
         </>}
-        <div class="stm-api-v5-row stm-api-v5-mvu-scheme">
+        <div data-stn-part="subsection" class="stm-api-v5-row stm-api-v5-mvu-scheme">
           <span class="stm-api-v5-info">
             <b>MVU 整套方案</b>
             <small>{ex.当前api方案 || '默认方案'} · 保存接口与解析设置</small>
           </span>
-          <button type="button" onClick={() => openModal('schemes')}>管理 ›</button>
+          <button data-stn-action="tool" type="button" onClick={() => openModal('schemes')}>管理 ›</button>
         </div>
         {ex.模型来源 === '自定义' && !ex.密钥 && <p class="stm-api-v5-note">请在接口详情中填写 API Key。</p>}
 
@@ -417,7 +417,7 @@ export function MvuApiConfigCard({
 
       </section>
 
-      <section class="stm-api-v5-card">
+      <section data-stn-frame="card" class="stm-api-v5-card">
         <header><strong>解析策略</strong></header>
         <div class="stm-api-v5-mvu-strategy">
           <label class="stn-field">
@@ -457,7 +457,7 @@ export function MvuApiConfigCard({
         <div class="stm-api-v5-mvu-checks">
           <label class="stm-mvu-check">
             <span>收到 AI 回复后自动触发副 API 解析</span>
-            <input
+            <input data-stn-part="check"
               type="checkbox"
               checked={ex.启用自动请求}
               onChange={(e) => patchExtra({ 启用自动请求: (e.currentTarget as HTMLInputElement).checked }, true)}
@@ -465,7 +465,7 @@ export function MvuApiConfigCard({
           </label>
           <label class="stm-mvu-check">
             <span>关闭模型思考</span>
-            <input
+            <input data-stn-part="check"
               type="checkbox"
               checked={ex.关闭thinking}
               onChange={(e) => patchExtra({ 关闭thinking: (e.currentTarget as HTMLInputElement).checked }, true)}
@@ -473,7 +473,7 @@ export function MvuApiConfigCard({
           </label>
           <label class="stm-mvu-check">
             <span>兼容假流式反代</span>
-            <input
+            <input data-stn-part="check"
               type="checkbox"
               checked={ex.兼容假流式}
               onChange={(e) => patchExtra({ 兼容假流式: (e.currentTarget as HTMLInputElement).checked }, true)}
@@ -483,7 +483,7 @@ export function MvuApiConfigCard({
 
       </section>
 
-      <section class="stm-api-v5-card stm-api-v5-mvu-advanced">
+      <section data-stn-frame="card" class="stm-api-v5-card stm-api-v5-mvu-advanced">
         <details class="stm-api-v5-mvu-fold">
           <summary>
             <strong>进阶请求参数</strong>
@@ -592,7 +592,7 @@ export function MvuApiConfigCard({
           <div class="stm-api-v5-mvu-checks">
             <label class="stm-mvu-check">
               <span>镜像到聊天变量（兼容读取 /getvar 的旧卡）</span>
-              <input
+              <input data-stn-part="check"
                 type="checkbox"
                 checked={cfg.兼容性.更新到聊天变量}
                 onChange={(e) => {
@@ -606,7 +606,7 @@ export function MvuApiConfigCard({
             </label>
             <label class="stm-mvu-check">
               <span>自动清理旧楼层的冗余变量快照</span>
-              <input
+              <input data-stn-part="check"
                 type="checkbox"
                 checked={cfg.自动清理变量.启用}
                 onChange={(e) => {
@@ -630,7 +630,7 @@ export function MvuApiConfigCard({
       {modal === 'presets' && <ApiDialog title="选择破限用对话预设" onClose={() => setModal(null)}>
         <ApiSearch placeholder="搜索对话预设…" value={dialogQuery} onChange={setDialogQuery} />
         {allPresets.filter((name) => name.toLocaleLowerCase().includes(dialogQuery.trim().toLocaleLowerCase())).map((name) =>
-          <button type="button" class="stm-api-v5-row stm-api-v5-picker-option" key={name}
+          <button type="button" data-stn-part="option" class="stm-api-v5-row stm-api-v5-picker-option" key={name}
             aria-pressed={name === ex.其他预设名称}
             onClick={() => { patchExtra({ 其他预设名称: name }, true); setModal(null); }}>{name}</button>)}
       </ApiDialog>}
@@ -638,15 +638,15 @@ export function MvuApiConfigCard({
         <p class="stm-api-v5-caption">方案保存接口、模型及此方案的解析设置。</p>
         <ApiSearch placeholder="搜索方案名称、模型…" value={dialogQuery} onChange={setDialogQuery} />
         {ex.api方案列表.filter((item) => `${item.名称} ${item.模型名称}`.toLocaleLowerCase().includes(dialogQuery.trim().toLocaleLowerCase())).map((item) =>
-          <div class="stm-api-v5-row" key={item.名称}>
+          <div data-stn-part="subsection" class="stm-api-v5-row" key={item.名称}>
             <span class="stm-api-v5-info"><b>{item.名称}</b><small>{item.模型名称 || (item.backend === 'pi' ? 'Pi' : '')}</small></span>
-            <div class="stm-api-v5-actions">
-              <button type="button" disabled={item.名称 === ex.当前api方案} onClick={() => {
+            <div data-stn-part="tools" class="stm-api-v5-actions">
+              <button data-stn-action="tool" type="button" disabled={item.名称 === ex.当前api方案} onClick={() => {
                 switchMvuProfile(item.名称);
                 setTestReport(null);
                 setModal(null);
               }}>{item.名称 === ex.当前api方案 ? '当前' : '选用'}</button>
-              <button type="button" class="danger" onClick={async () => {
+              <button data-stn-intent="delete" type="button" class="danger" onClick={async () => {
                 if (await confirmText('删除 MVU 副 API 方案', `确定移除「${item.名称}」吗？`, '删除方案')) removeMvuProfile(item.名称);
               }}>删除</button>
             </div>
@@ -667,7 +667,7 @@ export function MvuApiConfigCard({
           <label htmlFor="stm-api-v5-scheme-name">另存当前配置为新方案</label>
           <div class="stm-api-v5-inline">
             <input id="stm-api-v5-scheme-name" value={schemeName} onInput={(event) => setSchemeName(event.currentTarget.value)} />
-            <button type="submit" class="primary" disabled={!schemeName.trim()}>保存方案</button>
+            <button data-stn-intent="save" type="submit" class="primary" disabled={!schemeName.trim()}>保存方案</button>
           </div>
         </form>}
       </ApiDialog>}

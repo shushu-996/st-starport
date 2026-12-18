@@ -4,6 +4,7 @@ import { NaiServiceBinding } from './NaiConnections';
 import { NaiTransportSelect } from '../NaiTransportSelect';
 import { usesAstraNai, NaiImageUnconfirmed, naiReady, naiOfficial, naiTransportNames } from '../../core/naiTransport';
 import { SheetDock } from '../SheetDock';
+import { StatusShortcut } from '../StatusShortcut';
 import { SearchField } from '../SearchField';
 import { emptyRosterFields } from '../../core/charRoster';
 import { ApiV5Editor } from './ApiV5Editor';
@@ -590,7 +591,7 @@ export function IllustGlobalPage() {
             {coverSrc ? (
               <img src={coverSrc} alt={selectedStyle.name} onClick={pickCover} title="点击更换封面图" />
             ) : (
-              <button
+              <button data-stn-intent="upload"
                 type="button"
                 class="stm-style-thumb stm-style-thumb-empty"
                 style={{ '--stm-card-hue': String(styleCardHue(selectedStyle.id + selectedStyle.name)) } as Record<string, string>}
@@ -608,7 +609,7 @@ export function IllustGlobalPage() {
           ) : editor?.fresh ? (
             <span class="sp-im-sub">保存后自动启用</span>
           ) : (
-            <button
+            <button data-stn-intent={editor ? 'save' : undefined}
               type="button"
               class={editor ? "sp-im-btn tint" : "stn-btn stn-btn-small stn-btn-primary"}
               disabled={editor?.cannotSave} onClick={editor?.activate ?? (() => activateStylePreset(selectedStyle.id))}
@@ -618,11 +619,11 @@ export function IllustGlobalPage() {
           )}
           {!isGptNatural && (
             <>
-              <button type="button" class={editor ? "sp-im-btn" : "stn-btn stn-btn-small"} onClick={pickCover}>
+              <button data-stn-intent="upload" type="button" class={editor ? "sp-im-btn" : "stn-btn stn-btn-small"} onClick={pickCover}>
                 {!editor && <i class="fa-solid fa-camera" />} {coverSrc ? '更换封面' : '上传封面'}
               </button>
               {coverSrc && (
-                <button type="button" class={editor ? "sp-im-btn" : "stn-btn stn-btn-small stn-btn-quiet"} onClick={editor?.clearCover ?? (() => changeStyle({ ...selectedStyle, previewPath: undefined }))}>
+                <button data-stn-intent="remove" type="button" class={editor ? "sp-im-btn" : "stn-btn stn-btn-small stn-btn-quiet"} onClick={editor?.clearCover ?? (() => changeStyle({ ...selectedStyle, previewPath: undefined }))}>
                   清除封面
                 </button>
               )}
@@ -1048,7 +1049,7 @@ export function IllustGlobalPage() {
                       <button
                         key={v.id}
                         type="button"
-                        class={`stm-style-vibe-pick-chip ${checked ? 'is-checked' : ''}`}
+                        data-stn-action="choice" class={`stm-style-vibe-pick-chip ${checked ? 'is-checked' : ''}`}
                         aria-pressed={checked}
                         onClick={() => toggleBoundSingleVibe(v.id)}
                         title={`${v.name}（强度 ${v.strength.toFixed(2)}${v.group ? ` · 分组 ${v.group}` : ''}）`}
@@ -1082,7 +1083,7 @@ export function IllustGlobalPage() {
                           <span class="stm-style-vibe-param-name" title={v.name}>{v.name}</span>
                           <div class="stm-style-vibe-param-ctrl">
                             <span>强度</span>
-                            <input
+                            <input data-stn-part="range"
                               type="range"
                               aria-label={`${v.name} 此画风专属参考强度滑块`}
                               min={0.01}
@@ -1673,7 +1674,7 @@ export function IllustGlobalPage() {
                             {prof.name}
                           </button>
                           {isAct && (
-                            <button
+                            <button data-stn-intent="save" data-stn-part="icon"
                               type="button"
                               class="stm-profile-mini-btn"
                               title="用当前页面改动覆盖更新此方案"
@@ -1682,7 +1683,7 @@ export function IllustGlobalPage() {
                               <i class="fa-solid fa-arrows-rotate" />
                             </button>
                           )}
-                          <button
+                          <button data-stn-intent="delete" data-stn-part="icon"
                             type="button"
                             class="stm-profile-mini-btn danger"
                             title={`删除方案「${prof.name}」`}
@@ -1693,7 +1694,7 @@ export function IllustGlobalPage() {
                         </span>
                       );
                     })}
-                    <button type="button" class="stn-btn stn-btn-small" onClick={() => { void onSaveNewProfile(); }}>
+                    <button data-stn-intent="save" type="button" class="stn-btn stn-btn-small" onClick={() => { void onSaveNewProfile(); }}>
                       <i class="fa-solid fa-plus" /> 存为快捷方案
                     </button>
                   </div>
@@ -1727,7 +1728,7 @@ export function IllustGlobalPage() {
                 </button>
               )}
               {(Object.keys(generatingFloors.value).length > 0 || Object.keys(generatingIllusts.value).length > 0) && (
-                <button
+                <button data-stn-intent="stop"
                   type="button"
                   class="stm-quick-pill is-stop"
                   onClick={() => cancelAllIllustGenerations()}
@@ -1821,9 +1822,9 @@ export function IllustGlobalPage() {
             </div>
   </>;
   const modePicker = (
-            <label class="stm-top-mode-pick" title={activeDirectorOpt?.hint || '切换导演分镜模式'}>
+            <label data-stn-frame="none" class="stm-top-mode-pick" title={activeDirectorOpt?.hint || '切换导演分镜模式'}>
               <i class="fa-solid fa-clapperboard" aria-hidden="true" />
-              <select
+              <select data-stn-part="field"
                 value={dp.activeModeId}
                 onChange={(e) => setActiveDirectorMode((e.currentTarget as HTMLSelectElement).value, false)}
               >
@@ -1844,7 +1845,7 @@ export function IllustGlobalPage() {
       <label class="stn-field">
         <span class="stn-field-head">
           <span class="stn-field-label">提示词与破限方式</span>
-          <button
+          <button data-stn-intent="refresh"
             type="button"
             class="stn-linkbtn"
             onClick={() => {
@@ -1905,12 +1906,12 @@ export function IllustGlobalPage() {
   </>;
   const modeActions = illustTab === 'director' && (
     <div class="stm-sec-act-group">
-      <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={()=>void onCreateCustomDirectorMode()}>+ 新建</button>
+      <button data-stn-intent="create" type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={()=>void onCreateCustomDirectorMode()}>+ 新建</button>
       <MoreMenu title="分镜模式选项" items={[
-        {icon:'fa-file-export',text:'勾选导出',onClick:()=>setLibBackupReq({kind:'director',action:'export'})},
-        {icon:'fa-file-import',text:'勾选导入',onClick:()=>setLibBackupReq({kind:'director',action:'import'})},
-        ...(bbi.found?[{icon:'fa-rotate',text:'同步柏宝绘',onClick:()=>{syncPromptsFromBaiBaiImage();}}]:[]),
-        {icon:'fa-upload',text:'导入词条',onClick:()=>directorJsonInputRef.current?.click()},
+        {icon:'fa-file-export',intent:'export' as const,text:'勾选导出',onClick:()=>setLibBackupReq({kind:'director',action:'export'})},
+        {icon:'fa-file-import',intent:'import' as const,text:'勾选导入',onClick:()=>setLibBackupReq({kind:'director',action:'import'})},
+        ...(bbi.found?[{icon:'fa-rotate',intent:'refresh' as const,text:'同步柏宝绘',onClick:()=>{syncPromptsFromBaiBaiImage();}}]:[]),
+        {icon:'fa-upload',intent:'import' as const,text:'导入词条',onClick:()=>directorJsonInputRef.current?.click()},
       ]} />
       <input ref={directorJsonInputRef} type="file" accept=".json,application/json" hidden onChange={e=>void handleDirectorJsonPicked(e)} />
     </div>
@@ -1924,7 +1925,7 @@ export function IllustGlobalPage() {
               onClick={() => setIllustTab(id)}>{label}</button>)}
         </SheetDock>
       </> : (
-      <div class="stm-studio-segbar" role="tablist" aria-label="星绘配置步骤">
+      <div data-stn-part="segments" class="stm-studio-segbar" role="tablist" aria-label="星绘配置步骤">
         <button type="button" role="tab" aria-selected={illustTab === 'conn'} class={illustTab === 'conn' ? 'active' : ''} onClick={() => setIllustTab('conn')}>
           <i class="fa-solid fa-plug" aria-hidden="true" /> ① 生图接口
         </button>
@@ -1950,17 +1951,17 @@ export function IllustGlobalPage() {
       )}
       {/* 顶部状态总览与步骤指示栏 */}
       {illustTab !== 'delivery' && (mobile || illustTab !== 'gallery') && (
-      <div class="stm-illust-top-bar">
+      <div class="stm-illust-top-bar" data-stn-frame={mobile ? 'none' : 'card'}>
         {mobile ? <>
-          <div class="stm-studio-card">
+          <div data-stn-frame="card" class="stm-studio-card">
             <div class="stm-studio-line">
               <Toggle checked={cfg.enabled} onChange={enabled => updateIllustConfig({enabled})} />
               <b>剧情文生图</b>
               <button type="button" disabled={testingSample} onClick={onRunSampleTest}>{testingSample ? '试画中' : '试画样图'}</button>
-              <button type="button" class={dirty ? 'filled' : 'stm-save-quiet'} disabled={savingNow} onClick={onSaveDefaultNow}>{savingNow ? '保存中' : dirty ? '● 保存' : '保存'}</button>
+              <button data-stn-intent="save" type="button" class={dirty ? 'filled' : 'stm-save-quiet'} disabled={savingNow} title={dirty ? '有未保存的修改' : undefined} onClick={onSaveDefaultNow}>{savingNow ? '保存中' : '保存'}</button>
               <div class="sp-more" ref={menuRef}>
-                <button type="button" aria-label="更多操作" aria-expanded={more} onClick={() => setMore(!more)}>···</button>
-                {more && <div onClick={()=>setMore(false)}>
+                <button data-stn-part="icon" data-stn-action="tool" type="button" aria-label="更多操作" aria-expanded={more} onClick={() => setMore(!more)}>···</button>
+                {more && <div data-stn-part="menu" onClick={()=>setMore(false)}>
                   {illustTab !== 'styles' && (
                     <button type="button" onClick={()=>openBonusBoxDialog(undefined,'draw')}>🎁 番外工坊</button>
                   )}
@@ -1973,13 +1974,13 @@ export function IllustGlobalPage() {
               </div>
             </div>
             {(Object.keys(generatingFloors.value).length>0 || Object.keys(generatingIllusts.value).length>0) &&
-              <button type="button" class="stm-quick-pill is-stop" onClick={()=>cancelAllIllustGenerations()}>停止生图</button>}
+              <button data-stn-intent="stop" type="button" class="stm-quick-pill is-stop" onClick={()=>cancelAllIllustGenerations()}>停止生图</button>}
             <div class="sp-status-pills">
-              <button type="button" class={directorReady ? '' : 'warn'} onClick={()=>setIllustTab('director')}>{directorReady ? '✓' : '!'} 导演</button>
-              <button type="button" class={connReady ? '' : 'warn'} onClick={()=>setIllustTab('conn')}>{connReady ? '✓' : '!'} 接口</button>
-              <button type="button" onClick={()=>setIllustTab('styles')}>✓ 画风</button>
+              <StatusShortcut label="导演" ready={directorReady} onClick={()=>setIllustTab('director')} />
+              <StatusShortcut label="接口" ready={connReady} onClick={()=>setIllustTab('conn')} />
+              <StatusShortcut label="画风" ready onClick={()=>setIllustTab('styles')} />
             </div>
-            <StudioFold mobile title="触发与分镜" meta={triggers
+            <StudioFold mobile embedded title="触发与分镜" meta={triggers
               ? (triggers === 6 ? '全开' : '已开') + ' ' + triggers + '/6 · ' + (activeDirectorOpt?.label || '默认')
               : '仅手动'}>
               <div class="sp-triggers">
@@ -1992,9 +1993,9 @@ export function IllustGlobalPage() {
                   ['开启番外盲盒自动随楼掉落',bonus.triggerMode!=='off',()=>updateBonusSettings(bonus.triggerMode==='off'
                     ? {triggerMode:bonus.lastActiveTriggerMode || 'random'}
                     : {triggerMode:'off',lastActiveTriggerMode:bonus.triggerMode==='always'?'always':'random'})],
-                ] as const).map(([label,on,change])=><button key={label} type="button" role="switch" aria-checked={on} onClick={change}>{label}<i aria-hidden="true" /></button>)}
+                ] as const).map(([label,on,change])=><button data-stn-part="switch" key={label} type="button" role="switch" aria-checked={on} onClick={change}>{label}<i data-stn-part="switch-track" aria-hidden="true" /></button>)}
                 <div>快捷切换分镜模式<button type="button" onClick={()=>setIllustTab('director')}>去导演页 ›</button></div>
-                <nav aria-label="快捷切换分镜模式">
+                <nav data-stn-part="segments" aria-label="快捷切换分镜模式">
                   {directorModes.map(m=><button key={m.id} type="button" aria-pressed={dp.activeModeId===m.id} title={m.hint}
                     onClick={()=>setActiveDirectorMode(m.id,false)}>{m.label}</button>)}
                 </nav>
@@ -2052,7 +2053,7 @@ export function IllustGlobalPage() {
               {testingSample ? '试画中…' : '试画样图'}
             </button>
 
-            <button
+            <button data-stn-intent="save"
               type="button"
               class="stn-btn stn-btn-small stn-btn-primary"
               disabled={savingNow}
@@ -2065,10 +2066,10 @@ export function IllustGlobalPage() {
           </div>
         </div>
 
-        <div class="stm-guide-stepper" role="navigation" aria-label="配置状态概览">
+        <div data-stn-frame="none" class="stm-guide-stepper" role="navigation" aria-label="配置状态概览">
           <button
             type="button"
-            class={`stm-guide-step ${illustTab === 'conn' ? 'is-current' : ''} ${connReady ? 'is-ok' : 'is-warn'}`}
+            data-stn-frame="card" class={`stm-guide-step ${illustTab === 'conn' ? 'is-current' : ''} ${connReady ? 'is-ok' : 'is-warn'}`}
             onClick={() => setIllustTab('conn')}
           >
             <span class="stm-guide-step-badge">{connReady ? '✓' : '1'}</span>
@@ -2080,7 +2081,7 @@ export function IllustGlobalPage() {
 
           <button
             type="button"
-            class={`stm-guide-step ${illustTab === 'director' ? 'is-current' : ''} ${directorReady ? 'is-ok' : 'is-warn'}`}
+            data-stn-frame="card" class={`stm-guide-step ${illustTab === 'director' ? 'is-current' : ''} ${directorReady ? 'is-ok' : 'is-warn'}`}
             onClick={() => setIllustTab('director')}
           >
             <span class="stm-guide-step-badge">{directorReady ? '✓' : '2'}</span>
@@ -2092,7 +2093,7 @@ export function IllustGlobalPage() {
 
           <button
             type="button"
-            class={`stm-guide-step ${illustTab === 'styles' ? 'is-current' : ''} is-ok`}
+            data-stn-frame="card" class={`stm-guide-step ${illustTab === 'styles' ? 'is-current' : ''} is-ok`}
             onClick={() => setIllustTab('styles')}
           >
             <span class="stm-guide-step-badge">✓</span>
@@ -2109,7 +2110,7 @@ export function IllustGlobalPage() {
               <b><i class="fa-solid fa-wand-magic-sparkles" /> 检测到已安装{bbi.found && c8.found ? '柏宝绘与智绘姬' : bbi.found ? '柏宝绘' : '智绘姬'}</b>
               <small>可以直接导入现有的生图接口、画师串、Vibe 和角色档案，不用重新填写</small>
             </div>
-            <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={openExternalPlugins}>
+            <button data-stn-intent="import" type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={openExternalPlugins}>
               导入现有配置 ›
             </button>
           </div>
@@ -2121,10 +2122,10 @@ export function IllustGlobalPage() {
           <IllustMobileSheet title="新建导演分镜模式" onClose={()=>setNewMode(undefined)}
             footer={<>
               <button type="button" class="sp-im-btn" onClick={()=>setNewMode(undefined)}>取消</button>
-              <button type="button" class="sp-im-btn primary" disabled={!newMode.name.trim()}
+              <button data-stn-intent="save" type="button" class="sp-im-btn primary" disabled={!newMode.name.trim()}
                 onClick={()=>{addDirectorMode(newMode.name.trim(),newMode.spec.trim());setNewMode(undefined);}}>保存并启用</button>
             </>}>
-            <div class="sp-im-card">
+            <div data-stn-part="card" class="sp-im-card">
               <label class="sp-im-field">模式名称
                 <input class="sp-im-input" placeholder="例如：电影宽银幕·特写" value={newMode.name}
                   onInput={e=>setNewMode({...newMode,name:e.currentTarget.value})}/>
@@ -2139,7 +2140,7 @@ export function IllustGlobalPage() {
         {mobile && showHowTo && (
           <IllustMobileSheet title="聊天里三种生图方式" onClose={()=>setShowHowTo(false)}
             footer={<button type="button" class="sp-im-btn primary" onClick={()=>setShowHowTo(false)}>知道了</button>}>
-            <div class="sp-im-card">
+            <div data-stn-part="card" class="sp-im-card">
               {[
                 ['1. 自动随楼出图','开启「剧情文生图」和自动配图后，每次角色回复自动分析剧情并配图。'],
                 ['2. 划线精准生图','在聊天消息里框选任意一段描写，点悬浮「生图」即可自动拆词并在微调弹窗里确认出图。'],
@@ -2151,7 +2152,7 @@ export function IllustGlobalPage() {
           </IllustMobileSheet>
         )}
         {!mobile && showHowTo && (
-          <div class="stm-howto-card">
+          <div data-stn-part="card" class="stm-howto-card">
             <div class="stm-howto-head">
               <b><i class="fa-solid fa-compass" /> 聊天里的三种生图方式</b>
               <button type="button" class="stn-linkbtn" onClick={() => setShowHowTo(false)}>收起</button>
@@ -2269,20 +2270,20 @@ export function IllustGlobalPage() {
         {illustTab === 'conn' && (
           <>
           <StudioActionFold mobile={mobile} title="生图通道与快捷方案" meta={selectedProfile?.name || connSummary}
-            actions={<button type="button" class="sp-save-profile" onClick={onSaveNewProfile}>+ 存为方案</button>}>
-          {mobile ? <div class="sp-connect">
+            actions={<button data-stn-intent="save" type="button" class="sp-save-profile" onClick={onSaveNewProfile}>+ 存为方案</button>}>
+          {mobile ? <div data-stn-part="subsection" class="sp-connect">
             <div class="sp-profiles">
-              <select aria-label="已存方案" value={selectedProfile?.id || ''} disabled={!savedProfiles.length}
+              <select data-stn-part="field" aria-label="已存方案" value={selectedProfile?.id || ''} disabled={!savedProfiles.length}
                 onChange={e=>{ if (e.currentTarget.value) applyIllustProfile(e.currentTarget.value); }}>
                 <option value="" disabled={!!selectedProfile}>{cardOverride ? '本卡锁定 · '+cardOverride.label : savedProfiles.length ? '选择已存方案' : '暂无已存方案'}</option>
                 {savedProfiles.map(prof=><option key={prof.id} value={prof.id}>{prof.name}</option>)}
               </select>
-              <button type="button" disabled={!selectedProfile} onClick={()=>selectedProfile && updateProfile(selectedProfile)}>覆盖</button>
-              <button type="button" disabled={!savedProfiles.length} aria-label="删除方案"
+              <button data-stn-action="tool" type="button" disabled={!selectedProfile} onClick={()=>selectedProfile && updateProfile(selectedProfile)}>覆盖</button>
+              <button data-stn-intent="delete" type="button" disabled={!savedProfiles.length} aria-label="删除方案"
                 onClick={()=>savedProfiles.length === 1 ? void deleteProfile(savedProfiles[0]) : setPickingRemoval(true)}>删</button>
             </div>
             {pickingRemoval && <ApiDialog studioSheet title="选择要删除的方案" onClose={()=>setPickingRemoval(false)}>
-              {savedProfiles.map(prof=><button type="button" key={prof.id} class="sp-profile-removal"
+              {savedProfiles.map(prof=><button type="button" key={prof.id} data-stn-part="option" class="sp-profile-removal"
                 onClick={()=>{
                   setPickingRemoval(false);
                   void deleteProfile(prof);
@@ -2290,15 +2291,15 @@ export function IllustGlobalPage() {
                 {prof.name}{activeOwnProfile?.id === prof.id ? ' · 当前' : ''}
               </button>)}
             </ApiDialog>}
-            <div class="sp-backends" role="tablist" aria-label="生图后端通道">
+            <div data-stn-part="segments" class="sp-backends" role="tablist" aria-label="生图后端通道">
               {BACKENDS.map((backend,i)=><button type="button" role="tab" aria-selected={backend.id===cfg.backend} key={backend.id}
                 onClick={()=>{setEditingStyleId(null);updateIllustConfig({backend:backend.id});}}>{['NovelAI','GPT/Image','SD/Forge','ComfyUI'][i]}</button>)}
             </div>
             {isNaiMode && <NaiFields endpoints={bbi.naiEndpoints} />}
-            {isNaiMode && <StudioFold mobile title="精准参考垫图锁脸" meta={cfg.naiPreciseRefEnabled ? '已开启' : '未开启'}>
+            {isNaiMode && <StudioFold mobile embedded title="精准参考垫图锁脸" meta={cfg.naiPreciseRefEnabled ? '已开启' : '未开启'}>
               {naiPreciseRefFields}
             </StudioFold>}
-            {isNaiMode && <StudioFold mobile title="进阶参数与防串色" meta={(medium?14:cfg.steps)+'步 · CFG '+cfg.cfgScale+' · '+(cfg.naiUseCharPrompts?'防串色开':'防串色关')}>
+            {isNaiMode && <StudioFold mobile embedded title="进阶参数与防串色" meta={(medium?14:cfg.steps)+'步 · CFG '+cfg.cfgScale+' · '+(cfg.naiUseCharPrompts?'防串色开':'防串色关')}>
               {samplingFields}{qualityFields}
             </StudioFold>}
           </div> : (
@@ -2306,7 +2307,7 @@ export function IllustGlobalPage() {
             title="生图通道与快捷方案"
             hint="选择生图服务，也可以把当前参数和画风存成方案方便一键切换"
           >
-            <div class="stm-backend-segbar" role="tablist" aria-label="生图后端通道">
+            <div data-stn-part="segments" class="stm-backend-segbar" role="tablist" aria-label="生图后端通道">
               {BACKENDS.map((b) => (
                 <button
                   key={b.id}
@@ -2477,7 +2478,7 @@ export function IllustGlobalPage() {
                     <button
                       key={m.id}
                       type="button"
-                      class={`stm-model-chip ${cfg.oaiModel === m.id ? 'active' : ''}`}
+                      data-stn-action="choice" aria-pressed={cfg.oaiModel === m.id} class={`stm-model-chip ${cfg.oaiModel === m.id ? 'active' : ''}`}
                       onClick={() => updateIllustConfig({ oaiModel: m.id })}
                     >
                       {m.id}
@@ -2807,14 +2808,14 @@ export function IllustGlobalPage() {
                       <span class="stn-field-head">
                         <span class="stn-field-label">API 格式 JSON（ComfyUI Save API Format）</span>
                         <span class="stm-sec-act-group">
-                          <button type="button" class="stn-linkbtn" onClick={importWorkflowFile}>导入 JSON</button>
+                          <button data-stn-intent="import" type="button" class="stn-linkbtn" onClick={importWorkflowFile}>导入 JSON</button>
                           <button type="button" class="stn-linkbtn" onClick={onRunAutoLocate} title="沿采样器连线自动查找正负面词、种子与宽高并打上 %prompt% 占位符">
                             智能识别打标
                           </button>
                           <button type="button" class="stn-linkbtn" disabled={locatingComfyAi} onClick={() => { void onRunAiLocate(); }} title="针对第三方复杂自定义节点，调用副模型自动识别输入字段">
                             {locatingComfyAi ? 'AI 识别中…' : 'AI 辅助打标'}
                           </button>
-                          <button type="button" class="stn-linkbtn" onClick={() => updateIllustConfig({ comfyWorkflowJson: DEFAULT_COMFY_WORKFLOW })}>恢复默认</button>
+                          <button data-stn-intent="reset" type="button" class="stn-linkbtn" onClick={() => updateIllustConfig({ comfyWorkflowJson: DEFAULT_COMFY_WORKFLOW })}>恢复默认</button>
                         </span>
                       </span>
                       <small class="stn-muted">
@@ -2833,7 +2834,7 @@ export function IllustGlobalPage() {
             (cfg.minImages === cfg.maxImages ? cfg.minImages : cfg.minImages+'~'+cfg.maxImages)+'张',
             ({small:'400px',medium:'600px',large:'800px',full:'原图'})[cfg.displaySize || 'medium'],
           ].filter(Boolean).join(' · ')}>
-          <Section
+          <Section embedded={mobile}
             title="出图数量与显示设置"
             hint="设置每楼生成张数、画幅方向，以及插图在消息里的显示方式"
           >
@@ -3014,7 +3015,7 @@ export function IllustGlobalPage() {
         {illustTab === 'director' && (
           <>
           <StudioFold mobile={mobile} title="导演模型与破限方式" meta={cfg.directorSource==='custom' ? directorSummary : '复用主酒馆 API'} initialOpen>
-          <Section
+          <Section embedded={mobile}
             title="导演模型与破限方式"
             hint="先读本楼剧情、核对角色外貌，再整理成生图提示词交给生图接口"
           >
@@ -3031,7 +3032,7 @@ export function IllustGlobalPage() {
                 }}))
               ]} />}
                       {!mobile && bbi.apiChannels.length > 0 && (
-                        <button
+                        <button data-stn-intent="import"
                           type="button"
                           class="stn-linkbtn"
                           onClick={()=>void importBaiBai().catch(e=>toast('error',(e as Error).message))}
@@ -3039,7 +3040,7 @@ export function IllustGlobalPage() {
                           一键全部导入柏宝绘渠道 ({bbi.apiChannels.length})
                         </button>
                       )}
-            {mobile && <div class="sp-director-tabs" role="group" aria-label="导演模型来源">
+            {mobile && <div data-stn-part="segments" class="sp-director-tabs" role="group" aria-label="导演模型来源">
               <button type="button" aria-pressed={cfg.directorSource==='custom'} onClick={()=>updateIllustConfig({directorSource:'custom'})}>使用独立 API</button>
               <button type="button" aria-pressed={cfg.directorSource==='st'} onClick={()=>updateIllustConfig({directorSource:'st'})}>复用主酒馆 API</button>
             </div>}
@@ -3099,7 +3100,7 @@ export function IllustGlobalPage() {
                           {directorChannels.map(channel=><option key={channel.id} value={channel.id}>{channel.name}</option>)}
                         </select>
                       </label>}
-                      {dirDraft.id && <button type="button" class="stn-linkbtn" onClick={async()=>{
+                      {dirDraft.id && <button data-stn-intent="delete" type="button" class="stn-linkbtn" onClick={async()=>{
                         if (!await confirmText('删除当前导演渠道', dirDraft.name, '删除')) return;
                         deleteDirectorChannel(dirDraft.id);
                         const next=allDirectorChannels()[0];
@@ -3234,7 +3235,7 @@ export function IllustGlobalPage() {
                             <small class="stn-field-hint">防止长思考超时</small>
                           </span>
                           <label class="stm-inline-check stm-field-box">
-                            <input
+                            <input data-stn-part="check"
                               type="checkbox"
                               checked={Boolean(dirDraft.stream)}
                               onChange={(e) => {
@@ -3300,7 +3301,7 @@ export function IllustGlobalPage() {
                             </label>
                           </div>
                           <label class="stm-inline-check">
-                            <input
+                            <input data-stn-part="check"
                               type="checkbox"
                               checked={Boolean(dirDraft.mergeSystemUser)}
                               onChange={(e) => {
@@ -3315,7 +3316,7 @@ export function IllustGlobalPage() {
                       </details>
 
                       <div class="stm-size-pills" style={{ alignItems: 'center', marginTop: '4px' }}>
-                        <button
+                        <button data-stn-intent="save"
                           type="button"
                           class="stn-btn stn-btn-small stn-btn-primary"
                           disabled={savingDir || !dirDraft.url.trim()}
@@ -3470,7 +3471,7 @@ export function IllustGlobalPage() {
                         </select>
                       </label>
                       <span class="stm-sec-act-group">
-                        <button
+                        <button data-stn-intent="rename"
                           type="button"
                           class="stn-linkbtn"
                           onClick={() => { void onRenameCustomDirectorMode(activeDirectorOpt.id, activeDirectorOpt.label); }}
@@ -3532,7 +3533,7 @@ export function IllustGlobalPage() {
                   <i class="fa-solid fa-wrench" /> ToolCall 破限
                 </button>
                 {bbi.found && (
-                  <button
+                  <button data-stn-intent="import"
                     type="button"
                     class="stm-quick-pill"
                     onClick={() => { syncPromptsFromBaiBaiImage(); }}
@@ -3555,7 +3556,7 @@ export function IllustGlobalPage() {
             </div>
 
           </StudioActionFold>
-          <details class={mobile ? 'sp-dir-card' : 'stm-fold'} open>
+          <details data-stn-part="card" class={mobile ? 'sp-dir-card' : 'stm-fold'} open>
               <summary>
                 {mobile ? <>
                   <b>高级词条与破限微调</b>
@@ -3570,7 +3571,7 @@ export function IllustGlobalPage() {
                 </>}
               </summary>
               <div class={mobile ? 'sp-dir-body' : 'stm-fold-body'}>
-                <div class="stm-prompt-mod-seg" role="tablist" aria-label="切换提示词模块编辑">
+                <div data-stn-part="segments" class="stm-prompt-mod-seg" role="tablist" aria-label="切换提示词模块编辑">
                   <button type="button" role="tab" aria-label="NAI 规范" aria-selected={promptModTab === 'naiSpec'} class={promptModTab === 'naiSpec' ? 'active' : ''} onClick={() => setPromptModTab('naiSpec')}>
                     <span>NAI 规范</span>
                     {activeDirectorOpt?.isCustomEdited && <em class="stm-mode-dot" title="当前模式规范已自定义" />}
@@ -3621,7 +3622,7 @@ export function IllustGlobalPage() {
                                 载入内置微调
                               </button>
                             ) : (
-                              <button
+                              <button data-stn-intent="reset"
                                 type="button"
                                 class="stn-linkbtn"
                                 onClick={() => {
@@ -3714,7 +3715,7 @@ export function IllustGlobalPage() {
                               {t.isCustomEdited && <em class="stm-mode-dot" />}
                             </button>
                           ))}
-                          <button
+                          <button data-stn-intent="create"
                             type="button"
                             class="stn-btn stn-btn-small"
                             onClick={() => { void onCreateCustomThinking(); }}
@@ -3769,7 +3770,7 @@ export function IllustGlobalPage() {
                                 载入内置全文微调
                               </button>
                             ) : (
-                              <button
+                              <button data-stn-intent="reset"
                                 type="button"
                                 class="stn-linkbtn"
                                 onClick={() => {
@@ -3785,14 +3786,14 @@ export function IllustGlobalPage() {
                             )
                           ) : (
                             <>
-                              <button
+                              <button data-stn-intent="rename"
                                 type="button"
                                 class="stn-linkbtn"
                                 onClick={() => { void onRenameCustomThinking(tId, activeThinkOpt?.label || '自定义思维链'); }}
                               >
                                 重命名
                               </button>
-                              <button
+                              <button data-stn-intent="delete"
                                 type="button"
                                 class="stn-linkbtn danger"
                                 onClick={() => { void onDeleteCustomThinking(tId, activeThinkOpt?.label || '自定义思维链'); }}
@@ -3848,7 +3849,7 @@ export function IllustGlobalPage() {
                               载入内置微调
                             </button>
                           ) : (
-                            <button
+                            <button data-stn-intent="reset"
                               type="button"
                               class="stn-linkbtn"
                               onClick={() => {
@@ -3971,14 +3972,14 @@ export function IllustGlobalPage() {
                               <i class="fa-solid fa-wand-magic-sparkles" /> 读取智绘姬配置
                             </button>
                           )}
-                          <button
+                          <button data-stn-intent="import"
                             type="button"
                             class="stn-btn stn-btn-small"
                             onClick={() => toolTransportJsonInputRef.current?.click()}
                           >
                             <i class="fa-solid fa-file-import" /> 导入 Tool / Tail JSON
                           </button>
-                          <button
+                          <button data-stn-intent="export"
                             type="button"
                             class="stn-btn stn-btn-small"
                             onClick={() => exportDirectorTransportToJsonFile()}
@@ -3986,7 +3987,7 @@ export function IllustGlobalPage() {
                             <i class="fa-solid fa-file-export" /> 导出 JSON
                           </button>
                           {activeTier === 'custom' && (
-                            <button
+                            <button data-stn-intent="reset"
                               type="button"
                               class="stn-btn stn-btn-small stn-btn-quiet"
                               onClick={async () => {
@@ -4078,7 +4079,7 @@ export function IllustGlobalPage() {
                       <div class="stm-tool-block">
                         <div class="stm-tool-block-head">
                           <b>① Tool 工具参数结构（共 {tc.fields.length} 个字段）</b>
-                          <button
+                          <button data-stn-intent="create"
                             type="button"
                             class="stn-linkbtn"
                             onClick={() =>
@@ -4249,7 +4250,7 @@ export function IllustGlobalPage() {
                                   }}
                                 />
                                 {tc.fields.length > 1 && (
-                                  <button
+                                  <button data-stn-intent="delete" data-stn-part="icon"
                                     type="button"
                                     class="stn-iconbtn"
                                     title="删除此参数字段"
@@ -4290,7 +4291,7 @@ export function IllustGlobalPage() {
                       <div class="stm-tool-block">
                         <div class="stm-tool-block-head">
                           <b>② Tail 末尾多角色引导消息（共 {tm.messages.length} 条，支持 <code>%TOOL_NAME%</code>）</b>
-                          <button
+                          <button data-stn-intent="create"
                             type="button"
                             class="stn-linkbtn"
                             onClick={() =>
@@ -4335,7 +4336,7 @@ export function IllustGlobalPage() {
                                   <option value="system">system</option>
                                 </select>
                                 <span class="stm-sec-act-group">
-                                  <button
+                                  <button data-stn-intent="move" data-stn-part="icon"
                                     type="button"
                                     class="stn-iconbtn"
                                     disabled={idx === 0}
@@ -4350,7 +4351,7 @@ export function IllustGlobalPage() {
                                   >
                                     <i class="fa-solid fa-arrow-up" />
                                   </button>
-                                  <button
+                                  <button data-stn-intent="move" data-stn-part="icon"
                                     type="button"
                                     class="stn-iconbtn"
                                     disabled={idx === tm.messages.length - 1}
@@ -4365,7 +4366,7 @@ export function IllustGlobalPage() {
                                   >
                                     <i class="fa-solid fa-arrow-down" />
                                   </button>
-                                  <button
+                                  <button data-stn-intent="delete" data-stn-part="icon"
                                     type="button"
                                     class="stn-iconbtn"
                                     title="删除此条末尾消息"
@@ -4429,7 +4430,7 @@ export function IllustGlobalPage() {
             </summary>
             <div class="stm-fold-body">
               {(bbi.found || bbCounts.styles + bbCounts.roster + bbCounts.vibes > 0) && (
-                <div class="stm-ext-sync-card">
+                <div data-stn-part="card" class="stm-ext-sync-card">
                   <div class="stm-ext-sync-head">
                     <span class="stm-ext-sync-title">柏宝绘</span>
                     <Tag tone={bbi.found ? 'ok' : 'warn'}>{bbi.found ? '已检测' : '未检测到'}</Tag>
@@ -4439,7 +4440,7 @@ export function IllustGlobalPage() {
                   <div class="stm-ext-sync-actions">
                     {bbi.found && (
                       <label class="stm-inline-check" title="开启：启动和切换聊天时自动补入柏宝绘新增内容；关闭：只在手动点同步时读取">
-                        <input
+                        <input data-stn-part="check"
                           type="checkbox"
                           checked={isBaiBaiAutoSyncOn()}
                           onChange={(e) => updateIllustConfig({ baibaiAutoSync: (e.currentTarget as HTMLInputElement).checked })}
@@ -4514,7 +4515,7 @@ export function IllustGlobalPage() {
                 </div>
               )}
               {(c8.found || c8Counts.styles + c8Counts.roster + c8Counts.vibes > 0) && (
-                <div class="stm-ext-sync-card">
+                <div data-stn-part="card" class="stm-ext-sync-card">
                   <div class="stm-ext-sync-head">
                     <span class="stm-ext-sync-title">智绘姬</span>
                     <Tag tone={c8.found ? 'ok' : 'warn'}>{c8.found ? '已检测' : '未检测到'}</Tag>
@@ -4625,7 +4626,7 @@ export function IllustGlobalPage() {
                     >
                       <i class="fa-solid fa-wand-magic-sparkles" /> 解析 NAI 图
                     </button>
-                    <button
+                    <button data-stn-intent="import"
                       type="button"
                       class="stn-btn stn-btn-small stn-btn-quiet"
                       title="勾选导入画师串预设（支持带封面图的 .zip 画风包与 .json、同名策略与联动配方，兼容星绘与柏宝绘冬雪版格式）"
@@ -4633,7 +4634,7 @@ export function IllustGlobalPage() {
                     >
                       勾选导入
                     </button>
-                    <button
+                    <button data-stn-intent="export"
                       type="button"
                       class="stn-btn stn-btn-small stn-btn-quiet"
                       title="勾选导出自建与导入的画师串预设（含封面图时自动打包为带图 .zip 包）"
@@ -4643,7 +4644,7 @@ export function IllustGlobalPage() {
                     </button>
                   </>
                 )}
-                <button type="button" class="stn-btn stn-btn-small" onClick={() => { void createNewStyle(); }}>
+                <button data-stn-intent="create" type="button" class="stn-btn stn-btn-small" onClick={() => { void createNewStyle(); }}>
                   <i class="fa-solid fa-plus" /> {isGptNatural ? '自定义画风' : '新建'}
                 </button>
               </span>
@@ -4767,7 +4768,7 @@ export function IllustGlobalPage() {
                   </div>
                 )}
 
-                <div class="stm-style-toolbar">
+                <div data-stn-part="tools" class="stm-style-toolbar">
                   <SearchField type="search"
                     class="text_pole stn-input stm-style-search"
                     placeholder={`搜索 ${presets.length} 条画师串、标签、正面词或名称…`}
@@ -4807,7 +4808,7 @@ export function IllustGlobalPage() {
                         return (
                           <div
                             key={p.id}
-                            class={`stm-style-card ${isCur ? 'current' : ''} ${isSel ? 'selected' : ''} ${previewSrc ? 'has-cover' : 'no-cover'}`}
+                            data-stn-part="artwork" class={`stm-style-card ${isCur ? 'current' : ''} ${isSel ? 'selected' : ''} ${previewSrc ? 'has-cover' : 'no-cover'}`}
                             onClick={() => {
                               if (!isCur) {
                                 activateStylePreset(p.id);
@@ -4896,7 +4897,7 @@ export function IllustGlobalPage() {
                                 onClick={(e) => triggerPickCover(p.id, e)}
                               />
                             ) : (
-                              <button
+                              <button data-stn-intent="upload" data-stn-part="icon"
                                 type="button"
                                 class="stm-style-thumb stm-style-thumb-empty"
                                 style={{ '--stm-card-hue': String(hue) } as Record<string, string>}
@@ -4953,13 +4954,13 @@ export function IllustGlobalPage() {
                 setEditingStyleId(null);
               };
               const styleModalNode = (
-                <div
+                <div data-stn-part="overlay"
                   class="stm-nai-backdrop stm-roster-modal-backdrop"
                   onClick={(e) => {
                     if (e.target === e.currentTarget) closeStyleModal();
                   }}
                 >
-                  <div
+                  <div data-stn-part="dialog" data-stn-frame="viewport"
                     class="stn-sheet stm-nai-sheet stm-roster-modal-sheet stn-scope"
                     role="dialog"
                     aria-modal="true"
@@ -4976,7 +4977,7 @@ export function IllustGlobalPage() {
                       <div class="stm-roster-foot stm-roster-modal-foot">
                         <div class="stm-sec-act-group">
                           {!isBuiltin && (
-                            <button
+                            <button data-stn-intent="delete"
                               type="button"
                               class="stn-btn stn-btn-small stn-btn-danger"
                               onClick={async () => {
@@ -4989,7 +4990,7 @@ export function IllustGlobalPage() {
                               <i class="fa-solid fa-trash-can" /> 删除此画风
                             </button>
                           )}
-                          <button
+                          <button data-stn-intent="copy"
                             type="button"
                             class="stn-btn stn-btn-small stn-btn-quiet"
                             onClick={() => {
@@ -5026,7 +5027,7 @@ export function IllustGlobalPage() {
 
         {mobile && illustTab === 'styles' && <>
           {isNaiMode && <StudioFold mobile title={`Vibe 氛围参考 · ${vibes.length}/${allVibes.length}`} meta={vibes.length ? `已叠加 ${vibes.length} 张` : '未启用'}><VibeSection /></StudioFold>}
-          <div class="stm-studio-card stm-studio-line sp-bonus-quick">
+          <div data-stn-frame="card" class="stm-studio-card stm-studio-line sp-bonus-quick">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>
             </svg>
@@ -5034,7 +5035,7 @@ export function IllustGlobalPage() {
             <Toggle checked={bonus.triggerMode !== 'off'} onChange={on => updateBonusSettings(on
               ? {triggerMode: bonus.lastActiveTriggerMode || 'random'}
               : {triggerMode: 'off', lastActiveTriggerMode: bonus.triggerMode === 'always' ? 'always' : 'random'})} />
-            <button type="button" onClick={() => openBonusBoxDialog(undefined,'draw')}>工坊 ›</button>
+            <button data-stn-action="tool" type="button" onClick={() => openBonusBoxDialog(undefined,'draw')}>工坊 ›</button>
           </div>
         </>}
         {illustTab === 'roster' && (
@@ -5070,7 +5071,7 @@ export function IllustGlobalPage() {
                       }
                       toast('success', `已迁移 ${migrated} 条角色外貌`);
                     }}>迁移旧角色外貌</button>
-                    <button type="button" class="stn-btn stn-btn-small" onClick={async()=>{
+                    <button data-stn-intent="delete" type="button" class="stn-btn stn-btn-small" onClick={async()=>{
                       if (!await confirmText('清空旧版外貌底包','将清空此处的旧角色、旧卡默认 User 和旧人设外貌记录。','清空')) return;
                       for (const [avatar] of charEntries) clearCharAnchor(avatar);
                       for (const [avatar] of charUserEntries) clearCharUserAnchor(avatar);
@@ -5098,7 +5099,7 @@ export function IllustGlobalPage() {
                             <i class="fa-solid fa-broom" /> 清理重复项 ({dupPersonaCount})
                           </button>
                         )}
-                        <button
+                        <button data-stn-intent="delete"
                           type="button"
                           class="stn-btn stn-btn-small"
                           onClick={() => {
@@ -5116,7 +5117,7 @@ export function IllustGlobalPage() {
                   )}
                   <div class="stm-anchor-overview">
                     {charEntries.map(([key, a]) => (
-                      <div key={`c:${key}`} class="stm-anchor-ov-row">
+                      <div key={`c:${key}`} data-stn-part="subsection" class="stm-anchor-ov-row">
                         <div class="stm-anchor-ov-main">
                           <img class="stm-anchor-ov-ava" src={ctx().getThumbnailUrl?.('avatar', key) ?? thumbnailUrl(key)} alt="" loading="lazy" />
                           <div>
@@ -5127,13 +5128,13 @@ export function IllustGlobalPage() {
                             <small>{a.tags || '(未填外貌特征)'}</small>
                           </div>
                         </div>
-                        <button type="button" class="stn-linkbtn stn-danger" onClick={() => clearCharAnchor(key)}>移除</button>
+                        <button data-stn-intent="remove" type="button" class="stn-linkbtn stn-danger" onClick={() => clearCharAnchor(key)}>移除</button>
                       </div>
                     ))}
                     {charUserEntries.map(([key, a]) => {
                       const cardTitle = charNameByAvatar.get(key) || key.replace(/\.[^.]+$/, '');
                       return (
-                        <div key={`cu:${key}`} class="stm-anchor-ov-row">
+                        <div key={`cu:${key}`} data-stn-part="subsection" class="stm-anchor-ov-row">
                           <div class="stm-anchor-ov-main">
                             <img class="stm-anchor-ov-ava" src={ctx().getThumbnailUrl?.('avatar', key) ?? thumbnailUrl(key)} alt="" loading="lazy" />
                             <div>
@@ -5145,7 +5146,7 @@ export function IllustGlobalPage() {
                               <small>{a.tags || '(未填外貌特征)'}</small>
                             </div>
                           </div>
-                          <button type="button" class="stn-linkbtn stn-danger" onClick={() => clearCharUserAnchor(key)}>移除</button>
+                          <button data-stn-intent="remove" type="button" class="stn-linkbtn stn-danger" onClick={() => clearCharUserAnchor(key)}>移除</button>
                         </div>
                       );
                     })}
@@ -5154,7 +5155,7 @@ export function IllustGlobalPage() {
                       const boundCards = personaCards(key).map((c) => c.name).slice(0, 2).join('、');
                       const subNote = pTitle || (boundCards ? `绑卡: ${boundCards}` : '');
                       return (
-                        <div key={`p:${key}`} class="stm-anchor-ov-row">
+                        <div key={`p:${key}`} data-stn-part="subsection" class="stm-anchor-ov-row">
                           <div class="stm-anchor-ov-main">
                             <img class="stm-anchor-ov-ava" src={personaThumb(key)} alt="" loading="lazy" />
                             <div>
@@ -5166,7 +5167,7 @@ export function IllustGlobalPage() {
                               <small>{a.tags || '(未填外貌特征)'}</small>
                             </div>
                           </div>
-                          <button type="button" class="stn-linkbtn stn-danger" onClick={() => clearPersonaAnchor(key)}>移除</button>
+                          <button data-stn-intent="remove" type="button" class="stn-linkbtn stn-danger" onClick={() => clearPersonaAnchor(key)}>移除</button>
                         </div>
                       );
                     })}

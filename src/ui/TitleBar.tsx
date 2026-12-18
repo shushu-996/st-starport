@@ -72,7 +72,7 @@ export function TitleBar({ icon, title, onClose, closeLabel = '关闭', onBack, 
       </h2>
       {children}
       {onClose && (
-        <button type="button" class="stn-titlebar-x" title={`${closeLabel}（Esc）`} aria-label={closeLabel} disabled={disabled} onClick={onClose}>
+        <button data-stn-part="icon" type="button" class="stn-titlebar-x" title={`${closeLabel}（Esc）`} aria-label={closeLabel} disabled={disabled} onClick={onClose}>
           {inkIcons ? <InkIcon path="M5 5l14 14M19 5 5 19" /> : <i class="fa-solid fa-xmark" />}
         </button>
       )}
@@ -87,7 +87,7 @@ export function titleBarElement(icon: string, title: string, onClose: () => void
   bar.className = `stn-titlebar ${extraClass}`.trim();
   const lead = isTopShellIcon(icon) ? STARSEA_MARK_HTML : icon ? `<i class="fa-solid ${icon} fa-fw" aria-hidden="true"></i>` : '';
   bar.innerHTML = `<h2 class="stn-titlebar-title">${lead}<span class="stn-titlebar-text"></span></h2>`
-    + '<button type="button" class="stn-titlebar-x" title="关闭（Esc）" aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>';
+    + '<button data-stn-part="icon" type="button" class="stn-titlebar-x" title="关闭（Esc）" aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>';
   const text = bar.querySelector<HTMLElement>('.stn-titlebar-text')!;
   text.textContent = title;
   bar.querySelector('button')!.addEventListener('click', onClose);

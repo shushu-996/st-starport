@@ -8,7 +8,7 @@ import { archiveVersion, cardInfo, currentPresetName, importCardWorld } from '..
 import { enablePluginsAndReload, planFor } from '../tools/env/autoapply';
 import { currentBookScopes } from '../tools/flow/capture';
 import { buildEnvReport } from '../tools/env/env';
-import { panelOpen } from '../ui/Panel';
+import { closePanel, openPanel, panelOpen } from '../ui/Panel';
 import { InspectorSidebarIcon } from '../ui/TitleBar';
 import { chatTick } from './Shell';
 import { openDrawers } from './drawers';
@@ -195,13 +195,13 @@ export function ToolboxButton() {
   const char = currentCharacter();
   const issues = char ? buildSections(char).issues : 0;
   return (
-    <button
+    <button data-stn-part="icon"
       type="button"
       class={`stn-icon-btn stm-inspector-toggle ${panelOpen.value ? 'active' : ''}`}
       title={issues ? `当前对话面板（有 ${issues} 项需要注意）` : '当前对话面板：本卡配套、剧情生图、花费与变量'}
       aria-label={issues ? `当前对话面板，有 ${issues} 项需要注意` : '当前对话面板'}
       aria-pressed={panelOpen.value}
-      onClick={() => { panelOpen.value = !panelOpen.value; }}
+      onClick={() => { if (panelOpen.peek()) closePanel(); else openPanel(); }}
     >
       <InspectorSidebarIcon open={panelOpen.value} />
       {issues > 0 && <span class="stm-inspector-badge" aria-hidden="true">{issues}</span>}

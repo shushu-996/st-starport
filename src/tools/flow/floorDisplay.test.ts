@@ -74,13 +74,11 @@ describe('floor display preferences', () => {
   });
 });
 
-it.each(['fufu','starter'])('keeps %s toggles local and restores native preferences unchanged', async(theme)=>{
+it('keeps paper toggles local and restores native preferences unchanged', async()=>{
   const { customPaperLayout }=await import('../../look/storePolicy');
-  const { fufuReady }=await import('../../look/fufuPalette');
   env.prefs={};env.builtIn=false;env.pu={timestamps_enabled:false,mesIDDisplay_enabled:false,message_token_count_enabled:false};
   try {
-    if(theme==='fufu')fufuReady.value=true;
-    else customPaperLayout.value=true;
+    customPaperLayout.value=true;
     env.prefs.floorDisplay={timestamp:true};
     restoreFloorDisplay();
     expect(env.pu.timestamps_enabled).toBe(false);
@@ -92,6 +90,6 @@ it.each(['fufu','starter'])('keeps %s toggles local and restores native preferen
     expect(floorVisible('timer')).toBe(true);
     expect(env.prefs.floorDisplay).toBeUndefined();
     expect(env.pu.timer_enabled).toBeUndefined();
-  } finally { fufuReady.value=false;customPaperLayout.value=false; }
+  } finally { customPaperLayout.value=false; }
   expect(floorVisible('timestamp')).toBe(false);
 });

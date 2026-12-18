@@ -151,7 +151,7 @@ export function BackgroundGalleryPanel() {
             {!local && <button type="button" class="stm-rsp-link-btn" onClick={() => openNativeDrawerFromSheet('backgrounds')}>
               原生背景 ↗
             </button>}
-            <button type="button" class="stm-ghost-pill primary" disabled={busy} onClick={() => fileRef.current?.click()}>
+            <button data-stn-intent="upload" type="button" class="stm-ghost-pill primary" disabled={busy} onClick={() => fileRef.current?.click()}>
               <i class="fa-solid fa-upload" aria-hidden="true" /> {scope === 'chat' && inChat ? '上传本对话背景' : '上传全局背景'}
             </button>
           </div>
@@ -204,7 +204,7 @@ export function BackgroundGalleryPanel() {
           </div>
         )}
 
-        <div class="stm-bg-toolbar">
+        <div data-stn-part="tools" class="stm-bg-toolbar">
           <SearchField type="search"
             class="text_pole stn-input"
             placeholder={`搜索 ${files.length} 张背景图名称…`}
@@ -302,7 +302,7 @@ export function BackgroundGalleryPanel() {
               >
                 <span class="stm-bg-tile-preview">
                   <img src={bgThumbUrl(file)} alt="" loading="lazy" />
-                  {file !== TRANSPARENT_BG && <button
+                  {file !== TRANSPARENT_BG && <button data-stn-intent="delete" data-stn-part="icon"
                     type="button"
                     class="stm-bg-tile-del"
                     title={`删除背景「${title}」`}

@@ -78,6 +78,10 @@
   .sp-rg-card :is(.stm-bbi-ref-lead,.stm-anchor-ov-main,.stm-anchor-ov-head) > * { min-width: 0; }
   .sp-rg-card .stm-bbi-ref-row { flex-wrap: wrap; }
   .sp-rg-card .stm-bbi-ref-row > :last-child { margin-left: auto; }
+  /* Leave the switch alongside the copy when space permits. Long labels
+     and the extra extract action may wrap naturally on a narrow screen. */
+  .sp-rg-card .stm-bbi-ref-lead { flex: 1 1 170px; }
+  .sp-rg-card .stm-bbi-ref-row > .stn-switch { flex-shrink: 0; }
   .sp-rg-card > .stm-fold-body { display: flex; flex-direction: column; gap: 8px; padding: 0; min-width: 0; }
   .sp-rg-card .sp-two-columns .stn-btn { font-size: 12px; padding-inline: 4px; white-space: normal; }
 

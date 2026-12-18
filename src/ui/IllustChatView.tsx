@@ -173,7 +173,7 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
 
   return (
     <div class="stn-page stn-card-page stm-draw-view">
-      <div class="stm-studio-segbar" role="tablist" aria-label="聊天星绘分区">
+      <div data-stn-part="segments" class="stm-studio-segbar" role="tablist" aria-label="聊天星绘分区">
         <button
           type="button"
           role="tab"
@@ -256,7 +256,7 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
                   <i class="fa-solid fa-pen" aria-hidden="true" /> 手动插图
                 </button>
                 {anyGenerating && (
-                  <button
+                  <button data-stn-intent="stop"
                     type="button"
                     class="stn-btn stn-btn-small stm-stop-btn"
                     title="立即停止当前全部正在进行的生图或重绘任务"
@@ -343,7 +343,7 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
                     <label class="stn-field">
                       <span class="stn-field-head">
                         <span class="stn-field-label">{isGptMode ? '当前视觉画风' : '当前画风预设'}</span>
-                        <button
+                        <button data-stn-intent="save"
                           type="button"
                           class="stn-linkbtn"
                           title="将当前的通道、模型、画风与参数一键保存为生图方案"
@@ -420,7 +420,7 @@ export function IllustChatView({ draft, initialTab = 'draw' }: { draft: DrawDraf
                 <summary><i class="fa-solid fa-sliders" aria-hidden="true" /> 通道与模型快调 <span>{orientLabel}</span></summary>
                 <div class="stm-draw-foldbody">
                   <NaiQuotaBar compact />
-                  <div class="stm-chat-backend-bar" role="tablist" aria-label="切换生图通道">
+                  <div data-stn-part="segments" class="stm-chat-backend-bar" role="tablist" aria-label="切换生图通道">
                     {CHAT_BACKENDS.map((b) => (
                       <button
                         key={b.id}

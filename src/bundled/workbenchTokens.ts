@@ -95,16 +95,18 @@ async function preview(world: boolean, name: string): Promise<Preview> {
 }
 
 export const tokenPanel = `
-  <div class="st-ps-tokens">
-    <button type="button" data-tk-list><small>已启用正文</small><strong></strong><small data-tk-note></small></button>
-    <button type="button" data-tk-next title="按当前聊天和已保存设置预览，不发送给模型"><small>下轮预计 ↻</small><strong>点此预览</strong><small>按当前聊天计算</small></button>
-    <div class="st-ps-tk-foot"><span></span><button type="button" data-tk-rank>Token 明细 ↓</button></div>
+  <div data-stn-part="stats" class="st-ps-tokens">
+    <button type="button" data-stn-action="text" data-tk-list><small>已启用正文</small><strong></strong><small data-tk-note></small></button>
+    <button type="button" data-stn-action="text" data-tk-next title="按当前聊天和已保存设置预览，不发送给模型"><small>下轮预计 ↻</small><strong>点此预览</strong><small>按当前聊天计算</small></button>
+    <div data-stn-part="stats-footer" class="st-ps-tk-foot"><span></span><button type="button" data-stn-action="text" data-tk-rank>Token 明细 ↓</button></div>
   </div>`;
 
 function showRank(panel: HTMLElement, rows: Row[], values: Map<string, Count>, next?: Preview) {
   const dialog = document.createElement('dialog');
+  dialog.setAttribute('data-stn-part', 'dialog');
+  dialog.dataset.stnDialog = 'prompt';
   dialog.className = 'st-ps-tk-dialog';
-  dialog.innerHTML = '<form method="dialog"><b>正文 Token 明细</b><button aria-label="关闭">×</button></form><p></p><button type="button" data-sort></button><div></div>';
+  dialog.innerHTML = '<form method="dialog"><b>正文 Token 明细</b><button data-stn-part="icon" aria-label="关闭">×</button></form><p></p><button type="button" data-stn-part="filter" data-sort></button><div></div>';
   dialog.querySelector('p')!.textContent = '只统计启用的正文，停用条目保留原数。≈ 表示本地估算。排序仅用于查看。' +
     (next?.scanned ? ' 下轮按本书扫描命中的正文估算，最终插入还会受正则和位置影响。' : ' 预设正文不含系统占位槽。下轮按拼装后的来源估算，含宏展开和辅助提示。');
   const sort = dialog.querySelector('button[data-sort]')!;

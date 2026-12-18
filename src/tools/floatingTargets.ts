@@ -125,10 +125,12 @@ export function pickElement(prompt:string,done:(el:HTMLElement|null)=>void,open?
   const cancel=document.createElement('button');
   cancel.type='button';
   const bar=document.createElement('div');
+  bar.dataset.stnPart='float-tools';
   bar.className='stn-scope stm-sel-pill stn-ball-prompt';
   const message=document.createElement('span');
   message.setAttribute('role','status');
   message.textContent=prompt;
+  cancel.dataset.stnAction='tool';
   cancel.className='stn-btn stn-btn-small';
   cancel.textContent='取消捕获';
   bar.append(message,cancel);

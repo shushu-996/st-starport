@@ -24,7 +24,7 @@ export function IllustMobileSheet({ title, children, footer, actions, full, busy
     return () => dialog?.close();
   }, [host]);
   const node = (
-    <dialog data-stn-part="drawer" ref={ref} class={`stn-scope sp-im-sheet ${full ? 'is-full' : ''} ${className}`} aria-label={title}
+    <dialog data-stn-part="drawer" data-stn-frame={full ? 'viewport' : undefined} ref={ref} class={`stn-scope sp-im-sheet ${full ? 'is-full' : ''} ${className}`} aria-label={title}
       onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation(); }}
       onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
       onClick={e => {
@@ -35,13 +35,13 @@ export function IllustMobileSheet({ title, children, footer, actions, full, busy
       <header class="sp-im-hd">
         <strong>{title}</strong>
         {actions}
-        <button class="sp-im-btn icon" type="button" aria-label="关闭" disabled={busy} onClick={onClose}>✕</button>
+        <button data-stn-part="icon" class="sp-im-btn icon" type="button" aria-label="关闭" disabled={busy} onClick={onClose}>✕</button>
       </header>
       <div class="sp-im-body">{children}</div>
       {footer && <footer class="sp-im-ft">{footer}</footer>}
     </dialog>
   );
-  return createPortal(host ? <div ref={backdrop} class="stm-card-local-overlay"
+  return createPortal(host ? <div data-stn-part="overlay" ref={backdrop} class="stm-card-local-overlay"
     onClick={e => { if (!busy && e.currentTarget === e.target) onClose(); }}>{node}</div> : node, host ?? document.body);
 }
 
@@ -51,9 +51,9 @@ export function IllustSheetConfirm({ title, message, label = '删除', onConfirm
 }) {
   return <IllustMobileSheet title={title} onClose={onClose}
     footer={<>
-      <button type="button" class="sp-im-btn" onClick={onClose}>取消</button>
-      <button type="button" class="sp-im-btn danger" onClick={onConfirm}>{label}</button>
+      <button type="button" data-stn-action="secondary" class="sp-im-btn" onClick={onClose}>取消</button>
+      <button type="button" data-stn-action="danger" class="sp-im-btn danger" onClick={onConfirm}>{label}</button>
     </>}>
-    <div class="sp-im-card" style={{overflowWrap:'anywhere'}}>{message}</div>
+    <div data-stn-part="card" class="sp-im-card" style={{overflowWrap:'anywhere'}}>{message}</div>
   </IllustMobileSheet>;
 }

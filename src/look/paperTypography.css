@@ -23,7 +23,7 @@
      .st-ps-desktop-title-in,.st-ps-ed-section-label,.st-ps-desktop-ed-textarea){
      font-size:var(--page-menu)!important
    }
-   & :is(.stm-look-hero-jumps>button.stn-btn,.stm-paper-profiles,.ff-palette-info>span,
+   & :is(.stm-look-hero-jumps>button.stn-btn,.stm-paper-profiles,.stn-paper-palette-info>span,
      .stm-inline-apply-btn,.stm-table-head-acts .stm-ghost-pill,.stm-api-v5-filters select,
      .stn-field select.stn-select,.stm-rsp-grp-trigger,.stm-rsp-sec-left,.stm-home-more .stn-home-btn,
      .stm-sheet-dock-host>.stm-studio-dock>button,.stm-portrait-tiles button,
@@ -33,7 +33,7 @@
      .stm-nb-field>span,.stm-illust-field>span,.sp-v-seg>button,.stm-mem-set-text){
      font-size:var(--page-compact)!important
    }
-   & :is(.stm-look-hero-sub,.stm-paper-info,.ff-palette-info button,.stm-lib-card-count,
+   & :is(.stm-look-hero-sub,.stm-paper-info,.stn-paper-palette-info button,.stm-lib-card-count,
      .stm-lib-subhead,.stm-lib-subhead button,.stm-folder-cnt,.stm-current-credit button span,
      .stm-api-v5-model-line>:is(span,small),.stm-api-v5-active,.stm-api-v5-library-head small,
      .stm-rsp-scope-badge,.stm-rsp-sec-chev,.stn-recent-group h4,.stm-shell-ver,
@@ -48,7 +48,7 @@
    & .st-ps-ed-field input.st-ps-order-input{width:100%!important;max-width:100%!important}
    & .st-ps-tk-row::after{font-size:var(--page-caption)!important}
    & :is(.stm-paper-info,.stm-look-hero-sub,.stm-folder-title,.stm-lib-subhead){line-height:1.4}
-   & :is(.stm-lib-card-head,.stm-lib-card-acts,.stm-table-head-acts,.stm-look-hero-sub,.ff-palette-info,
+   & :is(.stm-lib-card-head,.stm-lib-card-acts,.stm-table-head-acts,.stm-look-hero-sub,.stn-paper-palette-info,
      .st-ps-flat-search,.st-ps-flat-toolbar,.st-ps-tk-foot,.st-ps-ed-card-acts){flex-wrap:wrap}
    & .stm-rsp-grp-trigger{max-width:min(100%,12em)}
    & .stn-look-orbs{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(46px,calc(2.3 * var(--page-caption)))),1fr))}

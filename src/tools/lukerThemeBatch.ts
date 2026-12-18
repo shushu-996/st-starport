@@ -250,6 +250,7 @@ export async function showThemeBatchResult(r: ThemeResult, indexWarning = ''): P
     : '已删除 ' + r.removed.length + ' 套，跳过 ' + r.skipped.size + ' 套，失败或待核对 ' + r.failed.size + ' 套。'
       + (needsReload ? '请刷新酒馆页面。' : '');
   const dialog = document.createElement('dialog');
+  dialog.setAttribute('data-stn-part', 'dialog');
   dialog.id = 'stm-theme-delete-result';
   dialog.setAttribute('aria-labelledby', 'stm-td-title');
   dialog.setAttribute('aria-describedby', 'stm-td-summary');
@@ -258,7 +259,7 @@ export async function showThemeBatchResult(r: ThemeResult, indexWarning = ''): P
     <div class="td-head">
       <svg class="td-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12l5 5L20 6.5"/></svg>
       <strong id="stm-td-title"></strong>
-      <button type="button" class="td-close" aria-label="关闭" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+      <button type="button" class="td-close" data-stn-part="icon" aria-label="关闭" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
     </div>
     <div class="td-body">
       <p id="stm-td-summary"></p>
@@ -266,8 +267,8 @@ export async function showThemeBatchResult(r: ThemeResult, indexWarning = ''): P
       <div id="stm-td-files" hidden></div>
     </div>
     <div class="td-actions">
-      <button type="button" aria-controls="stm-td-files" aria-expanded="false">查看备份</button>
-      <button type="button">知道了</button>
+      <button type="button" data-stn-action="secondary" aria-controls="stm-td-files" aria-expanded="false">查看备份</button>
+      <button type="button" data-stn-action="primary">知道了</button>
     </div>`;
   const get = (s: string) => dialog.querySelector<HTMLElement>(s)!;
   const title = get('#stm-td-title');
@@ -328,7 +329,7 @@ export async function showThemeBatchResult(r: ThemeResult, indexWarning = ''): P
       for (const {name, data} of r.copies) {
         const row = document.createElement('div');
         row.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4"/></svg>
-          <span></span><button type="button">下载<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></button>`;
+          <span></span><button data-stn-intent="download" type="button">下载<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></button>`;
         row.querySelector('span')!.textContent = (!success && removed.has(name) ? '已删除 · ' : '') + name;
         const button = row.querySelector('button')!;
         button.setAttribute('aria-label', '下载「' + name + '」');

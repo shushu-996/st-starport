@@ -27,13 +27,13 @@ export function GroupRail({ title, allLabel, selected, options, onSelect, action
   }, [selected, open]);
 
   return <div class="stm-group-rail" role="group" aria-label={title}>
-    <div class="stm-group-track" ref={track}>
+    <div data-stn-part="segments" class="stm-group-track" ref={track}>
       {[all, ...quick].map(o => <button type="button" key={o.value} title={o.label}
         aria-pressed={selected === o.value} onClick={() => onSelect(selected === o.value ? 'all' : o.value)}>
         <span>{o.label}</span>{o.count !== undefined && <small>{o.count}</small>}
       </button>)}
     </div>
-    <button class="stm-group-more" ref={trigger} type="button" title={title} aria-haspopup="dialog"
+    <button data-stn-part="filter" class="stm-group-more" ref={trigger} type="button" title={title} aria-haspopup="dialog"
       aria-label={title + '，共 ' + options.length + ' 项'} aria-expanded={open} onClick={() => setOpen(true)}>
       <i class="fa-solid fa-list-ul" aria-hidden="true" /><small>{options.length}</small>
     </button>

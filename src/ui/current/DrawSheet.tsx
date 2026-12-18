@@ -24,8 +24,8 @@ export function DrawSheet({ title, onClose, children }: {
   }, []);
   if (!host) return null;
   return createPortal(
-    <div ref={backdrop} class="stm-card-local-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <section class="stm-current-sheet stm-draw-sheet" ref={sheet} role="dialog" aria-label={title} tabIndex={-1}
+    <div data-stn-part="overlay" ref={backdrop} class="stm-card-local-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <section data-stn-part="drawer" class="stm-current-sheet stm-draw-sheet" ref={sheet} role="dialog" aria-label={title} tabIndex={-1}
         onKeyDown={e => {
           if (e.key !== 'Tab') return;
           const elements = e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled])');
@@ -40,7 +40,7 @@ export function DrawSheet({ title, onClose, children }: {
           }
         }}>
         <header><b>{title}</b>
-          <button type="button" class="stm-current-icon" aria-label="关闭" onClick={onClose}><i class="fa-solid fa-xmark" /></button>
+          <button data-stn-part="icon" type="button" class="stm-current-icon" aria-label="关闭" onClick={onClose}><i class="fa-solid fa-xmark" /></button>
         </header>
         {children}
       </section>

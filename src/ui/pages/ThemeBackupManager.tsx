@@ -78,7 +78,7 @@ export function ThemeBackupManager({ close }: { close: () => void }) {
       await loadThemes(true);
     } finally { setBusy(''); lock.current = false; }
   }
-  return <section class="stm-flat-card stm-theme-backups">
+  return <section data-stn-part="card" class="stm-flat-card stm-theme-backups">
     <div class="stmb-head">
       <button type="button" aria-label={batch ? '返回备份管理' : '返回第三方主题'} disabled={!!busy && !!batch} onClick={() => { if (batch) { setBatch(null); setNotice(''); } else close(); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg></button>
       <strong>{batch ? stamp(batch.at) : '备份管理'}</strong>
@@ -98,7 +98,7 @@ export function ThemeBackupManager({ close }: { close: () => void }) {
         const reason = done.has(t.name) ? '已恢复' : status.get(t.name) ?? (disabled ? '已有同名主题，已跳过' : '');
         return <div key={t.name} class="stmb-row">
           <label>
-            <input type="checkbox" aria-label={t.name} disabled={disabled || !!busy} checked={!disabled && picked.has(t.name)} onChange={e => {
+            <input data-stn-part="check" type="checkbox" aria-label={t.name} disabled={disabled || !!busy} checked={!disabled && picked.has(t.name)} onChange={e => {
               const next = new Set(picked);
               if (e.currentTarget.checked) next.add(t.name); else next.delete(t.name);
               select(next);

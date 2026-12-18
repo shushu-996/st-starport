@@ -69,7 +69,7 @@ export function InkWorkbench({ink,canvas,upright,fontKey,onChange,onReset}: Prop
       <Spectrum key={role} label={labels[role]} value={active} onPreview={show} onChange={hex => onChange(role,hex)}/>
       <div class="stm-ink-readout">
         <span>{labels[role]} · 对比度 {ratio.toFixed(1)}∶1 {ratio < 4.5 && '偏低'}</span>
-        {onReset && <button type="button" onClick={() => onReset(role)}>还原此色</button>}
+        {onReset && <button data-stn-intent="reset" type="button" onClick={() => onReset(role)}>还原此色</button>}
       </div>
     </div>
   </div>;

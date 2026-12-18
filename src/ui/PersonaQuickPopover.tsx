@@ -1,3 +1,4 @@
+import { ToolButton } from './common';
 import { SearchField } from './SearchField';
 /**
  * 顶栏右上角人设头像「轻量快切浮层」：
@@ -298,8 +299,8 @@ export function PersonaQuickPopover() {
 
   return (
     <div class="stm-pquick-portal stn-scope">
-      <div class="stm-pquick-scrim" onMouseDown={closePersonaPopover} />
-      <section
+      <div data-stn-part="overlay" class="stm-pquick-scrim" onMouseDown={closePersonaPopover} />
+      <section data-stn-part="dialog"
         ref={cardRef}
         class={`stm-pquick-card ${isNarrow ? 'is-narrow' : ''}`}
         style={posStyle}
@@ -353,38 +354,36 @@ export function PersonaQuickPopover() {
         {/* 默认收起的当前人设设定预览 / 快捷微调抽屉 */}
         {descOpen && curId && (
           <div class="stm-pquick-desc-drawer">
-            <div class="stm-pquick-desc-card">
+            <div data-stn-part="card" class="stm-pquick-desc-card">
               <div class="stm-pquick-desc-head">
                 <span class="stm-pquick-desc-label">当前人设设定</span>
                 {descEditing ? (
-                  <div class="stm-pquick-desc-acts">
-                    <button type="button" class="stm-pquick-desc-cancel" onClick={() => setDescEditing(false)}>
+                  <div data-stn-part="tools" class="stm-pquick-desc-acts">
+                    <button type="button" data-stn-action="text" class="stm-pquick-desc-cancel" onClick={() => setDescEditing(false)}>
                       取消
                     </button>
-                    <button type="button" class="stm-pquick-desc-action" onClick={handleSaveDesc}>
+                    <button data-stn-intent="save" type="button" class="stm-pquick-desc-action" onClick={handleSaveDesc}>
                       保存微调
                     </button>
                   </div>
                 ) : (
-                  <div class="stm-pquick-desc-acts">
-                    <button
-                      type="button"
-                      class="stm-pquick-desc-action"
+                  <div data-stn-part="tools" class="stm-pquick-desc-acts">
+                    <ToolButton class="stm-pquick-desc-action"
                       onClick={() => {
                         closePersonaPopover();
                         openStarPortPersonaWeaver(curId || undefined, 'user');
                       }}
                     >
                       AI 编织
-                    </button>
-                    <button type="button" class="stm-pquick-desc-action" onClick={handleStartEditDesc}>
+                    </ToolButton>
+                    <ToolButton class="stm-pquick-desc-action" onClick={handleStartEditDesc}>
                       快捷微调
-                    </button>
+                    </ToolButton>
                   </div>
                 )}
               </div>
               {descEditing ? (
-                <textarea
+                <textarea data-stn-part="field"
                   class="stm-pquick-desc-textarea"
                   rows={5}
                   value={descDraft}
@@ -426,7 +425,7 @@ export function PersonaQuickPopover() {
         {/* 左侧精简筛选（全部 / 本卡 / 收藏）+ 右侧紧凑「分组 ⌄」下拉 */}
         {(cardBoundSet.size > 0 || hasFav || folders.length > 0) && (
           <div class="stm-pquick-filter-row">
-            <div class="stm-pquick-filters" role="tablist">
+            <div data-stn-part="segments" class="stm-pquick-filters" role="tablist">
               <button
                 type="button"
                 class={groupFilter === 'all' ? 'active' : ''}
@@ -477,8 +476,8 @@ export function PersonaQuickPopover() {
                   </svg>
                 </button>
                 {groupMenuOpen && (
-                  <div class="stm-pquick-grp-menu" role="menu">
-                    <button
+                  <div data-stn-part="menu" class="stm-pquick-grp-menu" role="menu">
+                    <button data-stn-part="menu-item"
                       type="button"
                       role="menuitem"
                       class={groupFilter === 'all' ? 'active' : ''}
@@ -491,7 +490,7 @@ export function PersonaQuickPopover() {
                       <small>{allIds.length}</small>
                     </button>
                     {folders.map((f) => (
-                      <button
+                      <button data-stn-part="menu-item"
                         key={f.topCategory}
                         type="button"
                         role="menuitem"
@@ -514,7 +513,7 @@ export function PersonaQuickPopover() {
 
         {/* 人设超过 6 个时显示紧凑搜索框 */}
         {allIds.length > 6 && (
-          <div class="stm-pquick-search">
+          <div data-stn-part="search-box" class="stm-pquick-search">
             <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
             <SearchField type="search"
               placeholder="搜人设名称或分组…"
@@ -525,13 +524,13 @@ export function PersonaQuickPopover() {
         )}
 
         {/* 纯净秒切列表：只显头像 + 名字 + 极简标记，点一下即换 */}
-        <div class="stm-pquick-list" role="listbox">
+        <div data-stn-part="options" class="stm-pquick-list" role="listbox">
           {filteredIds.map((id) => {
             const active = id === curId;
             const boundHere = cardBoundSet.has(id);
             const subTitle = personaTitle(id);
             return (
-              <button
+              <button data-stn-part="option"
                 key={id}
                 type="button"
                 role="option"
@@ -559,16 +558,16 @@ export function PersonaQuickPopover() {
         {char && (
           <footer class="stm-pquick-foot">
             <span class="stm-pquick-foot-k">点选时</span>
-            <div class="stm-pquick-scope-seg" role="radiogroup" aria-label="切换范围">
+            <div data-stn-part="segments" class="stm-pquick-scope-seg" role="group" aria-label="切换范围">
               {c.getCurrentChatId?.() && (
-                <button type="button" class={scopeMode === 'chat' ? 'active' : ''} onClick={() => setScopeMode('chat')} title="仅锁定在当前这一个聊天存档（推荐，一卡多线互不打架）">
+                <button type="button" aria-pressed={scopeMode === 'chat'} class={scopeMode === 'chat' ? 'active' : ''} onClick={() => setScopeMode('chat')} title="仅锁定在当前这一个聊天存档（推荐，一卡多线互不打架）">
                   锁本档
                 </button>
               )}
-              <button type="button" class={scopeMode === 'switch' ? 'active' : ''} onClick={() => setScopeMode('switch')} title="仅临时切换，不改卡片绑定也不锁死存档">
+              <button type="button" aria-pressed={scopeMode === 'switch'} class={scopeMode === 'switch' ? 'active' : ''} onClick={() => setScopeMode('switch')} title="仅临时切换，不改卡片绑定也不锁死存档">
                 仅切换
               </button>
-              <button type="button" class={scopeMode === 'card' ? 'active' : ''} onClick={() => setScopeMode('card')} title="记为当前角色卡的关联人设">
+              <button type="button" aria-pressed={scopeMode === 'card'} class={scopeMode === 'card' ? 'active' : ''} onClick={() => setScopeMode('card')} title="记为当前角色卡的关联人设">
                 绑本卡
               </button>
             </div>

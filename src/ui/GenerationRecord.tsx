@@ -16,7 +16,7 @@ function Prompt({ title, value }: { title: string; value?: string }) {
   const [copied, setCopied] = useState(false);
   return <>
     <div class="sp-im-between"><strong>{title}</strong>
-      {value && <button type="button" class="sp-im-link" onClick={async () => setCopied(await copyTextToClipboard(value))}>
+      {value && <button data-stn-intent="copy" type="button" class="sp-im-link" onClick={async () => setCopied(await copyTextToClipboard(value))}>
         {copied ? '已复制' : '复制'}
       </button>}
     </div>
@@ -121,7 +121,7 @@ function RecordSheet({ url, item, close }: Props & { close: () => void }) {
   }, []);
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [version, prompt]);
   return createPortal(
-    <dialog ref={ref} class="stn-scope sp-im-sheet sp-gr" aria-label="生成记录"
+    <dialog data-stn-part="dialog" data-stn-frame="viewport" ref={ref} class="stn-scope sp-im-sheet sp-gr" aria-label="生成记录"
       onCancel={e => { e.preventDefault(); e.stopPropagation(); close(); }}
       onClick={e => {
         e.stopPropagation();
@@ -148,7 +148,7 @@ function RecordSheet({ url, item, close }: Props & { close: () => void }) {
           <button type="button" class="sp-im-link" aria-label="收起生成记录" onClick={close}>✕</button>
         </div>
       </div>
-      <div class="sp-im-seg"><button type="button" aria-pressed={!prompt} onClick={() => setPrompt(false)}>生成参数</button>
+      <div data-stn-part="segments" class="sp-im-seg"><button type="button" aria-pressed={!prompt} onClick={() => setPrompt(false)}>生成参数</button>
         <button type="button" aria-pressed={prompt} onClick={() => setPrompt(true)}>提示词</button></div>
       <div ref={scroll} class="sp-gr-body"><Details key={version + ':' + activeUrl} url={activeUrl} shot={shot} prompt={prompt} /></div>
     </dialog>, document.body,

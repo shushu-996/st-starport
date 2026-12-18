@@ -549,21 +549,21 @@ function FloorCatalogModal() {
 
   return (
     <>
-      <div class="stm-catalog-backdrop" onClick={closeFloorCatalog} />
-      <aside class="stm-catalog-sheet stn-scope" role="dialog" aria-label="楼层剧情目录与书签" onClick={(e) => e.stopPropagation()}>
+      <div data-stn-part="overlay" class="stm-catalog-backdrop" onClick={closeFloorCatalog} />
+      <aside data-stn-part="dialog" data-stn-frame="viewport" class="stm-catalog-sheet stn-scope" role="dialog" aria-label="楼层剧情目录与书签" onClick={(e) => e.stopPropagation()}>
         <div class="stm-catalog-head">
           <div class="stm-catalog-title-row">
             <b><i class="fa-solid fa-book-bookmark" aria-hidden="true" /> 剧情目录与书签</b>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <button
                 type="button"
-                class={`stm-pill ${tapPureReadingOn.value ? 'active' : ''}`}
+                data-stn-action="choice" aria-pressed={tapPureReadingOn.value} class={`stm-pill ${tapPureReadingOn.value ? 'active' : ''}`}
                 title="轻点正文进入纯享全屏阅读，再点全部恢复"
                 onClick={() => setTapPureReadingEnabled(!tapPureReadingOn.value)}
               >
                 轻触纯享：{tapPureReadingOn.value ? '开' : '关'}
               </button>
-              <button type="button" class="stn-icon-btn" aria-label="关闭目录" onClick={closeFloorCatalog}>
+              <button data-stn-part="icon" type="button" class="stn-icon-btn" aria-label="关闭目录" onClick={closeFloorCatalog}>
                 <i class="fa-solid fa-xmark" />
               </button>
             </div>
@@ -580,20 +580,20 @@ function FloorCatalogModal() {
             onSearch={setQuery}
           />
 
-          <div class="stm-folder-pills">
-            <button type="button" class={`stm-pill ${filter === 'ai' ? 'active' : ''}`} onClick={() => setFilter('ai')}>
+          <div data-stn-part="segments" class="stm-folder-pills">
+            <button type="button" aria-pressed={filter === 'ai'} class={`stm-pill ${filter === 'ai' ? 'active' : ''}`} onClick={() => setFilter('ai')}>
               仅剧情 ({data.aiCount})
             </button>
-            <button type="button" class={`stm-pill ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>
+            <button type="button" aria-pressed={filter === 'all'} class={`stm-pill ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>
               全部 ({data.totalCount})
             </button>
-            <button type="button" class={`stm-pill ${filter === 'bookmarked' ? 'active' : ''}`} onClick={() => setFilter('bookmarked')}>
+            <button type="button" aria-pressed={filter === 'bookmarked'} class={`stm-pill ${filter === 'bookmarked' ? 'active' : ''}`} onClick={() => setFilter('bookmarked')}>
               ★ 书签 ({data.bookmarkCount})
             </button>
             {latestAiFloor >= 0 && (
               <button
                 type="button"
-                class={`stm-pill ${latestBookmarked ? 'active' : ''}`}
+                aria-pressed={latestBookmarked} class={`stm-pill ${latestBookmarked ? 'active' : ''}`}
                 title="一键把当前最新一楼加入书签并填写备注"
                 onClick={bookmarkLatestFloor}
               >
@@ -609,7 +609,7 @@ function FloorCatalogModal() {
               {filter === 'bookmarked' ? '还没有收藏书签，点右侧星标即可标记关键剧情楼层。' : '没有匹配的楼层记录。'}
             </small>
           ) : data.items.map((it) => (
-            <div key={it.mesId} class={`stm-catalog-item ${it.bookmarked ? 'is-bookmarked' : ''}`}>
+            <div key={it.mesId} data-stn-frame={it.bookmarked ? 'card' : undefined} class={`stm-catalog-item ${it.bookmarked ? 'is-bookmarked' : ''}`}>
               <button type="button" class="stm-catalog-jump" onClick={() => void onJump(it.mesId)}>
                 <div class="stm-catalog-meta">
                   <span class="stm-catalog-floor-tag">#{it.mesId}</span>
@@ -624,11 +624,11 @@ function FloorCatalogModal() {
                 )}
               </button>
 
-              <div class="stm-catalog-acts">
+              <div data-stn-part="tools" class="stm-catalog-acts">
                 {it.bookmarked && (
                   <button
                     type="button"
-                    class="stm-catalog-star"
+                    data-stn-action="tool" class="stm-catalog-star"
                     title="编辑书签备注"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -642,7 +642,7 @@ function FloorCatalogModal() {
                 )}
                 <button
                   type="button"
-                  class={`stm-catalog-star ${it.bookmarked ? 'on' : ''}`}
+                  data-stn-action="choice" aria-pressed={it.bookmarked} class={`stm-catalog-star ${it.bookmarked ? 'on' : ''}`}
                   title={it.bookmarked ? '取消书签' : '加入书签'}
                   onClick={(e) => { e.stopPropagation(); toggleStar(it.mesId); }}
                 >
@@ -653,7 +653,7 @@ function FloorCatalogModal() {
 
               {editingId === it.mesId && (
                 <div style={{ width: '100%', marginTop: '6px', display: 'flex', gap: '6px' }} onClick={(e) => e.stopPropagation()}>
-                  <input
+                  <input data-stn-part="field"
                     class="text_pole"
                     type="text"
                     maxLength={40}
@@ -661,7 +661,7 @@ function FloorCatalogModal() {
                     value={noteDraft}
                     onInput={(e) => setNoteDraft((e.currentTarget as HTMLInputElement).value)}
                   />
-                  <button type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => saveNote(it.mesId)}>保存</button>
+                  <button data-stn-intent="save" type="button" class="stn-btn stn-btn-small stn-btn-primary" onClick={() => saveNote(it.mesId)}>保存</button>
                 </div>
               )}
             </div>

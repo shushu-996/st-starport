@@ -7,28 +7,30 @@ def check_transitions(tab,w,h):
     tab.evaluate("""()=>{lab.setTokensOn(true);lab.setFloorOn(true);lab.setTimestampsOn(true);
       const m=SillyTavern.getContext().chat[0]; m.extra={};m.mes='换一条示例消息';
       lab.refresh();lab.refresh()}""")
-    assert '约' in row.inner_text() and row.locator('[data-paper-field=tokens]').count()==1
+    footer=tab.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--stn-reply-footer').trim()==='on'")
+    token=tab.locator('.stn-reply-stats' if footer else '.stn-mes-meta [data-paper-field=tokens]')
+    assert token.count()==1 and '约' in token.inner_text()
     tab.evaluate("""()=>{const m=SillyTavern.getContext().chat[0];
       m.extra={stn_usage:{output:1583}};m.send_date='2026-12-10 @12h 07m 00s';lab.refresh()}""")
-    assert '1,583 Token' in row.inner_text() and '12:07' in row.inner_text()
+    assert '1,583 Token' in token.inner_text() and '12:07' in row.inner_text()
     try:
         for width,height in [(600,850),(601,850),(768,1024),(1180,820),(1440,900),(1441,900),(390,844)]:
             tab.set_viewport_size({'width':width,'height':height})
             tab.wait_for_timeout(280)
             ready=tab.evaluate('lab.stats()')
-            fufu=tab.evaluate('document.documentElement.hasAttribute("data-stm-fufu")')
+            fufu=tab.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--stn-paper-desktop').trim()==='on'")
             assert ready==(width<=1440 or fufu), '切换宽度失败 '+str(width)
             assert tab.evaluate('document.body.classList.contains("stn-paper-desktop")')==(width>1440 and fufu)
             if ready:
                 tab.evaluate('lab.refresh()')
-                assert tab.locator('[data-paper-field=tokens]:visible').count()==1
+                assert token.count()==1 and token.is_visible()
                 assert tab.locator('#send_textarea').is_visible()
             else:
                 assert not tab.locator('[data-paper-field]').count(), '离开紧凑布局仍保留纸张楼层'
         if not tab.evaluate('lab.ready()'):
             return
         for layout in ('stack','row','center'):
-            tab.evaluate('v=>document.documentElement.dataset.fufuHeader=v',layout)
+            tab.evaluate('v=>document.documentElement.dataset.stnHeader=v',layout)
             assert tab.locator('.stm-save-pill span').first.evaluate("e=>getComputedStyle(e).fontFamily.includes('FufuCloudASoft')&&getComputedStyle(e).fontStyle==='normal'")
     finally:
         tab.set_viewport_size({'width':w,'height':h})
@@ -105,9 +107,10 @@ def check_body_layout(tab):
         panel.locator('[aria-label="'+group+'"] button').filter(has_text=name).evaluate('e=>e.click()')
         tab.wait_for_timeout(100)
     def measure(left,right):
+        tab.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))")
         result=tab.evaluate("""()=>[...document.querySelectorAll('#chat>.mes .mes_block>:is(.mes_text,.TH-streaming)')].slice(0,2).map(n=>{
           const b=n.getBoundingClientRect(),p=n.querySelector('p').getBoundingClientRect();
-          const shift=parseFloat(getComputedStyle(n).getPropertyValue('--ff-scroll-shift'))||0;
+          const shift=parseFloat(getComputedStyle(n).getPropertyValue('--stn-scroll-shift'))||0;
           return [b.width,p.left-b.left,b.right-p.right,shift,n.scrollWidth-n.clientWidth];
         })""")
         assert len(result)==2 and all(w>0 and overflow<2 and
@@ -255,19 +258,19 @@ def check_chat(tab,page):
           row.remove();
           return ok;
         }'''),'罗盘统计未跟正文左边缘对齐或超出屏幕'
-        assert tab.locator('.stm-fufu-zzz').is_visible(),'缺少等待动画'
+        assert tab.locator('.stn-companion-motion').is_visible(),'缺少等待动画'
         form=tab.locator('#send_form')
         poke=tab.get_by_role('button',name='戳醒芙芙')
         assert poke.count()==1
         poke.click()
-        assert form.get_attribute('data-pose')=='wait' and form.get_attribute('data-fufu-awake') is not None
-        assert not tab.locator('.stm-fufu-zzz').is_visible()
+        assert form.get_attribute('data-pose')=='wait' and form.get_attribute('data-stn-reaction') is not None
+        assert not tab.locator('.stn-companion-motion').is_visible()
         poke.click()
-        assert form.get_attribute('data-fufu-awake')=='curious'
+        assert form.get_attribute('data-stn-reaction')=='curious'
         poke.click()
-        assert form.get_attribute('data-fufu-awake')=='startled' and form.get_attribute('data-pose')=='wait'
-        tab.locator('.stm-fufu-zzz').wait_for(state='visible',timeout=2100)
-        assert form.get_attribute('data-fufu-awake') is None
+        assert form.get_attribute('data-stn-reaction')=='startled' and form.get_attribute('data-pose')=='wait'
+        tab.locator('.stn-companion-motion').wait_for(state='visible',timeout=2100)
+        assert form.get_attribute('data-stn-reaction') is None
     if page=='reading':
         assert tab.locator('#chat .mes_text').first.evaluate("e=>getComputedStyle(e).fontSize==='21.5px'"),'字号预览失败'
 
@@ -576,7 +579,22 @@ def check_workbench(tab,page,w):
     assert managed.is_visible(),'工作台未加载'
     if page!='world-select':
         assert managed.locator('.st-ps-tokens').first.evaluate("""e=>{
-           return lab.paperSurface(e) && lab.paperFrame(e)}"""),'统计块没有纸面和钢笔线'
+           if (document.documentElement.dataset.stnControls !== 'shared') return lab.paperSurface(e) && lab.paperFrame(e);
+           const footer=e.querySelector('[data-stn-part=stats-footer]');
+           if (!footer || !footer.offsetHeight || !e.matches('[data-stn-part=stats]')) return false;
+           // A theme may separate the figures with artwork instead of a top border.
+           const ref=document.createElement('div');
+           e.append(ref);
+           try {
+             ref.style.background='var(--stn-ui-stats,var(--page-paper))';
+             const actual=getComputedStyle(e), expected=getComputedStyle(ref);
+             if(actual.backgroundColor!==expected.backgroundColor || actual.backgroundImage!==expected.backgroundImage)return false;
+             ref.style.background='var(--stn-ui-stats-divider,none)';
+             const art=getComputedStyle(ref).backgroundImage, painted=getComputedStyle(footer);
+             return art==='none' ? lab.paperFrame(e)||parseFloat(painted.borderTopWidth)>0 :
+               painted.backgroundImage===art && parseFloat(painted.paddingTop)>0;
+           } finally {ref.remove()}
+        }"""),'统计面板底纸或分隔图未接入主题'
     if w<900:
         assert managed.evaluate("""e=>{
            const a=e.querySelector('.st-ps-flat-toolbar'),b=e.querySelector('.st-ps-mobile-list-card');
@@ -635,18 +653,44 @@ def check_child(tab,page):
     if page=='persona-menu':
         tabs=tab.locator('.stn-menu-scope .stn-tabs')
         tabs.locator('button').last.click()
-        assert tabs.evaluate("""e=>getComputedStyle(e).backgroundImage==='none'&&
-          lab.paperFrame(e.querySelector('[aria-selected=true]'))"""),'选择器分段底色残留'
+        assert tabs.evaluate("""e=>{
+          const selected=e.querySelector('[aria-selected=true]');
+          if(!selected||getComputedStyle(e).backgroundImage!=='none')return false;
+          if(document.documentElement.dataset.stnControls!=='shared')return lab.paperFrame(selected);
+          const probe=document.createElement('span');
+          probe.style.background='var(--page-tab-mark)';
+          e.appendChild(probe);
+          try{
+            const mark=getComputedStyle(probe).backgroundImage;
+            return mark!=='none' && getComputedStyle(selected).backgroundImage===mark &&
+              [...e.querySelectorAll('button[aria-selected=false]')].every(b=>getComputedStyle(b).backgroundImage==='none');
+          }finally{probe.remove()}
+        }"""),'选择器选中标记与主题不一致'
     if page=='dependencies':
         assert tab.locator('.stm-current-rules').first.evaluate("e=>getComputedStyle(e).backgroundImage==='none'&&e.querySelectorAll('.stn-fold').length>=3")
     if page in ('card-world','remarks'):
         control='.stn-book-diff' if page=='card-world' else '.stn-card-sub .stn-pre'
-        assert tab.locator(control).first.evaluate("e=>lab.paperFrame(e)"),'小卡片缺少钢笔描边'
+        assert tab.locator(control).first.evaluate("""e=>{
+            if (document.documentElement.dataset.stnControls!=='shared')return lab.paperFrame(e);
+            const role=e.dataset.stnFrame;
+            if(role!=='focus'&&role!=='card')return false;
+            const probe=document.createElement('div');
+            probe.style.cssText='position:fixed;visibility:hidden;pointer-events:none;border:var(--stn-ui-card-border,0)';
+            const base='var(--stn-ui-card-frame,var(--page-outline))';
+            probe.style.borderImage=role==='focus'?'var(--stn-ui-focus-frame,'+base+')':base;
+            e.append(probe);
+            try {
+              const actual=getComputedStyle(e),expected=getComputedStyle(probe);
+              return actual.borderImageSource===expected.borderImageSource &&
+                     actual.borderImageWidth===expected.borderImageWidth &&
+                     actual.borderTopWidth===expected.borderTopWidth;
+            } finally {probe.remove()}
+        }"""),'小卡片未使用主题指定的外框'
 
 def check_palette(tab):
     # Switch in a single mounted panel to catch persisting brushes or stale state.
     seen=tab.evaluate("""async()=>{
-      const before=document.documentElement.dataset.fufuPaper;
+      const before=document.documentElement.dataset.stnTone;
       const results=[];
       for(const key of ['light','warm','peach','pomegranate','sage','sakura','lilac','seasalt','frost','moonmist','dark','twilight']){
         lab.setPaper(key);

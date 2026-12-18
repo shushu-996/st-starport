@@ -173,8 +173,8 @@ export function ParagraphEditorDialog() {
 
   return (
     <>
-      <div class="stm-para-backdrop" onMouseDown={() => { if (!rewriting && !saving) closeParaEditor(); }} />
-      <section data-stn-part="panel" class="stm-para-sheet stn-scope" role="dialog" aria-label="局部段落精修">
+      <div data-stn-part="overlay" class="stm-para-backdrop" onMouseDown={() => { if (!rewriting && !saving) closeParaEditor(); }} />
+      <section data-stn-part="panel" data-stn-frame="card" class="stm-para-sheet stn-scope" role="dialog" aria-label="局部段落精修">
         <TitleBar
           icon="fa-pen-nib"
           title={`段落精修 · #${st.mesId} ${st.charName || ''}`}
@@ -182,10 +182,10 @@ export function ParagraphEditorDialog() {
           onClose={closeParaEditor}
         />
 
-        <div class="stm-para-toolbar" role="toolbar" aria-label="段落操作栏">
+        <div data-stn-part="tools" class="stm-para-toolbar" role="toolbar" aria-label="段落操作栏">
           <label class="stm-para-trig" title="设置局部精修的触发方式">
             <span>触发</span>
-            <select
+            <select data-stn-part="field"
               value={triggerMode}
               onChange={(e) => changeTrigger((e.currentTarget as HTMLSelectElement).value as ParaEditTrigger)}
             >
@@ -272,7 +272,7 @@ export function ParagraphEditorDialog() {
                     </div>
                   )}
                 </div>
-                <textarea
+                <textarea data-stn-part="field"
                   ref={taRef}
                   class="text_pole stm-para-textarea"
                   rows={5}
@@ -288,11 +288,11 @@ export function ParagraphEditorDialog() {
                 />
               </div>
 
-              <div class="stm-para-ai-box">
+              <div data-stn-frame="card" class="stm-para-ai-box">
                 <div class="stm-para-ai-head">
                   <span><i class="fa-solid fa-wand-magic-sparkles" /> AI 局部重写此段</span>
                   <div class="stm-subapi-bar">
-                    <span class={`stm-subapi-badge ${activeChannelOpt?.isSubApi ? 'is-sub' : 'is-main'}`}>
+                    <span data-stn-part="badge" class={`stm-subapi-badge ${activeChannelOpt?.isSubApi ? 'is-sub' : 'is-main'}`}>
                       {activeChannelOpt?.isSubApi ? '副 API' : '主 API'}
                     </span>
                     <TextChannelPicker options={channelOptions} value={channelId} disabled={rewriting || saving} onPick={next=>{setChannelId(next);setParaEditChannelId(next);}} />
@@ -317,7 +317,7 @@ export function ParagraphEditorDialog() {
                     <button
                       key={d.label}
                       type="button"
-                      class="stm-para-chip"
+                      data-stn-action="choice" class="stm-para-chip"
                       disabled={rewriting || saving}
                       title={d.prompt}
                       onClick={() => {
@@ -330,7 +330,7 @@ export function ParagraphEditorDialog() {
                   ))}
                 </div>
                 <div class="stm-para-ai-row">
-                  <input
+                  <input data-stn-part="field"
                     type="text"
                     class="text_pole stn-input"
                     placeholder="可填微调要求（如：语气再冷淡点 / 改成动作描写），留空直接换一版…"
@@ -345,7 +345,7 @@ export function ParagraphEditorDialog() {
                     }}
                   />
                   {rewriting ? (
-                    <button
+                    <button data-stn-intent="stop"
                       type="button"
                       class="stn-btn stn-btn-danger stm-para-ai-btn"
                       onClick={cancelRewrite}
@@ -368,7 +368,7 @@ export function ParagraphEditorDialog() {
               </div>
 
               <div class="stm-para-foot">
-                <button
+                <button data-stn-intent="delete"
                   type="button"
                   class="stn-btn stn-btn-small stn-btn-danger"
                   disabled={rewriting || saving}
@@ -378,7 +378,7 @@ export function ParagraphEditorDialog() {
                 </button>
                 <div class="stm-para-foot-right">
                   {draft !== origSlice && (
-                    <button
+                    <button data-stn-intent="reset"
                       type="button"
                       class="stn-btn stn-btn-small stn-btn-quiet"
                       disabled={rewriting || saving}
@@ -395,7 +395,7 @@ export function ParagraphEditorDialog() {
                   >
                     取消
                   </button>
-                  <button
+                  <button data-stn-intent="save"
                     type="button"
                     class="stn-btn stn-btn-primary"
                     disabled={rewriting || saving}

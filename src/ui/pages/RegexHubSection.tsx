@@ -61,6 +61,7 @@ import {
   RspStatusBar,
   useRspToggleFeedback,
   type GroupOption,
+  RspBatchCheck,
 } from './rspShared';
 
 const SCOPE_BADGE: Record<RegexScope, string> = {
@@ -150,7 +151,7 @@ function RegexEditModal({
           <div class="stm-rsp-ed-foot">
             <div class="stm-rsp-ed-left">
               {allowDuplicate && onDuplicate && (
-                <button
+                <button data-stn-intent="copy"
                   type="button"
                   class="stm-rsp-btn soft"
                   disabled={saving}
@@ -159,7 +160,7 @@ function RegexEditModal({
                   复制
                 </button>
               )}
-              <button
+              <button data-stn-intent="delete"
                 type="button"
                 class="stm-rsp-btn danger"
                 disabled={saving}
@@ -168,7 +169,7 @@ function RegexEditModal({
                 删除
               </button>
             </div>
-            <button type="button" class="stm-rsp-btn primary" disabled={saving} onClick={() => void submit()}>
+            <button data-stn-intent="save" type="button" class="stm-rsp-btn primary" disabled={saving} onClick={() => void submit()}>
               {saving ? '保存中…' : '保存'}
             </button>
           </div>
@@ -300,17 +301,7 @@ function AutoGroupPreviewModal({
           const on = checkedSet.has(p.rule.id);
           return (
             <div key={p.rule.id} class="stm-rsp-auto-row" onClick={() => toggle(p.rule.id)}>
-              <button
-                type="button"
-                class={`stm-rsp-chk ${on ? 'on' : ''}`}
-                aria-pressed={on}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggle(p.rule.id);
-                }}
-              >
-                {on ? '✓' : ''}
-              </button>
+              <RspBatchCheck checked={on} label={`勾选 ${p.rule.name}`} onChange={() => toggle(p.rule.id)} />
               <span class="stm-rsp-row-title" style={{ flex: 1 }}>
                 {p.rule.name}
               </span>
@@ -350,7 +341,7 @@ function MigrateTargetModal({
   return (
     <RspModal title={`迁移 ${count} 条全局正则到…`} onClose={onClose}>
       <p class="stm-rsp-modal-tip">迁入后自动开启目标的正则运行权限，并支持 15 秒内点击通知撤销。</p>
-      <div class="stm-rsp-scope-seg" style={{ marginBottom: '8px' }}>
+      <div data-stn-part="segments" class="stm-rsp-scope-seg" style={{ marginBottom: '8px' }}>
         <button type="button" class={kind === 'card' ? 'on' : ''} onClick={() => setKind('card')}>
           角色卡 ({chars.length})
         </button>
@@ -553,7 +544,7 @@ export function SubRegexManagerModal({
           >
             {sortMode ? '完成排序' : '排序'}
           </button>
-          <button
+          <button data-stn-intent="create"
             type="button"
             class="stm-rsp-btn primary"
             disabled={loading || loadFailed || busy}
@@ -582,7 +573,7 @@ export function SubRegexManagerModal({
                   </div>
                   {sortMode ? (
                     <span class="stm-rsp-sort-pair">
-                      <button
+                      <button data-stn-intent="move" data-stn-part="icon" data-stn-action="tool"
                         type="button"
                         class="stm-rsp-sort-btn"
                         aria-label="上移"
@@ -591,7 +582,7 @@ export function SubRegexManagerModal({
                       >
                         ↑
                       </button>
-                      <button
+                      <button data-stn-intent="move" data-stn-part="icon" data-stn-action="tool"
                         type="button"
                         class="stm-rsp-sort-btn"
                         aria-label="下移"
@@ -1016,15 +1007,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
     return (
       <div key={key} ref={local || globalOnly || it.scope !== 'global' ? undefined : drawerRowRef('regex', 'global', '', it.id)} class={`stm-rsp-row ${it.enabled ? '' : 'dim'} ${change?.leaving ? 'is-leaving' : ''}`}>
         {batchMode && (
-          <button
-            type="button"
-            class={`stm-rsp-chk ${picked ? 'on' : ''}`}
-            aria-label={`勾选 ${it.name}`}
-            aria-pressed={picked}
-            onClick={() => togglePick(key)}
-          >
-            {picked ? '✓' : ''}
-          </button>
+          <RspBatchCheck checked={picked} label={`勾选 ${it.name}`} onChange={() => togglePick(key)} />
         )}
         <div
           class="stm-rsp-row-main"
@@ -1041,7 +1024,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
         </div>
         {batchMode ? (
           <span class="stm-rsp-sort-pair">
-            <button
+            <button data-stn-intent="move" data-stn-part="icon" data-stn-action="tool"
               type="button"
               class="stm-rsp-sort-btn"
               aria-label="上移"
@@ -1050,7 +1033,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
             >
               ↑
             </button>
-            <button
+            <button data-stn-intent="move" data-stn-part="icon" data-stn-action="tool"
               type="button"
               class="stm-rsp-sort-btn"
               aria-label="下移"
@@ -1069,12 +1052,12 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
 
   return (
     <>
-      <section class="stm-rsp-card">
+      <section data-stn-part="card" class="stm-rsp-card">
         <div class="stm-rsp-card-head">
           <div class="stm-rsp-card-title">
             <strong>正则规则</strong>
           </div>
-          <div class="stm-rsp-head-acts">
+          <div data-stn-part="tools" class="stm-rsp-head-acts">
             <RspSearchBtn
               active={searchOpen || Boolean(q)}
               title="搜索正则"
@@ -1083,7 +1066,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
                 else setSearchOpen((v) => !v);
               }}
             />
-            <button
+            <button data-stn-intent="organize"
               type="button"
               class={`stm-rsp-btn ${batchMode ? 'primary' : 'soft'}`}
               disabled={loading || !items.length}
@@ -1096,7 +1079,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
             </button>
             <RuleImportButton kind="正则" targets={importTargets}
               disabled={loading || loadError || batchBusy || feedback.rows.size > 0} />
-            <button
+            <button data-stn-intent="create"
               type="button"
               class="stm-rsp-btn primary"
               disabled={loading || loadError}
@@ -1127,7 +1110,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
         )}
 
         <div class="stm-rsp-filter-row">
-          <div class="stm-rsp-scope-seg" role="tablist" aria-label="正则来源筛选">
+          <div data-stn-part="segments" class="stm-rsp-scope-seg" role="tablist" aria-label="正则来源筛选">
             {SCOPE_TABS.filter(tab => !globalOnly || tab.id === 'global').map((tab) => (
               <button
                 key={tab.id}
@@ -1146,7 +1129,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
             ))}
           </div>
           {showGroupFilter && (
-            <button
+            <button data-stn-part="filter"
               type="button"
               class={`stm-rsp-grp-trigger ${groupFilter !== 'ALL' ? 'on' : ''}`}
               onClick={() => setGroupPickerOpen(true)}
@@ -1158,12 +1141,12 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
         </div>
 
         {batchMode && (
-          <div class="stm-rsp-batch-top">
+          <div data-stn-part="tools" data-stn-frame="none" class="stm-rsp-batch-top">
             <span>已选 {pickedItems.length} 条</span>
             <button type="button" class="stm-rsp-link-btn" disabled={batchBusy || !shown.length} onClick={()=>toggleSectionPick(shown)}>
               {isSectionAllPicked(shown)?'取消全选':groupFilter==='ALL'?'全选当前':'全选本组'}
             </button>
-            <div class="stm-rsp-head-acts">
+            <div data-stn-part="tools" class="stm-rsp-head-acts">
               <button type="button" class="stm-rsp-link-btn" onClick={() => setAutoGroupOpen(true)}>
                 ✨ 一键分组
               </button>
@@ -1247,8 +1230,8 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
         )}
 
         {batchMode && (
-          <div class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作正则">
-            <button type="button" class="stm-rsp-btn soft" disabled={batchBusy || !pickedItems.length}
+          <div data-stn-part="action-dock" class="stm-rsp-batch-dock" role="toolbar" aria-label="批量操作正则">
+            <button data-stn-intent="export" type="button" class="stm-rsp-btn soft" disabled={batchBusy || !pickedItems.length}
               onClick={() => void exportBatch('正则', pickedItems.map(it => ({name:it.name, groups:it.scope==='global' && it.group ? [it.group]:[], read:()=>toNativeRegexPayload(it)})))}>导出</button>
             <button type="button" class="stm-rsp-btn soft" disabled={batchBusy} onClick={() => void batchSetEnabled(true)}>
               启用
@@ -1286,7 +1269,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
             >
               迁移
             </button>
-            <button type="button" class="stm-rsp-btn danger" disabled={batchBusy} onClick={() => void batchDelete()}>
+            <button data-stn-intent="delete" type="button" class="stm-rsp-btn danger" disabled={batchBusy} onClick={() => void batchDelete()}>
               删除
             </button>
           </div>

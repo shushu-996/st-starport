@@ -48,7 +48,7 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
 
   if (strip) return <div class="sp-balance">
     <header><b>实时额度</b>{tierLabel && <small>{tierLabel}</small>}
-      <button type="button" disabled={!ready || loading} onClick={()=>void refreshNaiSubscriptionQuota({quiet:false})}>{loading?'查询中…':'↻ 查询'}</button>
+      <button data-stn-intent="refresh" data-stn-action="tool" type="button" disabled={!ready || loading} onClick={()=>void refreshNaiSubscriptionQuota({quiet:false})}>{loading?'查询中…':'↻ 查询'}</button>
     </header>
     {problem || route}
     <div>
@@ -96,7 +96,7 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
           )}
         </div>
 
-        <button
+        <button data-stn-intent="refresh" data-stn-part="icon"
           type="button"
           class="stn-iconbtn stm-nai-q-refresh"
           disabled={loading}
@@ -112,14 +112,14 @@ export function NaiQuotaBar({ compact = false, strip = false }: { compact?: bool
   }
 
   return (
-    <div class="stm-nai-quota-card">
+    <div data-stn-part="card" class="stm-nai-quota-card">
       <div class="stm-nai-quota-head">
         <div class="stm-nai-quota-title">
           <i class="fa-solid fa-bolt" aria-hidden="true" />
           <strong>NovelAI 实时额度与生图花费</strong>
           {tierLabel && <span class="stm-nai-tier-badge">{tierLabel}</span>}
         </div>
-        <button
+        <button data-stn-intent="refresh"
           type="button"
           class="stn-btn stn-btn-small"
           disabled={!ready || loading}

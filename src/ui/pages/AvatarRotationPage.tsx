@@ -152,13 +152,13 @@ export function AvatarRotationWorkspace({ target, name, title, avatarUrl }: {
       ) : <>
         <button type="button" class="stn-btn stn-btn-small" disabled={uploading || !images.length}
           onClick={() => { setStatus(''); setManaging(true); }}>管理</button>
-        <button type="button" class="stn-btn stn-btn-small" disabled={uploading || !avatarUrl || hasOriginal}
+        <button data-stn-intent="add" type="button" class="stn-btn stn-btn-small" disabled={uploading || !avatarUrl || hasOriginal}
           onClick={() => void addCurrentAvatar()}>{hasOriginal ? '已加入当前头像' : '加入当前头像'}</button>
         <button type="button" class="stn-btn stn-btn-small" disabled={images.length < 2} onClick={() => {
           update({ images: shuffleRotationImages(avatarRotation(target).images), mode: 'ordered' });
           setStatus('已打乱列表，按新顺序循环');
         }}>打乱顺序</button>
-        <button type="button" class="stn-btn stn-btn-primary stn-btn-small" disabled={uploading} onClick={() => fileInput.current?.click()}>添加图片</button>
+        <button data-stn-intent="add" type="button" class="stn-btn stn-btn-primary stn-btn-small" disabled={uploading} onClick={() => fileInput.current?.click()}>添加图片</button>
         <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(event) => {
           const input = event.currentTarget;
           const files = Array.from(input.files ?? []);
@@ -176,12 +176,12 @@ export function AvatarRotationWorkspace({ target, name, title, avatarUrl }: {
                 onClick={() => setSelection(allSelected ? new Set() : new Set(images.map((image) => image.path)))}>{allSelected ? '取消全选' : '全选'}</button>}
           </div>
           {!placement && <div class="stn-avatar-bulk-actions">
-            <button type="button" class="stn-btn stn-btn-small stn-danger" disabled={!selected.size || confirming}
+            <button data-stn-intent="remove" type="button" class="stn-btn stn-btn-small stn-danger" disabled={!selected.size || confirming}
               onClick={() => void removeSelected()}>{allSelected ? '清空轮换池' : '移除所选'}</button>
-            <button type="button" class="stn-btn stn-btn-small" disabled={!selected.size || allSelected || confirming} onClick={() => applyPlacement('first')}>移到最前</button>
-            <button type="button" class="stn-btn stn-btn-small" disabled={!selected.size || allSelected || confirming} onClick={() => applyPlacement('last')}>移到最后</button>
-            <button type="button" class="stn-btn stn-btn-small" disabled={!selected.size || allSelected || confirming} onClick={() => setPlacement('before')}>移到某图前</button>
-            <button type="button" class="stn-btn stn-btn-small" disabled={!selected.size || allSelected || confirming} onClick={() => setPlacement('after')}>移到某图后</button>
+            <button data-stn-intent="move" type="button" class="stn-btn stn-btn-small" disabled={!selected.size || allSelected || confirming} onClick={() => applyPlacement('first')}>移到最前</button>
+            <button data-stn-intent="move" type="button" class="stn-btn stn-btn-small" disabled={!selected.size || allSelected || confirming} onClick={() => applyPlacement('last')}>移到最后</button>
+            <button data-stn-intent="move" type="button" class="stn-btn stn-btn-small" disabled={!selected.size || allSelected || confirming} onClick={() => setPlacement('before')}>移到某图前</button>
+            <button data-stn-intent="move" type="button" class="stn-btn stn-btn-small" disabled={!selected.size || allSelected || confirming} onClick={() => setPlacement('after')}>移到某图后</button>
           </div>}
         </div>}
         {!!images.length && <ul class="stn-avatar-rotation-grid" aria-label="头像顺序">
@@ -222,7 +222,7 @@ export function AvatarRotationWorkspace({ target, name, title, avatarUrl }: {
               {!managing && <div class="stn-avatar-rotation-actions">
                 <button type="button" class="stn-btn stn-btn-small" aria-label={`上移 ${image.name}`} disabled={index === 0} onClick={() => move(image.path, index - 1)}>↑</button>
                 <button type="button" class="stn-btn stn-btn-small" aria-label={`下移 ${image.name}`} disabled={index === images.length - 1} onClick={() => move(image.path, index + 1)}>↓</button>
-                <button type="button" class="stn-btn stn-btn-small" aria-label={`从轮换移除 ${image.name}`} onClick={() => {
+                <button data-stn-intent="remove" type="button" class="stn-btn stn-btn-small" aria-label={`从轮换移除 ${image.name}`} onClick={() => {
                   update({ images: avatarRotation(target).images.filter((entry) => entry.path !== image.path) });
                 }}>移除</button>
               </div>}

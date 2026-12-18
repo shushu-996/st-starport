@@ -5,7 +5,7 @@ import { scheduleRefreshEnv } from '../../tools/env/env';
 import { globalValue, profileOf } from '../../tools/env/setup';
 import { personaIds } from '../../st/personas';
 import { PresetParamsView } from './PresetParamsView';
-import { cardLocalDraftConflict, registerCardLocalGuard, useCardLocal, type CardLocalView } from './CardLocalNav';
+import { cardLocalDraftConflict, confirmDiscard, registerCardLocalGuard, useCardLocal, type CardLocalView } from './CardLocalNav';
 
 type Resource = Extract<CardLocalView, { kind: 'preset' | 'world' | 'personas' }>;
 
@@ -46,7 +46,7 @@ function Slot({ kind, name, stitch }: { kind: Resource['kind']; name: string; st
         if (!alive || !slot.isConnected || occupied('stm_pw_wardrobe_modal')) return;
         if (name && !personaIds().includes(name)) { setStatus('这个人设已经不在衣柜里了。'); return; }
         release = registerCardLocalGuard(() => !m.hasInlineWardrobeDraft()
-          || window.confirm('人设还有改动没保存。要放弃这些改动并离开吗？'));
+          || confirmDiscard('人设'));
         unmount = () => {
           if (slot.querySelector('#stm_pw_wardrobe_modal')) m.unmountInlineWardrobe();
         };
@@ -107,7 +107,7 @@ export function CardLocalWorkbench({ view, info }: { view: Resource; info?: Card
   if (info && !info.isCurrent && !name) return <p class="stn-muted">这张卡没有指定{view.kind === 'world' ? '世界书' : '预设'}，请先选择。</p>;
   const preset = view.kind === 'preset';
   return <>
-    <div class="stn-tabs" role="tablist" aria-label={preset ? '预设' : '世界书'}>
+    <div data-stn-part="segments" class="stn-tabs" role="tablist" aria-label={preset ? '预设' : '世界书'}>
       <button role="tab" type="button" class={tab === 'manage' ? 'active' : ''} aria-selected={tab === 'manage'} onClick={() => setTab('manage')}>排序管理</button>
       <button role="tab" type="button" class={tab === 'stitch' ? 'active' : ''} aria-selected={tab === 'stitch'} onClick={() => setTab('stitch')}>缝合</button>
       {preset && <button role="tab" type="button" class={tab === 'params' ? 'active' : ''} aria-selected={tab === 'params'} onClick={() => setTab('params')}>生成参数</button>}

@@ -215,7 +215,7 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
             <Icon id={id} />{compassItems[id]}
           </button>)}
       </div>
-      <button type="button" class="sp-edit" onClick={() => setMode('edit')}><Icon id="edit"/>编辑</button>
+      <button type="button" data-stn-action="tool" class="sp-edit" onClick={() => setMode('edit')}><Icon id="edit"/>编辑</button>
       <button type="button" hidden data-compass-back onClick={close}>收起</button>
     </nav>}
     {mode === 'edit' && <Editor selected={prefs.items} available={available}
@@ -243,14 +243,14 @@ function Editor({ selected, available, done }: {
     onClick={e => { if (e.target === e.currentTarget) done(); }}>
     <div class="sp-edit-wrap">
       <header>
-        <button type="button" data-compass-back onClick={() => done()}>取消</button>
+        <button type="button" data-stn-action="tool" data-compass-back onClick={() => done()}>取消</button>
         <strong>编辑快捷入口</strong>
-        <button type="button" onClick={() => done(draft)}>完成</button>
+        <button data-stn-intent="save" type="button" onClick={() => done(draft)}>完成</button>
       </header>
       <div class="sp-edit-scroll">
         <div class="sp-section"><b>已添加 <small>{draft.length}</small></b>拖动右侧调整顺序</div>
         {draft.map((id, i) => <div key={id} class={'sp-entry' + (drop === i ? ' sp-drop' : '')} data-row={i}>
-          <button type="button" class="sp-minus" aria-label={'移除' + compassItems[id]}
+          <button type="button" data-stn-action="tool" class="sp-minus" aria-label={'移除' + compassItems[id]}
             onClick={() => setDraft(draft.filter(key => key !== id))}><span>−</span></button>
           <Icon id={id} />{compassItems[id]}{!available.includes(id) && <small>仅三栏</small>}
           <button type="button" class="sp-grip" aria-label={'排序' + compassItems[id]} title="拖动或按上下键排序"
@@ -298,7 +298,7 @@ function Editor({ selected, available, done }: {
             onClick={() => setDraft([...draft, id])}><Icon id={id}/>{compassItems[id]}<span>+</span></button>)}
         </div>
         {!choices.length && <div class="sp-section">{q.trim() ? '没有匹配的入口' : '已全部添加'}</div>}
-        <button type="button" class="sp-reset" onClick={() => { setDraft([...defaultItems]); setQ(''); }}>恢复默认顺序和入口</button>
+        <button data-stn-intent="reset" type="button" class="sp-reset" onClick={() => { setDraft([...defaultItems]); setQ(''); }}>恢复默认顺序和入口</button>
       </div>
     </div>
   </dialog>;

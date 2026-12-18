@@ -1,6 +1,6 @@
 import { withGroupIndex, type ArchiveEntry } from '../core/archiveGroups';
 import type { ExportFormat } from '../ui/exportFormat';
-import {expandFufu} from '../look/fufuAssets';
+import {expandLegacyPaper} from '../look/legacyPaper';
 /** Export saved Tavern themes only. No application, overrides, profile metadata or theme previews. */
 import { sanitizeDownloadStem } from '../core/downloadName';
 import { detectJson } from '../core/importKind';
@@ -64,7 +64,7 @@ async function portable(raw: unknown, name: string, builtin = false) {
     if (!data.custom_css.trim()) throw Error();
   }
   for (const field of ['_summary','source','builtin','builtin_stylesheet']) delete data[field];
-  if(typeof data.custom_css==='string')data.custom_css=expandFufu(data.custom_css);
+  if(typeof data.custom_css==='string')data.custom_css=expandLegacyPaper(data.custom_css);
   return encodeTheme(data);
 }
 

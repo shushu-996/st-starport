@@ -1,10 +1,10 @@
 // Geometry-only fallback. The host adds a second flex surface inside each
 // card. Keep this before the plugin styles so the theme owns the paper.
-messages=>{
+export default messages=>{
   const style=document.createElement('style');
   style.textContent=`
-    #toast-container.lab-deck {position:fixed;inset:60px 0 auto;display:grid;gap:8px;
-      width:min(320px,100vw - 20px);margin:auto;z-index:2147483646}
+    #toast-container.lab-deck {position:fixed;inset:76px 0 auto;display:grid;gap:8px;
+      width:min(360px,100vw - 24px);margin:auto;z-index:2147483646}
     .lab-deck>.toast {position:relative;width:100%;box-sizing:border-box;color:white;background:#171717}
     .lab-deck .luker-toast-surface {display:flex;align-items:flex-start;gap:9px;padding:12px}
     .lab-deck .luker-toast-icon {width:18px;flex:none;text-align:center;margin-top:1px}

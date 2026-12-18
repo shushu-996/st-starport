@@ -16,7 +16,8 @@
     &:focus-visible{outline:1px dashed var(--page-accent);outline-offset:-1px}
    }
   }
-  & :is([data-stn-part=segments],.stm-sheet-dock-host,.stm-studio-dock,.stm-sub-tabs,.stm-api-subtabs-row,
+  /* Legacy .stn-tabs keep the framed choice in paperTemplate. Shared themes opt into the segment mark in paperRoles. */
+  & :is([data-stn-part=segments]:where(:not(.stn-tabs)),.stm-sheet-dock-host,.stm-studio-dock,.stm-sub-tabs,.stm-api-subtabs-row,
     .stm-ft-tabs,.stm-resource-tabs,.stm-scope-tabs,.stm-looks-segments,
     .stm-studio-segbar,.stm-backend-segbar,.stm-prompt-mod-seg,.stm-style-src-pills,.stm-style-view-seg,
     .stm-filter-chips,.stm-data-seg,.stm-pquick-filters,.stm-pw-mode-seg,.stm-cl-script-scopes,.sp-rg-tabs,
@@ -39,7 +40,7 @@
     }
    }
   }
-  & :is([data-stn-part=segments],.stm-ft-tabs,.stm-mem-mseg,.mem-instruction-keys,.mem-jump-tabs,.sp-director-tabs,
+  & :is([data-stn-part=segments]:where(:not(.stn-tabs)),.stm-ft-tabs,.stm-mem-mseg,.mem-instruction-keys,.mem-jump-tabs,.sp-director-tabs,
     .stm-sub-tabs,.stm-vibe-groups,.sp-backends,.stm-backend-segbar,.stm-studio-segbar,.stm-prompt-mod-seg,.sp-vibe-search [role=group]){
    background:none!important;box-shadow:none!important;
    &>button:not(.danger,[role=switch]){
@@ -73,8 +74,9 @@
      artwork for each state. The default outline and tick use currentColor. */
   & :is(.stn-panel,.stn-scope,.stn-sheet,.stn-menu,.stm-drawer-sheet,.st-ps-flat-popover,.st-ps-window,
      .sp-im-sheet,.sp-bb,.stm-api-v5-dialog,.stm-modal-card,.stm-mem-root,.mem-window,.mem-mini,
+     [data-stn-part=dialog],[data-stn-part=menu],[data-stn-part=drawer],
      #current_chat_tools_panel,#top-settings-holder .drawer-content,.popup:not(.transparent_dialogue_popup))
-    input[type=checkbox]:not([role=switch],.stn-switch input,.stm-plugin-slot #stm_settings input,.del_checkbox,[hidden]){
+    input[type=checkbox]:not([role=switch],.stn-switch input,.stm-plugin-slot *,.mes_text *,[data-stn-native],[data-stn-native] *,.del_checkbox,[hidden]){
    appearance:none!important;-webkit-appearance:none!important;
    position:relative;box-sizing:border-box;flex:none;
    width:19px!important;height:19px!important;min-height:0!important;padding:0!important;
@@ -85,21 +87,16 @@
    &::before,&::after{
     position:absolute;inset:0;content:""!important;width:100%!important;height:100%!important;
     pointer-events:none;transform:none!important;clip-path:none!important;box-shadow:none!important;
-    background:transparent!important;transition:none;box-sizing:border-box;
+    background:var(--page-check-bg,transparent)!important;transition:none;box-sizing:border-box;
    }
    &::before{color:var(--page-sub);border:1.5px solid currentColor;border-radius:5px}
    &::after{
     color:var(--page-accent);opacity:0;
-    background:linear-gradient(currentColor,currentColor) center/100% 100% no-repeat!important;
-    clip-path:polygon(18% 49%,27% 40%,43% 59%,80% 19%,89% 28%,43% 79%)!important;
+    background:var(--stn-check-art,linear-gradient(currentColor,currentColor) center/100% 100% no-repeat)!important;
+    clip-path:var(--page-check-tick,polygon(18% 49%,27% 40%,43% 59%,80% 19%,89% 28%,43% 79%))!important;
    }
    &:is(:checked,:indeterminate)::before{color:var(--page-accent)}
    &:is(:checked,:indeterminate)::after{opacity:1}
-   &:where([data-stm-fufu] *){
-    &::before{background:var(--ff-paper-check) center/contain no-repeat!important;border:0}
-    &:is(:checked,:indeterminate)::before{background-image:var(--ff-paper-checked)!important}
-    &::after{background:var(--ff-paper-tick) center/contain no-repeat!important;clip-path:none!important}
-   }
    &:indeterminate::after{background:var(--page-accent)!important;clip-path:none!important;inset:45% 24%;width:52%!important;height:11%!important;border-radius:2px}
    &:disabled{opacity:.48;cursor:not-allowed}
    @media(forced-colors:active){
@@ -272,7 +269,8 @@
    & :is(.stm-mem-action,.mem-list-row,.mem-action,.mem-jump-row,.mem-model-row,.mem-person-results button,.stm-mem-row-main,.stm-mem-link-btn){
     -webkit-tap-highlight-color:transparent;
     &:is(:hover,:active):not(.mem-warning,:disabled){
-     color:var(--page-accent)!important;background:none!important;
+     color:var(--page-accent)!important;
+     &:not([data-stn-controls=shared] [data-stn-part=option]){background:none!important}
     }
     @media(prefers-reduced-motion:no-preference){
      & :is(.mem-symbol,.mem-initial){transition:translate .14s,scale .14s}
@@ -308,7 +306,7 @@
    & :is(.stm-mem-inj-slot.is-warn,.stm-mem-pill.is-warn-chip,.mem-exclusion-notice){
     color:light-dark(#8f5415,#f1c77c);border:1px dashed currentColor;border-image:none
    }
-   & :is(.mem-primary,.stn-btn-primary:not(.danger)){
+   & :is(.mem-primary,.stn-btn-primary:not(.danger)):not([data-stn-action],[data-stn-intent]){
     font-family:var(--page-type)!important;text-shadow:none!important;box-shadow:none!important;
     color:var(--page-ink)!important;background:var(--page-control)!important;
     border:1px solid var(--page-rule)!important;border-image:var(--page-focus-outline)!important;
@@ -331,32 +329,3 @@
    background:var(--page-control)!important;border:1px dashed var(--page-rule);color:var(--page-accent);
   }
  }
-
-/* 芙芙的文字操作只换墨色，按下也不铺底。触屏松手后仍可能命中 :hover。
-   不动选中笔迹、纸面主按钮、危险操作、色板和消息里的角色 HTML。 */
-html[data-stm-fufu][data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop) {
-  --stn-press-surface:var(--page-control);
-  --stn-writer-hover:transparent;
-  & :is(.stn-panel,.stn-sheet,.stn-scope,.stm-drawer-sheet,.stn-left,.stn-nav,.stn-nav-phone,
-         .stn-home-gallery,.stm-home-gallery,.stn-menu,.stn-float-menu,.stn-action-pop,.stm-gtab-drawer)
-    :is([data-stn-action=text],.stm-text-btn,.stm-inline-apply-btn,.stm-rsp-link-btn,.stn-ver,
-        .stn-nav-who,.stm-rsp-sec-bar,.stm-rsp-picker-item,.stm-appearance-fold>summary,
-        details.stm-fold>summary,.stn-menu-opt,.stm-overflow-item,.stn-tag-row,.stn-float-menu button,
-        .stn-action-pop [role=menuitem],.stn-home-btn:not(:has(.fa-dice-five)),.stn-home-select,
-        .stn-linkitem-main,.stn-linkitem-more,.stm-navb-search-item,.stn-picker-back,.stn-row-edit):not(
-        :disabled,[aria-disabled=true],.cur,.current,.on,.active,.is-active,.is-selected,
-        [aria-pressed=true],[aria-current=page],[aria-selected=true],[aria-expanded=true],
-        .danger,.is-danger,.primary,.is-primary,.stn-btn-primary,[data-stn-action=primary],.mes_text *) {
-    background:none!important;box-shadow:none!important;filter:none!important;
-    -webkit-tap-highlight-color:transparent;transition-property:color,opacity!important;
-    &:is(:hover,:active){color:var(--page-accent)!important}
-    &:focus-visible{outline:1px dashed var(--page-accent);outline-offset:1px}
-  }
-  /* Keep the warning ink on destructive text commands. */
-  & .st-ps-flat-btn.is-danger:not(:disabled):is(:hover,:active) {
-    background:none!important;box-shadow:none!important;
-  }
-  & #send_form #stn-composer-entry:is(:hover,:active) {
-    filter:none!important;box-shadow:none!important;color:var(--page-accent)!important;
-  }
-}

@@ -3,9 +3,10 @@
  * 电脑上贴着按钮往下弹（fixed 定位，不会被滚动的列表裁掉）；手机上从底部弹出，顶上写是谁的菜单，最下面「取消」。
  * 点外面、按 Esc 关掉。
  */
-import { isPhone } from './Menu';
+import { isPhone, type CommandIntent } from './Menu';
 
 export interface FloatMenuItem {
+  intent?: CommandIntent;
   label: string;
   icon: string;
   run: () => void | Promise<void>;
@@ -17,14 +18,17 @@ let closeOpen: (() => void) | null = null;
 export function openFloatMenu(anchor: HTMLElement, title: string, items: FloatMenuItem[], rootClass?: string): void {
   closeOpen?.();
   const menu = document.createElement('div');
+  menu.dataset.stnPart = 'menu';
   menu.setAttribute('role', 'menu');
   menu.setAttribute('aria-label', title);
   const list = document.createElement('div');
   for (const it of items) {
     const b = document.createElement('button');
     b.type = 'button';
+    b.dataset.stnPart = 'menu-item';
     b.setAttribute('role', 'menuitem');
-    if (it.danger) b.className = 'danger';
+    if (it.intent) b.dataset.stnIntent = it.intent;
+    if (it.danger) { b.className = 'danger'; b.dataset.stnAction = 'danger'; }
     b.innerHTML = `<i class="fa-solid ${it.icon} fa-fw"></i> `;
     b.append(it.label);
     b.addEventListener('click', (e) => {
@@ -37,6 +41,7 @@ export function openFloatMenu(anchor: HTMLElement, title: string, items: FloatMe
   let root: HTMLElement;
   if (isPhone()) {
     root = document.createElement('div');
+    root.dataset.stnPart = 'overlay';
     root.className = 'stn-asheet-wrap stn-float-asheet';
     menu.className = 'stn-asheet';
     // 标题和选项是一张卡，中间不留空（和 Menu 组件一样）
@@ -47,6 +52,7 @@ export function openFloatMenu(anchor: HTMLElement, title: string, items: FloatMe
     list.className = 'stn-asheet-items';
     const cancel = document.createElement('button');
     cancel.type = 'button';
+    cancel.dataset.stnAction = 'text';
     cancel.className = 'stn-asheet-cancel';
     cancel.textContent = '取消';
     cancel.addEventListener('click', (e) => { e.stopPropagation(); close(); });

@@ -105,8 +105,8 @@ export function RspModal({
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div ref={backdrop} class={`stn-scope stm-rsp-backdrop${host ? ' stm-card-local-overlay' : ''}`} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div
+    <div data-stn-part="overlay" ref={backdrop} class={`stn-scope stm-rsp-backdrop${host ? ' stm-card-local-overlay' : ''}`} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div data-stn-part="dialog"
         class={`stm-rsp-modal ${wide ? 'is-wide' : ''}`}
         role="dialog"
         aria-modal="true"
@@ -118,7 +118,7 @@ export function RspModal({
       >
         <div class="stm-rsp-modal-head">
           <strong>{title}</strong>
-          <button type="button" class="stm-rsp-close" aria-label="关闭" onClick={onClose}>
+          <button data-stn-part="icon" type="button" class="stm-rsp-close" aria-label="关闭" onClick={onClose}>
             ×
           </button>
         </div>
@@ -213,7 +213,7 @@ export function RspSearchBtn({
   title?: string;
 }) {
   return (
-    <button
+    <button data-stn-part="icon"
       type="button"
       class={`stm-rsp-srch-ico ${active ? 'on' : ''}`}
       aria-expanded={active}
@@ -249,7 +249,7 @@ export function RspStatusBar({
 }) {
   return (
     <div
-      class={`stm-rsp-sec-bar ${active ? 'is-active' : ''}`}
+      data-stn-part="fold-trigger" class={`stm-rsp-sec-bar ${active ? 'is-active' : ''}`}
       role="button"
       tabIndex={0}
       aria-expanded={open}
@@ -269,7 +269,7 @@ export function RspStatusBar({
         {batchPick && count > 0 && (
           <button
             type="button"
-            class="stm-rsp-sec-pick"
+            data-stn-action="tool" class="stm-rsp-sec-pick"
             onClick={(e) => {
               e.stopPropagation();
               batchPick.onToggleSelect();
@@ -342,7 +342,7 @@ export function RspGroupPickerModal({
             autoFocus
           />
           {allowCreate && cleanNew && !exactExists && (
-            <button
+            <button data-stn-intent="create"
               type="button"
               class="stm-rsp-btn primary"
               onClick={() => {
@@ -355,11 +355,11 @@ export function RspGroupPickerModal({
           )}
         </div>
       )}
-      <div class="stm-rsp-picker-list">
+      <div data-stn-part="options" class="stm-rsp-picker-list">
         {allOption && !qKey && (
           <button
             type="button"
-            class={`stm-rsp-picker-item ${selected === allOption.value ? 'on' : ''}`}
+            data-stn-part="option" class={`stm-rsp-picker-item ${selected === allOption.value ? 'on' : ''}`}
             onClick={() => {
               onSelect(allOption.value);
               onClose();
@@ -372,7 +372,7 @@ export function RspGroupPickerModal({
         {emptyOption && !qKey && (
           <button
             type="button"
-            class={`stm-rsp-picker-item ${selected === emptyOption.value ? 'on' : ''}`}
+            data-stn-part="option" class={`stm-rsp-picker-item ${selected === emptyOption.value ? 'on' : ''}`}
             onClick={() => {
               onSelect(emptyOption.value);
               onClose();
@@ -386,7 +386,7 @@ export function RspGroupPickerModal({
           <button
             key={opt.value}
             type="button"
-            class={`stm-rsp-picker-item ${selected === opt.value ? 'on' : ''}`}
+            data-stn-part="option" class={`stm-rsp-picker-item ${selected === opt.value ? 'on' : ''}`}
             onClick={() => {
               onSelect(opt.value);
               onClose();
@@ -404,4 +404,17 @@ export function RspGroupPickerModal({
       </div>
     </RspModal>
   );
+}
+
+
+// Shared selectable row control. Keep the 18px footprint and native button
+// keyboard handling in rule, script, extension and grouping views.
+export function RspBatchCheck({checked,label,onChange}: {
+  checked: boolean; label: string; onChange: () => void;
+}) {
+  return <button type="button" role="checkbox" data-stn-part="check" data-stn-compact="" aria-checked={checked}
+    aria-label={label} class={'stm-rsp-chk' + (checked ? ' on' : '')}
+    onClick={event => { event.stopPropagation(); onChange(); }}>
+    <span data-stn-part="check-indicator" aria-hidden="true">{checked ? '✓' : ''}</span>
+  </button>;
 }

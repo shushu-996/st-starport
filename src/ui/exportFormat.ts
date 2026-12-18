@@ -3,6 +3,7 @@ export type ExportFormat = 'json'|'zip';
 export function chooseExport(label:string,count:number):Promise<ExportFormat|null> {
   return new Promise(resolve=>{
     const dialog=document.createElement('dialog');
+    dialog.setAttribute('data-stn-part', 'dialog');
     dialog.className='stn-scope stm-api-v5-dialog stn-export-choice';
     dialog.setAttribute('aria-label','选择导出格式');
     const panel=document.createElement('div');
@@ -15,6 +16,8 @@ export function chooseExport(label:string,count:number):Promise<ExportFormat|nul
       const button=document.createElement('button');
       button.type='button';
       button.className='stn-btn';
+      button.dataset.stnPart='option';
+      button.dataset.stnIntent='export';
       const heading=document.createElement('b');
       heading.textContent=title;
       const detail=document.createElement('small');
@@ -32,6 +35,7 @@ export function chooseExport(label:string,count:number):Promise<ExportFormat|nul
     const cancel=document.createElement('button');
     cancel.type='button';
     cancel.className='stn-linkbtn';
+    cancel.dataset.stnAction='text';
     cancel.textContent='取消';
     cancel.onclick=()=>done(null);
     panel.append(cancel);

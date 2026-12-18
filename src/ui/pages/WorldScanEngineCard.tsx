@@ -136,10 +136,10 @@ export function WorldScanEngineCard() {
   const summary = formatWorldEngineSummary(eng);
 
   return (
-    <section class={`stm-flat-card stm-weng-card ${open ? 'is-open' : ''}`}>
+    <section data-stn-part="card" class={`stm-flat-card stm-weng-card ${open ? 'is-open' : ''}`}>
       <button
         type="button"
-        class="stm-weng-head"
+        data-stn-part="fold-trigger" class="stm-weng-head"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
@@ -179,7 +179,7 @@ export function WorldScanEngineCard() {
           </div>
 
           <div class="stm-weng-grid-2">
-            <label class="stm-weng-num-cell">
+            <label data-stn-frame="none" class="stm-weng-num-cell">
               <span>扫描深度（楼）</span>
               <input
                 type="number"
@@ -189,7 +189,7 @@ export function WorldScanEngineCard() {
                 onInput={(e) => updateNum('depth', 'world_info_depth', (e.currentTarget as HTMLInputElement).value, { min: 0, max: 100 })}
               />
             </label>
-            <label class="stm-weng-num-cell">
+            <label data-stn-frame="none" class="stm-weng-num-cell">
               <span>最大递归步数（0=不限）</span>
               <input
                 type="number"
@@ -200,7 +200,7 @@ export function WorldScanEngineCard() {
                 onInput={(e) => updateNum('maxRecursionSteps', 'world_info_max_recursion_steps', (e.currentTarget as HTMLInputElement).value, { min: 0, max: 99 })}
               />
             </label>
-            <label class="stm-weng-num-cell">
+            <label data-stn-frame="none" class="stm-weng-num-cell">
               <span>上下文预算 (%)</span>
               <input
                 type="number"
@@ -210,7 +210,7 @@ export function WorldScanEngineCard() {
                 onInput={(e) => updateNum('budgetPercent', 'world_info_budget', (e.currentTarget as HTMLInputElement).value, { min: 0, max: 100 })}
               />
             </label>
-            <label class="stm-weng-num-cell">
+            <label data-stn-frame="none" class="stm-weng-num-cell">
               <span>Token 上限（0=不限）</span>
               <input
                 type="number"
@@ -228,7 +228,7 @@ export function WorldScanEngineCard() {
 
           <div class="stm-weng-strategy-row">
             <span class="stm-weng-sub-label">插入策略</span>
-            <div class="stm-weng-seg" role="radiogroup" aria-label="世界书插入策略">
+            <div data-stn-part="segments" class="stm-weng-seg" role="radiogroup" aria-label="世界书插入策略">
               {INSERTION_STRATEGIES.map((opt) => (
                 <button
                   key={opt.value}

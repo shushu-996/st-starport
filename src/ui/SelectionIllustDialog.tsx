@@ -376,9 +376,9 @@ export function SelectionIllustDialog() {
   const quickAddRoster = rosterEntries.filter((r) => !presentNamesLower.has(r.name.trim().toLowerCase())).slice(0, 6);
 
   const toolbar = (
-    <div class="stm-sel-illust-toolbar" role="toolbar" aria-label="拆词渠道与张数设置">
+    <div data-stn-part="tools" class="stm-sel-illust-toolbar" role="toolbar" aria-label="拆词渠道与张数设置">
       <div class="stm-subapi-bar">
-        <span class={`stm-subapi-badge ${activeChannelOpt?.isSubApi ? 'is-sub' : 'is-main'}`}>
+        <span data-stn-part="badge" class={`stm-subapi-badge ${activeChannelOpt?.isSubApi ? 'is-sub' : 'is-main'}`}>
           {activeChannelOpt?.isSubApi ? '副 API' : '主 API'}
         </span>
         <TextChannelPicker options={channelOptions} value={savedChannelId} disabled={loading} onPick={next=>updateIllustConfig({selectionChannelId:next})} />
@@ -401,7 +401,7 @@ export function SelectionIllustDialog() {
       <div class="stm-sel-illust-toolbar-right">
         {!mobile && <label class="stm-para-trig" title="切换本次划线生图的导演分镜构图风格（切换后自动按新模式重新拆词）">
           <span>分镜</span>
-          <select
+          <select data-stn-part="field"
             value={selectedModeId}
             disabled={loading}
             onChange={(e) => {
@@ -417,13 +417,13 @@ export function SelectionIllustDialog() {
         </label>}
 
         {isMultiSegments ? (
-          <span class="stm-sel-multi-badge" title="同一楼多段一对一模式：单次调用同步拆解出全部选中段落的生图 Tag">
+          <span data-stn-part="badge" class="stm-sel-multi-badge" title="同一楼多段一对一模式：单次调用同步拆解出全部选中段落的生图 Tag">
             <i class="fa-solid fa-layer-group" /> {segments.length} 段一对一
           </span>
         ) : (
           <label class="stm-para-trig" title="将所选文字拆解为几张不同机位的画面">
             <span>张数</span>
-            <select
+            <select data-stn-part="field"
               value={String(shotCount)}
               disabled={loading}
               onChange={(e) => {
@@ -441,7 +441,7 @@ export function SelectionIllustDialog() {
         )}
 
         <label class="stm-sel-illust-pref" title="取消勾选后，下次点「划线生图」将跳过此预览窗直接出图（可在星绘顶栏随时重开）">
-          <input
+          <input data-stn-part="check"
             type="checkbox"
             checked={cfg.selectionPreviewMode !== false}
             onChange={(e) => {
@@ -496,9 +496,9 @@ export function SelectionIllustDialog() {
             </div>
 
             {pickerOpen && floorParagraphs.length > 0 && (
-              <div class="stm-sel-para-picker">
+              <div data-stn-part="subsection" class="stm-sel-para-picker">
                 <div class="stm-sel-para-picker-head">
-                  <label><input type="checkbox" checked={merge} onChange={e=>setMerge(e.currentTarget.checked)} /> 相邻段合成一张</label>
+                  <label><input data-stn-part="check" type="checkbox" checked={merge} onChange={e=>setMerge(e.currentTarget.checked)} /> 相邻段合成一张</label>
                   <button
                     type="button"
                     class="stn-btn stn-btn-small stn-btn-primary"
@@ -526,7 +526,7 @@ export function SelectionIllustDialog() {
                     const checked = pickerChecked.includes(pIdx);
                     return (
                       <label key={pIdx} class={`stm-sel-para-opt ${checked ? 'is-checked' : ''}`}>
-                        <input
+                        <input data-stn-part="check"
                           type="checkbox"
                           checked={checked}
                           onChange={() => {
@@ -557,7 +557,7 @@ export function SelectionIllustDialog() {
             )}
 
             {isMultiSegments && (
-              <div class="stm-sel-seg-bar" role="tablist" aria-label="已选多段原文">
+              <div data-stn-part="segments" class="stm-sel-seg-bar" role="tablist" aria-label="已选多段原文">
                 {segments.map((seg, sIdx) => {
                   const preview = seg.text.replace(/\s+/g, ' ').trim();
                   return (
@@ -572,7 +572,7 @@ export function SelectionIllustDialog() {
                         <span>{preview.length > 14 ? `${preview.slice(0, 14)}…` : preview}</span>
                       </button>
                       {segments.length > 1 && !loading && (
-                        <button
+                        <button data-stn-intent="remove" data-stn-part="icon"
                           type="button"
                           class="stm-sel-seg-del"
                           aria-label={`移除片段 ${sIdx + 1}`}
@@ -605,7 +605,7 @@ export function SelectionIllustDialog() {
           </div>
   </>);
   const refinement = (<>
-          <div class="stm-para-ai-box">
+          <div data-stn-frame="card" class="stm-para-ai-box">
             <div class="stm-para-ai-head">
               <span><i class="fa-solid fa-wand-magic-sparkles" /> 让副 API 调整镜头与画面词（不耗生图点数）</span>
               {!mobile && drafts.length > 0 && !loading && (
@@ -624,7 +624,7 @@ export function SelectionIllustDialog() {
                 <button
                   key={d.label}
                   type="button"
-                  class="stm-para-chip"
+                  data-stn-action="choice" class="stm-para-chip"
                   disabled={loading}
                   title={d.prompt}
                   onClick={() => {
@@ -637,7 +637,7 @@ export function SelectionIllustDialog() {
               ))}
             </div>
             <div class="stm-para-ai-row">
-              <input
+              <input data-stn-part="field"
                 type="text"
                 class="text_pole stn-input"
                 placeholder="输入修改想法（如：改成仰视镜头、加上夜雨霓虹反光），留空直接换一版…"
@@ -652,7 +652,7 @@ export function SelectionIllustDialog() {
                 }}
               />
               {loading ? (
-                <button
+                <button data-stn-intent="stop"
                   type="button"
                   class="stn-btn stn-btn-danger stm-para-ai-btn"
                   onClick={cancelRequest}
@@ -693,7 +693,7 @@ export function SelectionIllustDialog() {
             <div class="stm-sel-illust-err">
               <span><i class="fa-solid fa-circle-exclamation" /> {errMsg}</span>
               <div class="stm-sel-illust-err-acts">
-                <button type="button" class="stn-btn stn-btn-small" onClick={() => { void runDraftGen({ keepExistingForRefine: false }); }}>
+                <button data-stn-intent="retry" type="button" class="stn-btn stn-btn-small" onClick={() => { void runDraftGen({ keepExistingForRefine: false }); }}>
                   重试拆词
                 </button>
                 {drafts.length === 0 && (
@@ -717,7 +717,7 @@ export function SelectionIllustDialog() {
           {activePlan && (
             <div class="stm-sel-illust-editor">
               <div class="stm-sel-illust-tabs">
-                <div class="stm-sel-illust-tab-list" role="tablist">
+                <div data-stn-part="segments" class="stm-sel-illust-tab-list" role="tablist">
                   {drafts.map((d, idx) => (
                     <button
                       key={idx}
@@ -734,7 +734,7 @@ export function SelectionIllustDialog() {
                 </div>
                 <div class="stm-sel-illust-tab-acts">
                   {!isMultiSegments && drafts.length < 4 && (
-                    <button
+                    <button data-stn-intent="create"
                       type="button"
                       class="stm-subapi-cfg-btn"
                       title="复制当前画面并新增一个分镜槽位（最多 4 张）"
@@ -754,7 +754,7 @@ export function SelectionIllustDialog() {
                     </button>
                   )}
                   {!isMultiSegments && drafts.length > 1 && (
-                    <button
+                    <button data-stn-intent="remove"
                       type="button"
                       class="stm-subapi-cfg-btn is-danger"
                       title="移除当前这张分镜"
@@ -774,7 +774,7 @@ export function SelectionIllustDialog() {
               <div class="stm-sel-illust-grid">
                 <label class="stm-sel-field">
                   <span>画面简述（中文备忘）</span>
-                  <input
+                  <input data-stn-part="field"
                     type="text"
                     class="text_pole stn-input"
                     value={activePlan.captionZh || ''}
@@ -785,7 +785,7 @@ export function SelectionIllustDialog() {
 
                 <label class="stm-sel-field">
                   <span>画幅方向</span>
-                  <select
+                  <select data-stn-part="field"
                     class="text_pole stn-select"
                     value={activePlan.orientation || ''}
                     onChange={(e) => {
@@ -801,7 +801,7 @@ export function SelectionIllustDialog() {
 
                 <label class="stm-sel-field">
                   <span>出镜构成</span>
-                  <select
+                  <select data-stn-part="field"
                     class="text_pole stn-select"
                     value={activePlan.cast}
                     onChange={(e) => {
@@ -822,10 +822,10 @@ export function SelectionIllustDialog() {
               </div>
 
               {activePlan.cast !== 'scenery' && (
-                <div class="stm-sel-chars-box">
+                <div data-stn-part="subsection" class="stm-sel-chars-box">
                   <div class="stm-sel-chars-head">
                     <span>出场人物与神态动作（自动匹配角色库锁脸）</span>
-                    <button
+                    <button data-stn-intent="create"
                       type="button"
                       class="stm-subapi-cfg-btn"
                       onClick={() => {
@@ -841,10 +841,10 @@ export function SelectionIllustDialog() {
                     <div class="stm-sel-roster-picks">
                       <small>点选加入在场角色：</small>
                       {quickAddRoster.map((r) => (
-                        <button
+                        <button data-stn-intent="add"
                           key={r.id}
                           type="button"
-                          class="stm-para-chip"
+                          data-stn-action="choice" class="stm-para-chip"
                           onClick={() => {
                             const nextChars = [...presentList, { name: r.name, dynamicTags: 'looking at viewer' }];
                             patchPresentCharacters(nextChars, {
@@ -862,7 +862,7 @@ export function SelectionIllustDialog() {
                     <div class="stm-sel-char-rows">
                       {presentList.map((ch, idx) => (
                         <div key={idx} class="stm-sel-char-row">
-                          <input
+                          <input data-stn-part="field"
                             type="text"
                             class="text_pole stn-input stm-sel-char-name"
                             placeholder="角色真名"
@@ -873,7 +873,7 @@ export function SelectionIllustDialog() {
                               patchPresentCharacters(next);
                             }}
                           />
-                          <input
+                          <input data-stn-part="field"
                             type="text"
                             class="text_pole stn-input stm-sel-char-tags"
                             placeholder="本幕神态、动作、临时着装（英文 Tag，逗号分隔）"
@@ -889,7 +889,7 @@ export function SelectionIllustDialog() {
                               patchPresentCharacters(next);
                             }}
                           />
-                          <button
+                          <button data-stn-intent="remove" data-stn-part="icon"
                             type="button"
                             class="stm-sel-char-del"
                             title="从本张画面移除此人物"
@@ -907,7 +907,7 @@ export function SelectionIllustDialog() {
                     <div class="stm-sel-illust-grid two-col">
                       <label class="stm-sel-field">
                         <span>角色动态神态与动作词</span>
-                        <input
+                        <input data-stn-part="field"
                           type="text"
                           class="text_pole stn-input"
                           value={activePlan.charDynamicTags || ''}
@@ -930,7 +930,7 @@ export function SelectionIllustDialog() {
                       {(activePlan.cast === 'both' || activePlan.cast === 'user') && (
                         <label class="stm-sel-field">
                           <span>玩家主控动态动作词</span>
-                          <input
+                          <input data-stn-part="field"
                             type="text"
                             class="text_pole stn-input"
                             value={activePlan.userDynamicTags || ''}
@@ -959,7 +959,7 @@ export function SelectionIllustDialog() {
               <div class="stm-sel-illust-grid two-col">
                 <label class="stm-sel-field">
                   <span>构图机位与互动标签（英文 Tag）</span>
-                  <textarea
+                  <textarea data-stn-part="field"
                     class="text_pole stm-sel-textarea"
                     rows={2}
                     value={activePlan.interactionTags || ''}
@@ -970,7 +970,7 @@ export function SelectionIllustDialog() {
 
                 <label class="stm-sel-field">
                   <span>环境背景与光影氛围（英文 Tag）</span>
-                  <textarea
+                  <textarea data-stn-part="field"
                     class="text_pole stm-sel-textarea"
                     rows={2}
                     value={activePlan.sceneTags || ''}
@@ -982,7 +982,7 @@ export function SelectionIllustDialog() {
 
               <label class="stm-sel-field">
                 <span>英文自然语言画面补充（NAI V4 / 对话式生图增强，选填）</span>
-                <input
+                <input data-stn-part="field"
                   type="text"
                   class="text_pole stn-input"
                   value={activePlan.nlSummary || ''}
@@ -995,7 +995,7 @@ export function SelectionIllustDialog() {
                 <details class="stm-sel-illust-preview">
                   <summary>
                     <span>查看最终合成提示词（已自动拼入当前画师串与角色库锁脸词）</span>
-                    <button
+                    <button data-stn-intent="copy"
                       type="button"
                       class="stm-subapi-cfg-btn"
                       onClick={(e) => {
@@ -1008,7 +1008,7 @@ export function SelectionIllustDialog() {
                     </button>
                   </summary>
                   {assembledPreview.sceneChoice && <small>{assembledPreview.sceneChoice.adult ? 'NSFW' : 'SFW'} · {assembledPreview.sceneChoice.backend} · {assembledPreview.sceneChoice.model} · {assembledPreview.sceneChoice.styleName}</small>}
-                  <div class="stm-sel-preview-box">
+                  <div data-stn-part="subsection" class="stm-sel-preview-box">
                     {assembledPreview.characterPrompts.length > 0 ? (
                       <>
                         <div>
@@ -1035,7 +1035,7 @@ export function SelectionIllustDialog() {
   </>);
   const copyActions = (<>
           <div class="stm-para-foot-left">
-            <button
+            <button data-stn-intent="copy"
               type="button"
               class="stn-btn stn-btn-small stn-btn-quiet"
               disabled={!activePlan}
@@ -1044,7 +1044,7 @@ export function SelectionIllustDialog() {
               <i class="fa-solid fa-copy" /> {drafts.length > 1 ? `复制画面 ${activeIdx + 1} 词` : '仅复制生图词'}
             </button>
             {drafts.length > 1 && (
-              <button
+              <button data-stn-intent="copy"
                 type="button"
                 class="stn-btn stn-btn-small"
                 onClick={() => { void copyAllPrompts(); }}
@@ -1098,25 +1098,25 @@ export function SelectionIllustDialog() {
           立即按此提示词出图{drafts.length>1?`（${drafts.length} 张）`:''}
         </button>
       </>}>
-      <div class="sp-im-card">
+      <div data-stn-part="card" class="sp-im-card">
         <div class="sp-im-between"><b>选中剧情片段</b>
           <button type="button" class="sp-im-link" disabled={loading} onClick={handleReturnToChatSelectMore}>继续加选</button>
         </div>
         <div class="sp-im-selection-quote">{activeSegment?.text || st.selectedText}</div>
         {drafts.length>1 && <div class="sp-im-chips" aria-label="切换分镜">
-          {drafts.map((_,idx)=><button type="button" key={idx} class="sp-im-chip" aria-pressed={idx===activeIdx}
+          {drafts.map((_,idx)=><button type="button" key={idx} data-stn-action="choice" class="sp-im-chip" aria-pressed={idx===activeIdx}
             onClick={()=>setActiveIdx(idx)}>画面 {idx+1}</button>)}
         </div>}
       </div>
-      <div class="sp-im-card">
+      <div data-stn-part="card" class="sp-im-card">
         <div class="sp-im-between"><b class="sp-im-card-title">导演拆词结果</b>
-          <button class="sp-im-link" type="button" onClick={()=>loading?cancelRequest():void runDraftGen({keepExistingForRefine:false})}>
+          <button data-stn-intent={loading ? 'stop' : undefined} class="sp-im-link" type="button" onClick={()=>loading?cancelRequest():void runDraftGen({keepExistingForRefine:false})}>
             {loading?'停止拆词':'重新拆词'}
           </button>
         </div>
         {status}
         {activePlan && <>
-          <textarea class="sp-im-input" aria-label="导演拆词结果" disabled={loading}
+          <textarea data-stn-part="field" class="sp-im-input" aria-label="导演拆词结果" disabled={loading}
             value={mobileText?.plan===activePlan?mobileText.text:prompt} onInput={e=>editPrompt(e.currentTarget.value)}/>
           <div class="sp-im-between"><b>出镜角色 ({onScreen.length})</b>
             <button class="sp-im-link" type="button" disabled={loading} aria-expanded={choosingCast}
@@ -1125,13 +1125,13 @@ export function SelectionIllustDialog() {
           {choosingCast && <div class="sp-im-chips">
             {[...people].map(([key,name])=>{
               const selected = onScreen.some(c=>c.name.trim().toLowerCase()===key);
-              return <button type="button" class="sp-im-chip" key={key} aria-pressed={selected} disabled={loading}
+              return <button type="button" data-stn-action="choice" class="sp-im-chip" key={key} aria-pressed={selected} disabled={loading}
                 onClick={()=>togglePerson(name,selected)}><span>{selected?'✓ ':''}{name}</span></button>;
             })}
           </div>}
         </>}
         <label class="sp-im-field">本次分镜模式
-          <select class="sp-im-input" value={selectedModeId} disabled={loading} onChange={e=>{
+          <select data-stn-part="field" class="sp-im-input" value={selectedModeId} disabled={loading} onChange={e=>{
             const nextMode=e.currentTarget.value;
             setSelectedModeId(nextMode);
             void runDraftGen({overrideModeId:nextMode,keepExistingForRefine:false});
@@ -1156,8 +1156,8 @@ export function SelectionIllustDialog() {
 
   return (
     <>
-      <div class="stm-para-backdrop" onMouseDown={() => { if (!loading) handleClose(); }} />
-      <section data-stn-part="panel" class="stm-para-sheet stm-sel-illust-sheet stn-scope" role="dialog" aria-label="划线生词微调">
+      <div data-stn-part="overlay" class="stm-para-backdrop" onMouseDown={() => { if (!loading) handleClose(); }} />
+      <section data-stn-part="panel" data-stn-frame="card" class="stm-para-sheet stm-sel-illust-sheet stn-scope" role="dialog" aria-label="划线生词微调">
         <TitleBar
           icon="fa-palette"
           title={`划线生词微调 · #${st.mesId + 1} ${st.charName || ''}`}

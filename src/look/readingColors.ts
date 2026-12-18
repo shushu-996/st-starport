@@ -3,22 +3,21 @@ import { readingInks, validInks, wallpaperInk, type ReadingPatch } from '../core
 import type { TypographyConfig } from '../core/themeCssScan';
 import { quoteColor } from '../core/quote';
 import { hasWallpaper } from './bgShade';
-import { paperId, papers } from './fufuPalette';
+import { paperReading, paperPalette, paperTone, mountedPapers } from './paperLayout';
 import { activePaletteKey, syncThemeColors, currentStTheme, effectiveLookId, LOOKS, lookShown, quoteId, quoteLookKind, themeTick } from './look';
-import { fufuActive } from './storePolicy';
 
 export const readingContext = computed(() => {
   void themeTick.value;
   const built = lookShown();
-  const paper = !built && fufuActive.value;
-  const id = paper ? paperId.value : effectiveLookId();
+  const paper = !built && paperReading.value;
+  const id = paper ? paperTone.value : effectiveLookId();
   const look = LOOKS.find(l => l.id === id) ?? LOOKS[0];
   const photo = built && hasWallpaper.value;
   const theme = built ? '' : currentStTheme();
   const key = activePaletteKey();
-  const label = built ? look.label + (photo ? ' · 背景图' : '') : paper ? '芙芙 · ' + look.label : theme || '酒馆默认';
-  const canvas = photo ? '#202633' : paper ? papers[id].paper : look.preview.canvas;
-  const defaults = photo && !look.dark ? wallpaperInk : readingInks[id];
+  const label = built ? look.label + (photo ? ' · 背景图' : '') : paper ? paperPalette.value + ' · ' + look.label : theme || '酒馆默认';
+  const canvas = photo ? '#202633' : paper ? (mountedPapers.value[id]?.paper || look.preview.canvas) : look.preview.canvas;
+  const defaults = photo && !look.dark ? wallpaperInk : paper ? (mountedPapers.value[id]?.reading ?? readingInks[id]) : readingInks[id];
   return { key, label, theme, built, paper, photo, canvas, defaults, id };
 });
 

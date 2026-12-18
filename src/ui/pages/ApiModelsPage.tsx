@@ -119,7 +119,7 @@ function ModelPicker({ target, onClose, onUse, saving }: {
         </select>
       </label>}
       <ApiSearch value={query} disabled={Boolean(busy) || saving} onChange={(value) => { setQuery(value); setStatus(null); }} placeholder="搜索模型 ID，或直接输入模型…" />
-      {model && <div class="stm-api-v5-model-candidate"><small>待使用模型</small> <b>{model}</b></div>}
+      {model && <div data-stn-part="subsection" class="stm-api-v5-model-candidate"><small>待使用模型</small> <b>{model}</b></div>}
       {!!manual.length && <small>当前连接的手动模型排在前面。</small>}
       {!!local.length && <small>酒馆内置模型，实际可用性以测试为准。也可直接手填 ID。</small>}
       {options.length > 0 && <div class="stm-api-v5-picker-list stm-api-v5-site-models" aria-label={local.length ? '酒馆模型' : '站点返回的模型'}>
@@ -197,34 +197,34 @@ export function ApiModelsPage() {
     }} />}
     {tab === 'bindings' && <section class="stm-api-v5">
       {enabled ? <>
-        <div class="stm-api-v5-card">
+        <div data-stn-frame="card" class="stm-api-v5-card">
           <div class="stm-api-v5-between">
             <div class="stm-api-v5-info">
               <small>全局兜底模型（与「API 连接」同步）</small>
               <b>{globalModel?.model || '未指定模型'}</b>
               {globalModel && <small>{getApiSourceMeta(globalModel.source).label}</small>}
             </div>
-            <button type="button" class="stm-inline-chev-btn" onClick={globalTarget}>
+            <button type="button" data-stn-action="tool" class="stm-inline-chev-btn" onClick={globalTarget}>
               <span>更改</span>
               <RspChevron size={12} />
             </button>
           </div>
           {heldByCard('model') !== null && <p class="stm-api-v5-binding-note">当前角色正在使用专用模型，换别的角色后应用这里的修改。</p>}
         </div>
-        <div class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row" role="tablist" aria-label="模型绑定范围">
+        <div data-stn-part="segments" class="stm-sub-pills stm-sub-tabs stm-api-subtabs-row" role="tablist" aria-label="模型绑定范围">
           <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'card'} onClick={() => setScope('card')}>角色卡专用 {cards.length}</button>
           <button type="button" class="stm-chip-btn" role="tab" aria-selected={scope === 'preset'} onClick={() => setScope('preset')}>预设专用 {presets.length}</button>
           {!local && <button type="button" class="stm-rsp-link-btn stm-subtabs-native-btn" onClick={() => openNativeDrawerFromSheet('api')}>
             原生面板 ↗
           </button>}
         </div>
-        <div class="stm-api-v5-card">
+        <div data-stn-frame="card" class="stm-api-v5-card">
           <header class="stm-api-v5-between"><strong>{scope === 'card' ? '角色卡专用模型' : '预设专用模型'}</strong>
             <small>{scope === 'card' ? '进卡自动切换' : '换预设自动切换'}</small></header>
           {(scope === 'card' ? cards : presets).map((row) => <div class="stm-api-v5-row" key={row.kind === 'card' ? row.avatar : row.name}>
             {row.kind === 'card' && <img class="stm-api-v5-avatar" src={thumbnailUrl(row.avatar)} alt="" />}
             <span class="stm-api-v5-info"><b>{row.name}</b><small>{row.model && `${row.model.model} · ${getApiSourceMeta(row.model.source).label}`}</small></span>
-            <div class="stm-api-v5-actions">
+            <div data-stn-part="tools" class="stm-api-v5-actions">
               <button type="button" disabled={saving} onClick={() => setTarget(row)}>更换</button>
               <button type="button" class="danger stm-api-v5-outline" disabled={saving} onClick={() => void assign(row, null)}>取消</button>
             </div>

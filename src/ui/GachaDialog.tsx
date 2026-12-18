@@ -62,7 +62,7 @@ function TrioCard({
   return (
     <button
       type="button"
-      class={`stm-fate-trio-card ${selected ? 'selected' : ''} ${rolling ? 'rolling' : ''}`}
+      data-stn-part="artwork" class={`stm-fate-trio-card ${selected ? 'selected' : ''} ${rolling ? 'rolling' : ''}`}
       aria-pressed={selected}
       onClick={onSelect}
     >
@@ -253,8 +253,8 @@ export default function GachaDialog() {
 
   return (
     <>
-      <div class="stm-modal-backdrop" onClick={closeGacha} />
-      <div class="stm-modal-card stm-fate-dialog" role="dialog" aria-modal="true" aria-label="今日选卡">
+      <div data-stn-part="overlay" class="stm-modal-backdrop" onClick={closeGacha} />
+      <div data-stn-part="dialog" class="stm-modal-card stm-fate-dialog" role="dialog" aria-modal="true" aria-label="今日选卡">
         <header class="stm-modal-head" data-stn-part="titlebar">
           <div class="stm-modal-title">
             <i class="fa-solid fa-compass" aria-hidden="true" />
@@ -268,7 +268,7 @@ export default function GachaDialog() {
             </div>
             <button
               type="button"
-              class={`stm-anim-pill ${animOn ? 'on' : ''}`}
+              data-stn-action="choice" class={`stm-anim-pill ${animOn ? 'on' : ''}`}
               title={animOn ? '已开启洗牌过渡（点击切换为秒抽）' : '当前为秒抽（点击开启洗牌过渡）'}
               aria-label="洗牌动画" aria-pressed={animOn}
               onClick={toggleAnim}
@@ -279,7 +279,7 @@ export default function GachaDialog() {
                   : <path d="M14 2 4 14h7l-1 8 10-13h-7z" />}
               </svg>
             </button>
-            <button type="button" class="stn-icon-btn" aria-label="关闭" onClick={closeGacha}>
+            <button data-stn-part="icon" type="button" class="stn-icon-btn" aria-label="关闭" onClick={closeGacha}>
               <i class="fa-solid fa-xmark" />
             </button>
           </div>
@@ -288,21 +288,21 @@ export default function GachaDialog() {
         <div class="stm-fate-body">
           {/* 第一排：按聊天进度筛选（精准解决屯卡开荒痛点） */}
           <div ref={progressRail} class="stm-fate-filter-row" role="group" aria-label="聊天进度">
-            <button type="button" class={`stm-fate-chip ${statusPool === 'all' ? 'active' : ''}`} onClick={() => setStatusPool('all')}>
+            <button type="button" data-stn-action="choice" aria-pressed={statusPool === 'all'} class={`stm-fate-chip ${statusPool === 'all' ? 'active' : ''}`} onClick={() => setStatusPool('all')}>
               全部 ({statusCounts.all})
             </button>
             {statusCounts.unplayed > 0 && (
-              <button type="button" class={`stm-fate-chip ${statusPool === 'unplayed' ? 'active' : ''}`} onClick={() => setStatusPool('unplayed')}>
+              <button type="button" data-stn-action="choice" aria-pressed={statusPool === 'unplayed'} class={`stm-fate-chip ${statusPool === 'unplayed' ? 'active' : ''}`} onClick={() => setStatusPool('unplayed')}>
                 <i class="fa-solid fa-seedling" aria-hidden="true" /> 未聊开荒 ({statusCounts.unplayed})
               </button>
             )}
             {statusCounts.played > 0 && (
-              <button type="button" class={`stm-fate-chip ${statusPool === 'played' ? 'active' : ''}`} onClick={() => setStatusPool('played')}>
+              <button type="button" data-stn-action="choice" aria-pressed={statusPool === 'played'} class={`stm-fate-chip ${statusPool === 'played' ? 'active' : ''}`} onClick={() => setStatusPool('played')}>
                 <i class="fa-solid fa-fire-flame-curved" aria-hidden="true" /> 熟人重温 ({statusCounts.played})
               </button>
             )}
             {statusCounts.fav > 0 && (
-              <button type="button" class={`stm-fate-chip ${statusPool === 'fav' ? 'active' : ''}`} onClick={() => setStatusPool('fav')}>
+              <button type="button" data-stn-action="choice" aria-pressed={statusPool === 'fav'} class={`stm-fate-chip ${statusPool === 'fav' ? 'active' : ''}`} onClick={() => setStatusPool('fav')}>
                 <i class="fa-solid fa-thumbtack" aria-hidden="true" /> 置顶 ({statusCounts.fav})
               </button>
             )}
@@ -310,14 +310,14 @@ export default function GachaDialog() {
 
           {/* 第二排：按星航自建角色分类文件夹筛选 */}
           <div ref={folderRail} class="stm-fate-filter-row" role="group" aria-label="角色分类">
-            <button type="button" class={`stm-fate-chip subtle ${folderPool === 'ALL' ? 'active' : ''}`} onClick={() => setFolderPool('ALL')}>
+            <button type="button" data-stn-action="choice" aria-pressed={folderPool === 'ALL'} class={`stm-fate-chip subtle ${folderPool === 'ALL' ? 'active' : ''}`} onClick={() => setFolderPool('ALL')}>
               不限分类
             </button>
             {folderInfo.folders.map((f) => (
               <button
                 key={f.name}
                 type="button"
-                class={`stm-fate-chip subtle ${folderPool === f.name ? 'active' : ''}`}
+                data-stn-action="choice" aria-pressed={folderPool === f.name} class={`stm-fate-chip subtle ${folderPool === f.name ? 'active' : ''}`}
                 onClick={() => setFolderPool(folderPool === f.name ? 'ALL' : f.name)}
               >
                 <i class="fa-solid fa-folder" aria-hidden="true" /> {f.name} ({f.count})
@@ -326,7 +326,7 @@ export default function GachaDialog() {
             {folderInfo.folders.length > 0 && folderInfo.uncategorizedCount > 0 && (
               <button
                 type="button"
-                class={`stm-fate-chip subtle ${folderPool === '__UNCAT__' ? 'active' : ''}`}
+                data-stn-action="choice" aria-pressed={folderPool === '__UNCAT__'} class={`stm-fate-chip subtle ${folderPool === '__UNCAT__' ? 'active' : ''}`}
                 onClick={() => setFolderPool(folderPool === '__UNCAT__' ? 'ALL' : '__UNCAT__')}
               >
                 未归类 ({folderInfo.uncategorizedCount})
@@ -334,7 +334,7 @@ export default function GachaDialog() {
             )}
             <button
               type="button"
-              class="stm-fate-chip manage"
+              data-stn-action="tool" class="stm-fate-chip manage"
               title="新建或管理角色分类文件夹"
               onClick={() => {
                 closeGacha();
@@ -349,7 +349,7 @@ export default function GachaDialog() {
             <div class="stm-fate-empty">
               <i class="fa-solid fa-compass" aria-hidden="true" />
               <p>当前筛选组合下没有符合条件的角色卡</p>
-              <button type="button" class="stm-ghost-pill" onClick={() => { setStatusPool('all'); setFolderPool('ALL'); }}>
+              <button data-stn-intent="reset" type="button" class="stm-ghost-pill" onClick={() => { setStatusPool('all'); setFolderPool('ALL'); }}>
                 重置筛选条件
               </button>
             </div>
@@ -374,7 +374,7 @@ export default function GachaDialog() {
                       {!focused.lastChat ? '尚未开荒' : lastChatText(focused.lastChat)}
                     </span>
                     {focusedFolders.map((f) => (
-                      <span key={f} class="stm-greet-grp">{f}</span>
+                      <span key={f} data-stn-part="badge" class="stm-greet-grp">{f}</span>
                     ))}
                   </div>
                   {blurb && <p class="stm-fate-blurb">{blurb}</p>}
@@ -395,7 +395,7 @@ export default function GachaDialog() {
                 </div>
                 {(focusedFolders.length > 0 || focused.tags.length > 0) && (
                   <div class="stm-card-hero-tags">
-                    {focusedFolders.map((f) => <span key={`f:${f}`} class="stm-greet-grp">{f}</span>)}
+                    {focusedFolders.map((f) => <span key={`f:${f}`} data-stn-part="badge" class="stm-greet-grp">{f}</span>)}
                     {focused.tags.slice(0, 4).map((t) => <span key={t.id} class="stm-hero-tag">{t.name}</span>)}
                   </div>
                 )}

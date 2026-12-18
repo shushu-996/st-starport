@@ -49,7 +49,7 @@ export function ApiChoices({groups, onClose, footer, children, busy, problem, ti
           <span class="stm-api-v5-info"><b>{item.name}</b><small>{item.detail}</small></span>
           <div class="stm-picker-actions">
             {item.edit && <button type="button" class="link" onClick={item.edit} disabled={busy}>编辑</button>}
-            {item.remove && <button type="button" class="link danger" onClick={item.remove} disabled={busy}>删除</button>}
+            {item.remove && <button data-stn-intent="delete" type="button" class="link danger" onClick={item.remove} disabled={busy}>删除</button>}
             <button type="button" class="primary" disabled={busy} onClick={() => void item.select()}>选用</button>
           </div>
         </div>)}
@@ -169,12 +169,12 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
       (!activeGroup || group===activeGroup) && matches(entry.name,group,entry.model,address));
     const external = activeGroup ? [] : sources.flatMap(g=>g.items.filter(item=>matches(g.label,item.name,item.detail)));
     return <IllustMobileSheet title="星港 · 副 API 与连接库" onClose={onClose} busy={busy}
-      actions={<button type="button" class="sp-im-btn primary sm" disabled={busy} onClick={()=>setEditing({source:'custom'})}>+ 新建渠道</button>}
+      actions={<button data-stn-intent="create" type="button" class="sp-im-btn primary sm" disabled={busy} onClick={()=>setEditing({source:'custom'})}>+ 新建渠道</button>}
       footer={<button type="button" class="sp-im-btn primary" disabled={busy} onClick={onClose}>返回星绘</button>}>
-      <div class="sp-im-card" style={{gap:8}}>
+      <div data-stn-part="card" class="sp-im-card" style={{gap:8}}>
         <div class="sp-im-between">
           <span class="sp-im-sub">选择连接库里的副 API 后，导演跟随它的地址、认证和模型，不切换主聊天。</span>
-          {onImport && <button type="button" class="sp-im-link" disabled={busy} onClick={async()=>{
+          {onImport && <button data-stn-intent="import" type="button" class="sp-im-link" disabled={busy} onClick={async()=>{
             setBusy(true); setError('');
             try { await onImport(); } catch (e) {setError((e as Error).message);} finally {setBusy(false);}
           }}>导入柏宝绘</button>}
@@ -182,7 +182,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
         <SearchField class="sp-im-input" aria-label="搜索连接" placeholder={`搜索 ${entries.length + sources.reduce((n,g)=>n+g.items.length,0)} 条连接（名称 / 分组 / 模型 / 地址）…`}
           value={directorSearch} onSearch={setDirectorSearch} />
         <div class="sp-im-chips sp-im-api-filters">
-          {['',...filters].map(group=><button key={group} type="button" class="sp-im-chip" aria-pressed={activeGroup===group}
+          {['',...filters].map(group=><button key={group} type="button" data-stn-action="choice" class="sp-im-chip" aria-pressed={activeGroup===group}
             onClick={()=>setActiveGroup(group)}><span>{group || '全部'}</span></button>)}
         </div>
         {error && <span role="alert" class="sp-im-sub" style={{color:'var(--im-danger)'}}>{error}</span>}
@@ -190,14 +190,14 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
       <div class="sp-im-api-list">
         {connections.map(({entry,url,group,address,channel})=>{
           const active=entry===activeEntry;
-          return <div key={entry.id} class="sp-im-card" aria-current={active}>
+          return <div key={entry.id} data-stn-part="card" class="sp-im-card" aria-current={active}>
             <div class="sp-im-between">
               <div class="sp-im-row sp-im-api-name">
                 <b title={entry.name}>{entry.name}</b><span title={group}>{group}</span>
                 {active && <span>当前使用</span>}
               </div>
               <div class="sp-im-row" style={{gap:5,flexShrink:0}}>
-                <button type="button" class={`sp-im-btn sm ${active?'':'primary'}`} disabled={busy}
+                <button data-stn-intent={active ? 'connect' : undefined} type="button" class={`sp-im-btn sm ${active?'':'primary'}`} disabled={busy}
                   onClick={()=>void pick(entry)}>{active?'重连':'选用'}</button>
                 <button type="button" class="sp-im-btn sm" disabled={busy} onClick={()=>setEditing(entry)}>编辑</button>
               </div>
@@ -206,7 +206,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
             <small class="sp-im-hint">{address}{channel && ` · 思考 ${channel.reasoningEffort||'默认'} · SSE ${channel.stream?'开':'关'}`}</small>
           </div>;
         })}
-        {external.map((item,i)=><div class="sp-im-card" key={i}>
+        {external.map((item,i)=><div data-stn-part="card" class="sp-im-card" key={i}>
           <div class="sp-im-between"><b>{item.name}</b>
             <button type="button" class="sp-im-btn sm primary" disabled={busy} onClick={()=>void item.select()}>选用</button>
           </div>
@@ -233,10 +233,10 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
     })},
     ...sources,
   ];
-  const create = <button type="button" class="primary" onClick={()=>setEditing({source:'custom'})} disabled={busy}>
+  const create = <button data-stn-intent="create" type="button" class="primary" onClick={()=>setEditing({source:'custom'})} disabled={busy}>
     ＋ 新建渠道
   </button>;
-  const importButton = onImport && <button type="button" disabled={busy} onClick={async()=>{
+  const importButton = onImport && <button data-stn-intent="import" type="button" disabled={busy} onClick={async()=>{
     setBusy(true);setError('');
     try {await onImport();} catch(e) {setError((e as Error).message);} finally {setBusy(false);}
   }}>导入柏宝绘</button>;

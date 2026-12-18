@@ -8343,7 +8343,7 @@ html.stm-slider-peeking .stn-panel {
 }
 .stm-body-layout .stm-body-inset {
   display: grid; grid-template-columns: auto minmax(0,1fr) 3.6em; align-items: center;
-  font-size: var(--ff-compact,13px); gap: 8px;
+  font-size: var(--stn-compact-size,13px); gap: 8px;
 }
 .stm-body-inset input[type=range] { min-width: 0; }
 .stm-body-inset b { text-align: right; font-variant-numeric: tabular-nums; }

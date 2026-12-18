@@ -2471,14 +2471,14 @@ dialog.mem-mini .mem-sentence{min-height:3.4em}
   display:inline-block;width:16px;height:16px;flex:none;vertical-align:middle;
 }
 @media(max-width:899px){
-  :is(.stn-sheet-body .stn-page,.stm-sheet-dock-host) > .stm-resource-tabs[role="group"][aria-label="星忆工作台"] > button {
+  :is(.stn-sheet-body .stn-page,.stm-sheet-dock-host) > .stm-resource-tabs[role="tablist"][aria-label="星忆工作台"] > button {
     display:inline-flex;align-items:center;justify-content:center;gap:5px;
     min-height:41px;padding-inline:13px;font-size:13px;
   }
   .stm-resource-tabs[aria-label="星忆工作台"] > button > .mem-symbol {width:17px;height:17px}
 }
 @media(max-width:377px){
-  :is(.stn-sheet-body .stn-page,.stm-sheet-dock-host) > .stm-resource-tabs[role="group"][aria-label="星忆工作台"] > button {gap:4px;padding-inline:11px}
+  :is(.stn-sheet-body .stn-page,.stm-sheet-dock-host) > .stm-resource-tabs[role="tablist"][aria-label="星忆工作台"] > button {gap:4px;padding-inline:11px}
   .stm-resource-tabs[aria-label="星忆工作台"] > button > .mem-symbol {width:15px;height:15px}
 }
 @media(max-width:329px){

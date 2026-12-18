@@ -356,9 +356,9 @@ function BallEditor({ball,name,original,save,link,unlink,release}:{
     <div class="stn-ball-upload">
       <BallIcon image={icon || original}/>
       <input type="file" hidden ref={file} accept="image/*" aria-label="选择图标" onChange={e=>void upload(e.currentTarget)}/>
-      <button type="button" class={btn} disabled={busy} onClick={()=>file.current?.click()}>{busy?'读取中…':icon?'更换图片':'上传图片'}</button>
-      {icon && <button type="button" class="stm-text-btn" data-stn-action="text" disabled={busy} onClick={()=>{setIcon(undefined);setError('');}}>恢复默认</button>}
-      <button type="submit" class="stn-btn stn-btn-small stn-btn-primary" data-stn-action="primary" disabled={busy}>保存</button>
+      <button data-stn-intent="upload" type="button" class={btn} disabled={busy} onClick={()=>file.current?.click()}>{busy?'读取中…':icon?'更换图片':'上传图片'}</button>
+      {icon && <button data-stn-intent="reset" type="button" class="stm-text-btn" data-stn-action="text" disabled={busy} onClick={()=>{setIcon(undefined);setError('');}}>恢复默认</button>}
+      <button data-stn-intent="save" type="submit" class="stn-btn stn-btn-small stn-btn-primary" data-stn-action="primary" disabled={busy}>保存</button>
     </div>
     {error && <span role="alert" class="stn-hint">{error}</span>}
     <div class="stn-ball-links">

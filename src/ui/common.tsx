@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, ComponentProps } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { CATEGORY_META, CATEGORY_ORDER, type Category } from '../core/attribute';
 import { ctx } from '../st/st';
@@ -29,7 +29,7 @@ export function CategoryChip({ category, children }: { category: Category; child
 
 export function RoleBadge({ role }: { role: string }) {
   const label = role === 'system' ? 'SYS' : role === 'user' ? 'USER' : role === 'assistant' ? 'AI' : role.toUpperCase();
-  return <span class={`stn-role stn-role-${role}`}>{label}</span>;
+  return <span data-stn-part="badge" class={`stn-role stn-role-${role}`}>{label}</span>;
 }
 
 export function fmtTokens(n: number): string {
@@ -47,7 +47,7 @@ export function StackBar({ totals, total }: { totals: Record<Category, number>; 
       {CATEGORY_ORDER.filter((c) => totals[c] > 0).map((c) => (
         <div
           key={c}
-          class="stn-stackbar-seg"
+          data-stn-part="artwork" class="stn-stackbar-seg"
           style={{ width: `${(totals[c] / total) * 100}%`, background: CATEGORY_META[c].color }}
           title={`${CATEGORY_META[c].label}：约 ${totals[c]} tokens（${((totals[c] / total) * 100).toFixed(1)}%）`}
         />
@@ -74,18 +74,24 @@ export function Empty({ children }: { children: ComponentChildren }) {
   return <div class="stn-empty">{children}</div>;
 }
 
+// A compact command keeps the surrounding layout. Shared themes own its
+// surface, even when the local workbench provides a background image.
+export function ToolButton(props: ComponentProps<'button'>) {
+  return <button {...props} type="button" data-stn-action="tool" />;
+}
+
 export function Toggle({ checked, onChange, title, disabled }: { checked: boolean; onChange: (v: boolean) => void; title?: string; disabled?: boolean }) {
   return (
     <label class={`stn-switch ${disabled ? 'disabled' : ''}`} title={title}>
-      <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />
-      <span />
+      <input data-stn-part="switch" type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />
+      <span data-stn-part="switch-track" />
     </label>
   );
 }
 
 /** 勾选框本身（18px，清楚的边框和勾），放进整行都能点的 <label> 里用。 */
 export function CheckMark({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  return <input type="checkbox" class="stn-cb" checked={checked} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />;
+  return <input data-stn-part="check" type="checkbox" class="stn-cb" checked={checked} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />;
 }
 
 /** 选项行：勾选框紧挨着名字（下面一行灰色说明）；整行都能点，悬停整行变亮。 */
@@ -116,7 +122,7 @@ export function NavRow({ title, sub, img, trailing, external, selected, onClick,
   hint?: string;
 }) {
   return (
-    <button type="button" class={`stn-navrow ${selected ? 'is-selected' : ''}`} onClick={onClick} title={hint} aria-current={selected ? 'true' : undefined}>
+    <button data-stn-part="list-row" type="button" class={`stn-navrow ${selected ? 'is-selected' : ''}`} onClick={onClick} title={hint} aria-current={selected ? 'true' : undefined}>
       {img && <img class="stn-navrow-img" src={img} alt="" loading="lazy" />}
       <span class="stn-navrow-main">
         <span class="stn-navrow-title">{title}</span>
@@ -130,7 +136,7 @@ export function NavRow({ title, sub, img, trailing, external, selected, onClick,
 
 /** A small neutral tag (e.g. 正在用 / 全局开着). `tone` only adds a coloured dot. */
 export function Tag({ children, tone, title }: { children: ComponentChildren; tone?: 'ok' | 'warn' | 'bad' | 'accent'; title?: string }) {
-  return <span class={`stn-tag ${tone ? `tone-${tone}` : ''}`} title={title}>{children}</span>;
+  return <span data-stn-part="badge" class={`stn-tag ${tone ? `tone-${tone}` : ''}`} title={title}>{children}</span>;
 }
 
 /** Shared single-choice strip. Theme templates provide the selected stroke and focus state. */

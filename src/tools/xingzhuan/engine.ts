@@ -242,6 +242,9 @@ export const xzTrialBusy = signal<boolean>(false);
 export const xzTrialError = signal<string>('');
 export const xzTrialResult = signal<TrialRunResultState | null>(null);
 let trialController: AbortController | undefined;
+// 确认期间本轮可能已经完成。允许清空它的结果，但不能停止后来启动的另一轮。
+let trialId = 0;
+export function currentTrialId() { return trialId; }
 export function resetTrial() {
   trialController?.abort();
   xzTrialResult.value = null;
@@ -2235,6 +2238,7 @@ export async function runXingZhuanTrialTurn(params: {
   xzTrialBusy.value = true;
   xzTrialError.value = '';
 
+  trialId++;
   const ctrl = trialController = new AbortController();
   try {
     let curUserName = '玩家';

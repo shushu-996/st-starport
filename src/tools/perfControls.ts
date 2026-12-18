@@ -91,7 +91,7 @@ export function syncCooling(floors: HTMLElement[]) {
     if (folded.has(el) || el.parentElement?.closest('.stm-perf-fold')) continue;
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'stm-perf-reveal';
+    button.className = 'stn-btn stm-perf-reveal';
     button.textContent = el.matches('iframe') ? '展开嵌入页面' : '展开历史卡片';
     button.onclick = () => { expanded.add(el); unfold(el); };
     el.before(button);

@@ -31,6 +31,7 @@ export async function confirmThemeDelete(names: string[], mode: Mode, skipped: n
   const optional = mode !== 'legacy';
   const choice = optional ? readDeleteChoice() : { backup: true, remember: false };
   const dialog = document.createElement('dialog');
+  dialog.setAttribute('data-stn-part', 'dialog');
   dialog.id = 'stm-theme-delete-confirm';
   dialog.setAttribute('aria-labelledby', 'stm-td-question');
   dialog.setAttribute('aria-describedby', 'stm-td-consequence');
@@ -38,18 +39,18 @@ export async function confirmThemeDelete(names: string[], mode: Mode, skipped: n
     <div class="td-head">
       <svg class="td-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17M9 6V3h6v3M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"/></svg>
       <strong id="stm-td-question"></strong>
-      <button type="button" class="td-close" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+      <button type="button" class="td-close" data-stn-part="icon" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
     </div>
     <div class="td-body">
       <ul class="td-names" aria-label="将删除的美化"></ul>
       <small class="td-skip"></small>
       <div class="td-backup">
-        <button type="button" class="td-switch" role="switch" aria-describedby="stm-td-consequence">删除前保存备份<i aria-hidden="true"></i></button>
+        <button type="button" class="td-switch" data-stn-part="switch" role="switch" aria-describedby="stm-td-consequence">删除前保存备份<i data-stn-part="switch-track" aria-hidden="true"></i></button>
         <small id="stm-td-consequence" aria-live="polite"></small>
       </div>
-      <button type="button" role="checkbox" class="td-remember"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 10 3.5 3.5 7.5-7.5"/></svg>记住我的选择</button>
+      <button type="button" role="checkbox" class="td-remember" data-stn-part="check"><svg data-stn-part="check-indicator" viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 10 3.5 3.5 7.5-7.5"/></svg>记住我的选择</button>
     </div>
-    <div class="td-actions"><button type="button" class="td-cancel" autofocus>取消</button><button type="button" class="td-remove"></button></div>`;
+    <div class="td-actions"><button type="button" class="td-cancel" data-stn-action="secondary" autofocus>取消</button><button data-stn-intent="delete" data-stn-emphasis="strong" type="button" class="td-remove" data-stn-action="danger"></button></div>`;
   const get = (selector: string) => dialog.querySelector<HTMLElement>(selector)!;
   get('strong').textContent = names.length === 1 ? '删除这套美化？' : `删除 ${names.length} 套美化？`;
   const list = get('.td-names');

@@ -53,9 +53,9 @@ export function ExclusionEditor({current,maxFloor,classic,busy,save}:{
         {!group.at && <small>原标记没有记录来源和时间。</small>}
       </div>)}
     </details>}
-    <div class="mem-commit mem-exclusion-actions">
+    <div data-stn-part="action-dock" class="mem-commit mem-exclusion-actions">
       {!!current.floors.length && <button type="button" disabled={busy} onClick={()=>save([])}>恢复全部楼层</button>}
-      <button type="button" class="mem-primary" disabled={!parsed || unchanged || busy} onClick={()=>parsed && save(parsed)}>保存设置</button>
+      <button data-stn-intent="save" type="button" data-stn-action="primary" class="mem-primary" disabled={!parsed || unchanged || busy} onClick={()=>parsed && save(parsed)}>保存设置</button>
     </div>
   </>;
 }

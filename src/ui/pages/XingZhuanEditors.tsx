@@ -120,7 +120,7 @@ function FieldHeader({
       <span class="stm-xz-field-tools">
         <span class="stm-xz-tok-badge">{tok} Token</span>
         {revCount > 0 && (
-          <button
+          <button data-stn-intent="undo"
             type="button"
             class="stm-xz-btn sm ghost"
             title={`回退上一版（当前保留 ${revCount} 版历史）`}
@@ -186,7 +186,7 @@ export function MetaModuleEditor({
           if (f) void updateActiveCoverBlob(f, true);
         }}
       />
-      <button
+      <button data-stn-intent="upload"
         type="button"
         data-stn-action="secondary" class="stm-xz-btn"
         onClick={() => fileRef.current?.click()}
@@ -291,7 +291,7 @@ export function MetaModuleEditor({
       {mobile && coverOpen && coverActions}
 
       {(!mobile || coverOpen) && showPaintBox && (
-        <div class="stm-xz-item-card" style={{ padding: '10px' }}>
+        <div data-stn-frame="card" class="stm-xz-item-card" style={{ padding: '10px' }}>
           <div class="stm-xz-field">
             <span class="stm-xz-field-label">{ILLUSTRATION_NAME}直出竖版封面回填</span>
             <input
@@ -479,7 +479,7 @@ export function CharacterModuleEditor({
               return (
                 <div
                   key={seg.key}
-                  class="stm-xz-meter-seg"
+                  data-stn-part="artwork" class="stm-xz-meter-seg"
                   style={{ width: `${pct}%`, background: seg.color }}
                   title={`${seg.label}：${val} Token（${pct}%）`}
                 />
@@ -842,11 +842,11 @@ export function WorldbookModuleEditor({
               placeholder="搜索条目标题、触发词或正文…"
             />
           </div>
-          <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={() => addEntry('keyword')}>
+          <button data-stn-intent="create" type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={() => addEntry('keyword')}>
             <i class="fa-solid fa-plus" aria-hidden="true" />
             新建绿灯
           </button>
-          <button type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={() => addEntry('always')}>
+          <button data-stn-intent="create" type="button" data-stn-action="secondary" class="stm-xz-btn" onClick={() => addEntry('always')}>
             <i class="fa-solid fa-plus" aria-hidden="true" />
             新建蓝灯
           </button>
@@ -906,7 +906,7 @@ export function WorldbookModuleEditor({
             const expanded = activeOpenId === entry.id;
             const tok = estimateTokens(entry.content);
             return (
-              <div class="stm-xz-item-card" key={entry.id}>
+              <div data-stn-frame="card" class="stm-xz-item-card" key={entry.id}>
                 <div class="stm-xz-item-head">
                   <Toggle
                     checked={entry.enabled}
@@ -928,7 +928,7 @@ export function WorldbookModuleEditor({
                   <span class="stm-xz-tok-badge">
                     #{entry.order} · {tok}T
                   </span>
-                  <button
+                  <button data-stn-intent="delete" data-stn-part="icon"
                     type="button"
                     class="stm-xz-btn sm ghost danger"
                     title="删除此条目"
@@ -1374,7 +1374,7 @@ export function GreetingsModuleEditor({
             {idx === 0 ? '主开场白' : `备选 #${idx}`}
           </button>
         ))}
-        <button type="button" data-stn-action="choice" class="stm-xz-chip" onClick={addAlternate}>
+        <button data-stn-intent="create" type="button" data-stn-action="primary" class="stm-xz-chip" onClick={addAlternate}>
           <i class="fa-solid fa-plus" aria-hidden="true" />
           新增备选
         </button>
@@ -1433,6 +1433,7 @@ export function GreetingsModuleEditor({
         {safeIdx > 0 && (
           <button
             type="button"
+            data-stn-intent="delete"
             class="stm-xz-btn sm ghost danger"
             style={{ marginLeft: 'auto' }}
             onClick={removeCurrentAlternate}
@@ -1551,7 +1552,7 @@ export function RegexModuleEditor({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
           <span class="stm-xz-field-label">本卡绑定正则（共 {draft.regexScripts.length} 条）</span>
           <div style={{ display: 'flex', gap: '6px' }}>
-            <button type="button" data-stn-action="secondary" class="stm-xz-btn sm" onClick={addRule}>
+            <button data-stn-intent="create" type="button" data-stn-action="secondary" class="stm-xz-btn sm" onClick={addRule}>
               <i class="fa-solid fa-plus" aria-hidden="true" />
               新建正则
             </button>
@@ -1579,7 +1580,7 @@ export function RegexModuleEditor({
           draft.regexScripts.map((rx) => {
             const expanded = activeId === rx.id;
             return (
-              <div class="stm-xz-item-card" key={rx.id}>
+              <div data-stn-frame="card" class="stm-xz-item-card" key={rx.id}>
                 <div class="stm-xz-item-head">
                   <Toggle
                     checked={!rx.disabled}
@@ -1602,7 +1603,7 @@ export function RegexModuleEditor({
                           ? '改写原文'
                           : '显示+提示词'}
                   </span>
-                  <button
+                  <button data-stn-intent="delete" data-stn-part="icon"
                     type="button"
                     class="stm-xz-btn sm ghost danger"
                     title="删除此正则"

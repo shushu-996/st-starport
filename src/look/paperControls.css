@@ -22,7 +22,7 @@
       .stm-rsp-btn,.stm-rsp-srch-ico,.stm-rsp-sort-btn,.stm-rsp-grp-trigger,.stm-theme-sort-trigger,
       .stn-ct-trigger,.stm-api-v5-actions>button,.stm-api-v5-outline,.stm-api-v5-model-line,.mem-api-choice[aria-haspopup=dialog],
       .stm-api-v5-filters select,.stm-pin-search>button,.stm-group-tools>button,.stm-group-rail>button,.ms-current>button,.ms-library,
-      .stm-studio-line>button,.sp-more>button,.sp-status-pills>button,.sp-v-link,.sp-save-profile,
+      .stm-studio-line>button,.sp-more>button,[data-stn-part=status-shortcut],.sp-v-link,.sp-save-profile,
       .stm-lib-card-acts>.stm-icon-32,.st-ps-btn-sec,.st-ps-flat-actions>.st-ps-flat-btn,.st-ps-ed-select,
       select.stn-select,:where(.stn-scope,.stn-sheet,.stn-panel,.st-ps-window,.stm-rsp-modal,.stm-drawer-sheet,.stm-gtab-drawer) select.text_pole,.sp-im-input:not([type=search],[data-stn-part=search])):not(.stn-btn-primary,.primary,.danger,.stn-danger,.stn-btn-danger,.is-danger,.is-primary,.link,.icon,.is-icon,.filled,.is-stop,.warn,.active,.stn-btn-ghost,.stn-btn-quiet,[role=switch],[data-stn-action=primary],[data-action^="add-draft-"],[data-manage-save]){
    color:var(--page-ink)!important;background:var(--page-control)!important;border:var(--stn-action-border,1px dashed var(--page-dash))!important;
@@ -87,16 +87,16 @@
    -webkit-appearance:none;width:18px;height:18px;cursor:pointer;
    --cross:transparent 45%,var(--page-ink) 45% 55%,transparent 55%;
    --cross-art:linear-gradient(45deg,var(--cross)),linear-gradient(-45deg,var(--cross));
-   background:transparent!important;background-image:var(--ff-paper-clear,var(--cross-art))!important;
+   background:transparent!important;background-image:var(--stn-search-clear,var(--cross-art))!important;
    background-size:75% 75%!important;background-position:center!important;background-repeat:no-repeat!important;
    border-radius:0!important;
   }
   & :is(.stm-ime-search-wrap,.stm-studio-search,.stn-ct-quick-search,.stm-catmgr-search,.mem-find,.stm-current-search,[data-stn-part=search-box]):has(>button) input[type=search]::-webkit-search-cancel-button{display:none}
   /* The host's late input reset has higher precedence than the generic search rule. */
   & :is(.stm-notebook,.st-ps-flat-search,.st-ps-window,.stm-rsp-search-box,.stn-ct-mobile,.stn-panel,.stn-sheet)
-   input:is(.stm-nb-search,.st-ps-search,.st-ps-search-in,[data-stn-part=search]:not([data-stn-part=search-box]>input,.stm-current-search>input,.stm-pquick-search>input,.stn-ct-quick-search>input,.mem-find>input,.stm-catmgr-search>input,.stm-studio-search>input)){
+   input:is(.stm-nb-search,.st-ps-search,.st-ps-search-in:not([data-stn-part=field]),[data-stn-part=search]:not([data-stn-part=search-box]>input,.stm-current-search>input,.stm-pquick-search>input,.stn-ct-quick-search>input,.mem-find>input,.stm-catmgr-search>input,.stm-studio-search>input)){
    background:var(--page-search)!important;border:none!important;box-shadow:none!important;color:var(--page-ink)!important;
-   padding-inline:34px 10px!important;border-radius:22px!important;
+   padding-inline:34px 10px!important;border-radius:var(--stn-search-radius,22px)!important;
    &::placeholder{color:var(--page-sub)!important;opacity:1!important}
   }
   & [data-stn-part=paired-actions]{
@@ -135,7 +135,7 @@
    & .stm-gtab-drawer{
     left:50vw!important;top:50dvh!important;transform:translate(-50%,-50%);animation:none;
     width:min(92vw,410px)!important;max-height:calc(100dvh - 32px - env(safe-area-inset-bottom,0px))!important;
-    border:1px solid var(--page-rule)!important;border-radius:15px;background:var(--page-paper)!important;
+    border:1px solid var(--page-rule)!important;border-radius:15px;background:var(--page-portal-paper,var(--page-paper))!important;
     padding:8px 13px;box-shadow:0 9px 28px #211c311d;
    }
    & .stm-paper-index-head{display:flex;align-items:center;gap:8px;flex:none;border-bottom:1px dashed var(--page-rule);padding-bottom:5px}
@@ -148,13 +148,14 @@
    & .stm-gtab-cat-grid{gap:4px 2px}
    & .stm-gtab-mod-chip{
     min-width:0;flex-direction:column;background:none;color:var(--page-ink);height:auto;min-height:48px;gap:2px;line-height:1.32;
-    font:400 clamp(11px,3.65vw,14px)/1.35 var(--page-type);padding:2px 0 5px;border:0;
+    overflow:visible;white-space:normal;overflow-wrap:anywhere;
+    font:400 clamp(11px,3.65vw,14px)/1.35 var(--page-type);padding:4px 0 5px;border:0;
    }
    & .stm-gtab-mod-chip.active{color:var(--page-accent)!important;background:var(--page-highlight)}
    & .stm-gtab-mod-chip:disabled{cursor:default}
    & .stm-gtab-mod-chip:disabled small{font-size:10px;line-height:1}
    & .stm-gtab-mod-chip:disabled:before,& .stm-gtab-mod-chip:disabled:after{display:none}
-   & .stm-paper-module-art{display:var(--stn-module-display,none);width:44px;height:clamp(29px,4.25dvh,38px);flex:none;
+   & .stm-paper-module-art{display:var(--stn-module-display,none);width:min(100%,44px);height:clamp(29px,4.25dvh,38px);flex:none;pointer-events:none;
     background:var(--stn-module-art,none) center/contain no-repeat;
     transform-origin:50% 85%;transform:translateY(var(--lift,0)) rotate(var(--tilt,0deg)) scale(var(--zoom,1));
     transition:transform .16s ease-out}
@@ -180,16 +181,16 @@
    &:is(.active,.is-active,[aria-pressed=true],[aria-current=page],[aria-expanded=true]):not(:disabled){
     color:var(--page-accent)!important;
    }
-   &>:is(svg,i,.stm-topbar-tile-ico,.stm-hub-switch-ico,.stm-paper-module-art),&.st-pw-view-seg-btn::before{
+   &>:is(svg,i,.stm-topbar-tile-ico,.stm-hub-switch-ico):not(.stm-paper-module-art){
     transition:translate .15s ease-out,scale .15s ease-out;
    }
    @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
-    &:hover:not(:disabled)>:is(svg,i,.stm-topbar-tile-ico,.stm-hub-switch-ico,.stm-paper-module-art),&.st-pw-view-seg-btn:hover::before{
+    &:hover:not(:disabled)>:is(svg,i,.stm-topbar-tile-ico,.stm-hub-switch-ico):not(.stm-paper-module-art){
      translate:0 -2px;scale:1.08
     }
    }
    @media(prefers-reduced-motion:no-preference){
-    &:active:not(:disabled)>:is(svg,i,.stm-topbar-tile-ico,.stm-hub-switch-ico,.stm-paper-module-art),&.st-pw-view-seg-btn:active::before{
+    &:active:not(:disabled)>:is(svg,i,.stm-topbar-tile-ico,.stm-hub-switch-ico):not(.stm-paper-module-art){
      translate:0 -2px;scale:1.13;transition-duration:60ms
     }
    }

@@ -34,7 +34,7 @@ run_theme_lab --compare --mobile --sizes 361x800 --out "$OUT/first" --pages them
 
 每个输出目录有 `index.html`、PNG 和 `report.json`。可以筛选失败、跳过和有交互截图的页面，点状态切换画面，再点图看原尺寸。报告中 `mode` 区分普通布局、通用纸张、芙芙和桌面。`--require-paper` 让预期接入纸张却未生效的候选主题报错，防止只出图就算通过。测不使用纸张模板的主题时去掉它，并为该主题另写视觉断言。脚本失败或全跳过时会返回非零退出码。
 
-每页重新载入离线宿主，使用模拟数据与真实星港组件。原生对照保留酒馆样式和星港三栏，去掉候选 CSS。快照图标字体仅有子集。可以传入 `--icons-public /path/to/SillyTavern/public`，从本机读取 Font Awesome 的两份 CSS 和实心图标字体，核对图标宽度和文字对齐。网络请求由本地拦截。菜单、弹窗和通知默认使用样例结构，可另接[本地 Luker 通知脚本](REGRESSIONS.md#luker)。不接入用户账号。
+每页重新载入离线宿主，使用模拟数据与真实星港组件。原生对照保留酒馆样式和星港三栏，去掉候选 CSS。快照图标字体仅有子集。可以传入 `--icons-public /path/to/SillyTavern/public`，从本机读取 Font Awesome 的样式和图标字体，核对图标宽度和文字对齐。网络请求由本地拦截。菜单、弹窗和通知默认使用样例结构，可另接[本地 Luker 通知脚本](REGRESSIONS.md#luker)。不接入用户账号。
 
 ## 2. 做一套主题
 
@@ -71,10 +71,10 @@ run_theme_lab --mouse --sizes 920x810 1440x900 --out "$OUT/mouse" --pages host-d
 
 普通桌面显示 `mode=desktop`，芙芙桌面显示 `mode=fufu-desktop`。两者都要保留桌面三栏与原生编辑工具栏。芙芙额外检查三栏纸色、头像与消息统计、底栏和输入框。触屏平板与宽屏鼠标使用不同断点。未显式指定 `--mouse` 时按触控测试，`--mobile` 还会启用移动视口。不要把桌面基础截图计成紧凑主题通过。
 
-以下命令复测芙芙专有机制。`--fufu` 仅用于未打包的芙芙 CSS。`--ink` 只切换芙芙预置配色，其他主题应装入各自的浅深色 CSS 或走其实际换色入口。
+以下命令复测芙芙专有机制。`--fufu` 仅用于未打包的芙芙 CSS。`--ink` 通过主题声明的色位切换。夹具使用与插件相同的 CSS 读取、切换和清除流程。
 
 ```bash
-THEME="../星港主题商店/starport-themes/fufu/fufu-mini.stheme"
+THEME="../星港主题商店/starport-themes/fufu/fufu-mini-v2-0-0.stheme"
 run_theme_lab --mouse --sizes 1520x920 --pages desktop shelf compass rail floor-edit host-dialog --out "$OUT/fufu-desk"
 run_theme_lab --mouse --sizes 1001x650 1180x760 1920x1080 3840x2160 --pages desktop --out "$OUT/fufu-desk-sizes"
 run_theme_lab --out "$OUT/fufu-dark" --mobile --ink twilight --sizes 320x566 430x932 --pages shelf left right chat options extensions rail toast toast-stack toast-deck looks personas drawer
@@ -118,13 +118,13 @@ python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out 
 | 消息 | 用户与角色、首楼末楼、滑动替换、思考展开收起、输入等待和失败、长草稿、楼数和时间、真实及估算 Token、隐藏全部统计 |
 | 生命周期 | 初次下载、取消、安装即启用、重复启用、重启、按卡绑定、切换配色、切回原生、清理残留、无网络重新打开已安装主题 |
 
-每轮按[交互与宿主验收表](REGRESSIONS.md)逐行核对。脚本覆盖基础场景和部分断言。需要宿主真实逻辑的项目在授权的测试酒馆中单独检查。逐张看图，不能用退出码代替视觉验收。发现问题时记录复现入口、视口、最终样式、修复文件、前后截图和复测结果。没跑的项目明确写待验。
+新主题按[交互与宿主验收表](REGRESSIONS.md)逐行核对，局部修复核对相关行。脚本覆盖基础场景和部分断言。需要宿主真实逻辑的项目在授权的测试酒馆中单独检查。逐张看图，不能用退出码代替视觉验收。发现问题时记录复现入口、视口、最终样式、修复文件、前后截图和复测结果。没跑的项目明确写待验。
 
 ## 4. 打包和交付
 
-1. 检查活动仓库、当前分支、未跟踪和暂存文件。区分插件、主题商店及独立设计稿的引用，旧预览的字体和脚本放在消费它的目录。先运行 npm test。需要发插件时执行 npm run build:test -- 新的测试版本号。核对 manifest.json、版本化 JS/CSS、所有动态 chunk、fonts 和 LICENSE。确认仓库和分支，检查暂存区，只提交本次文件。
+1. 推送前拉取上游和指定目标分支的最新引用，核对源码差异、重复提交与合并冲突。并行工作时记录构建所用提交，核对构建前后的工作区，排除无关改动。区分插件、主题商店及独立设计稿的引用，旧预览的字体和脚本放在消费它的目录。先运行 npm test。需要发插件时执行 npm run build:test -- 新的测试版本号。核对 manifest.json、版本化 JS/CSS、所有动态 chunk 和 LICENSE。343 起主题字体随主题交付，插件包不再打包旧 fonts 目录。确认仓库和分支，检查暂存区，只提交本次文件。
 2. 新主题在本地主题仓库用「新主题打包.py」生成，参数为标识、名称、--mini、可选 --clear、--preview 和需要三栏时的 --three。这个命令会写 catalog.json，先在测试副本执行，已有名称不会覆盖。按客户端限制检查安装体积、预览、素材内嵌和校验值。
-3. 使用生成后的真实包再跑以上检查。在测试酒馆确认目录刷新能发现新主题，展开才加载预览，确认才下载，安装、切换与重启均可用。发布授权按当前任务核对。
+3. 使用生成后的真实包再跑以上检查。在测试酒馆确认目录刷新能发现新主题，展开才加载预览，确认才下载，安装、切换与重启均可用。发布授权按当前任务核对。只推指定分支，推后比对远端与本地提交。
 4. 交接写清分支与提交、主题与插件版本、对照页入口、测试范围、模拟与实机边界、尚未验证的情况，以及是否需要重新下载。留下可执行脚本，便于下一位 AI 用同一条命令复测。
 
 ### 主题包更新验证
@@ -132,3 +132,34 @@ python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out 
 运行 `--pages shop-update compass chat --transitions`。商店场景使用离线模拟账号与临时主题，测试入口红点、日志、勾选备份更新、回退和不勾选更新。罗盘场景检查从右侧拖出、松手、吸附左侧和点击展开。聊天页轮换十二种纸色，检查标题墨色和撕纸边渐变。
 
 发布新主题包时，保留 catalog.json 中的 id、name 和 variant。每种规格分别重新计算 bytes、installed、sha256 与 cssSha256。将旧版 cssSha256 追加到对应规格的 previous 字符串数组，保留更早的记录。每个规格的 version 使用递增的数字版本号，例如 1.1.0，changelog 用纯文本写更新说明。包文件与目录一起发布。商店根据解包后的 CSS 校验值识别更新，单改版本号或重新压缩不会触发更新。旧目录缺省这些字段仍可使用。
+
+### 检查实际生效的外框
+
+用 `--frame-map` 保存每个场景实际生效的框线、绘制来源、分段切片、相邻边距离及父层。输出不记录账号文字和图片。接入 `--stn-controls: shared` 的纸张主题会自动检查。显式指定 `--check-frames` 还会验证当前窗口已进入公共外框范围。检查通过临时试色识别真实生效的卡片、分区、重点、列表和统计变量，随后恢复。普通 CSS、单边渐变、钢笔线稿与主动留白都能使用。按文档顺序检查上下段配对、接缝和笔触，同时查找普通实线大框、相邻套框和漏接的弹窗。出现问题会在 report.json 记录控件名称及偏差。原生商店示例明确关闭星港外壳，单独断言宿主边界。
+
+```bash
+python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/frames" --require-paper --check-frames --mobile --sizes 390x844 --pages personas notebook cards presets worlds memory models illust voice-model save-menu
+python -B scripts/theme-lab/check.py --theme "$THEME" --dist "$OUT/build" --out "$OUT/frames-desk" --require-paper --check-frames --mouse --sizes 1440x900 --pages personas notebook presets worlds memory models illust
+```
+
+运行 `node scripts/theme-lab/control-inventory.cjs` 可查找未声明外框用途的星港卡片及拼写错误。静态检查只覆盖能从源码识别的命名和标记，动态界面还需浏览器核对。新建不含页面类名的卡片，试改一个外框变量，再核对真实弹层和停用主题后的状态。
+
+对仅能从二级菜单打开的面板，另加交互步骤。覆盖新组件时要检查真实弹层、空列表与滚动状态。普通输入字段和虚线分隔、拖动状态、头像和封面不计入整卡实线清单。
+
+## 内层控件复查
+
+`control-inventory.cjs` 检查创建控件的 JSX 和嵌入式模板，检查范围包含内行、分段、微型操作、菜单、衣柜按钮。最外层卡片的标记不能替代内层按钮。这个扫描只覆盖能静态识别的控件。
+
+`deep_controls.py` 在离线宿主里打开页面、折叠项与弹层。它对互斥的衣柜菜单和功能分组逐个采样，另有第二个人设、事件传播和桌面词库等示例。`--verify` 会临时替换公共 CSS 变量并检查代表性组件的实际绘制结果。未展开的可见原生折叠项、入口失败、页面脚本报错都会使检查失败。`--diagnose` 可打印示例按钮帮助定位。输出只保存控件特征，不保存输入内容。截图通过 `--capture` 按需开启。
+
+从星港仓库根目录运行。`DIST` 是已构建的公共版目录，`THEME` 是使用共享纸张控件的 CSS 或 .stheme，`PUBLIC` 为本地酒馆的 public 目录，`OUT` 是可写的复查目录。单独检查少量界面时可使用下列命令。省略 `--pages` 会执行整组手机场景。
+
+```sh
+node scripts/theme-lab/control-inventory.cjs
+python -B scripts/theme-lab/deep_controls.py --dist "$DIST" --theme "$THEME" --icons-public "$PUBLIC" --out "$OUT/mobile" --verify --pages paint-roster world-advanced theme-sort regex-batch scripts-batch plugins-batch voice-speech persona-switch-detail orbit-grants
+python -B scripts/theme-lab/deep_controls.py --dist "$DIST" --theme "$THEME" --icons-public "$PUBLIC" --out "$OUT/wide" --width 1440 --verify --pages wide-voice wide-voice-api wide-bonus wide-library wide-category wide-roles
+```
+
+桌面复查使用开启 `--stn-paper-desktop` 的主题。新旧规则对照需要在两份源码中分别运行相同的离线示例，组件由当前源码编译，`--dist` 提供样式表。旧版可省略 `--verify`。将两次扫描存入独立目录后执行 `python -B scripts/theme-lab/compare_inner.py --pair mobile "$OUT/before" "$OUT/after" --output "$OUT/changes.json"`。可以重复传入 `--pair`，按用途合并两套主题或宽窄屏的相同样式组。
+
+对照结果只统计相同场景、父层、控件特征和选中状态中可复现的外观变化。它能说明哪些内层小框已经受公共样式控制。新分支仍需有针对性的离线示例。图标、状态灯、预览画面、真实账户和在线服务应另外判断。
