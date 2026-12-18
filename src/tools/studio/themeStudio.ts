@@ -184,30 +184,53 @@ export async function compressImageToWebp(file: File | Blob, maxDim = 2048, qual
   return { blob: file, compressed: false };
 }
 
-let brIndentMo: MutationObserver | null = null;
-let brIndentTimer: number | null = null;
+let stopIndentObserver: (() => void) | undefined;
+let indentChat: HTMLElement | null = null;
 
 function syncChatSoftBreakIndents(enabled: boolean): void {
   const chat = document.getElementById('chat');
+  if (enabled && chat && chat === indentChat) return;
+  stopIndentObserver?.();
+  stopIndentObserver = undefined;
+  indentChat = null;
   if (!chat) return;
   syncSoftBreakIndentsInRoot(chat, enabled, document);
-  if (enabled) {
-    if (!brIndentMo) {
-      brIndentMo = new MutationObserver(() => {
-        if (!studioTypo.value.firstLineIndent) return;
-        if (brIndentTimer) window.clearTimeout(brIndentTimer);
-        brIndentTimer = window.setTimeout(() => {
-          brIndentTimer = null;
-          const c = document.getElementById('chat');
-          if (c) syncSoftBreakIndentsInRoot(c, Boolean(studioTypo.value.firstLineIndent), document);
-        }, 120);
-      });
-      brIndentMo.observe(chat, { childList: true, subtree: true });
+  if (!enabled) return;
+
+  indentChat = chat;
+  const pending = new Set<Element>();
+  let timer: number | undefined;
+  const observer = new MutationObserver(records => {
+    for (const record of records) {
+      if (record.target === chat) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && node.matches('.mes')) pending.add(node);
+        }
+      } else if (record.target instanceof Element) {
+        const floor = record.target.closest('#chat > .mes');
+        if (!floor) continue;
+        const changes = [...record.addedNodes, ...record.removedNodes];
+        if (changes.every(n => n instanceof Element && n.classList.contains('stm-br-indent'))) continue;
+        if (record.target.closest('.mes_text') || changes.some(n => n instanceof Element &&
+            (n.matches('.mes_text') || n.querySelector('.mes_text')))) pending.add(floor);
+      }
     }
-  } else if (brIndentMo) {
-    brIndentMo.disconnect();
-    brIndentMo = null;
-  }
+    if (!pending.size) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      for (const floor of pending) {
+        if (floor.parentElement === chat && !floor.classList.contains('smallSysMes'))
+          syncSoftBreakIndentsInRoot(floor, true, document);
+      }
+      pending.clear();
+    }, 120);
+  });
+  observer.observe(chat, { childList: true, subtree: true });
+  stopIndentObserver = () => {
+    observer.disconnect();
+    window.clearTimeout(timer);
+    pending.clear();
+  };
 }
 
 export function applyFontsAndTypoToDom(): void {
@@ -222,7 +245,7 @@ function applyReadingStyle(): void {
     document.getElementById('stm-studio-font-link')?.remove();
     ensureStyleTag('stm-studio-font-style').textContent = '';
     setWallpaperColors({});
-    if (brIndentMo) syncChatSoftBreakIndents(false);
+    if (indentChat) syncChatSoftBreakIndents(false);
     return;
   }
   const fontRec = studioFonts.value.find((f) => f.id === activeFontId.value) ?? null;
@@ -269,7 +292,7 @@ function applyReadingStyle(): void {
   });
   ensureStyleTag('stm-studio-font-style').textContent = `${faceCss}${typoCss}`;
   const indent = Boolean(studioTypo.value.firstLineIndent);
-  if (indent !== !!brIndentMo) syncChatSoftBreakIndents(indent);
+  if (indent || indentChat) syncChatSoftBreakIndents(indent);
 }
 
 function syncMesWatermarkVar(img: HTMLImageElement, url: string): void {

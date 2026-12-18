@@ -1,5 +1,5 @@
 import './InkWorkbench.css';
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { contrast } from '../../core/quote';
 import type { ReadingInk } from '../../core/readingPalette';
 import { CodeInput, Spectrum } from './ColorCodeField';
@@ -33,17 +33,33 @@ export function InkWorkbench({ink,canvas,upright,fontKey,onChange,onReset}: Prop
   const [preview,show] = useState<string|null>(null);
   const [long,expand] = useState(false);
   useLayoutEffect(() => show(null),[role,ink.body,ink.em,ink.quote]);
-  const [font,setFont] = useState(chatStyle);
+  const workbench = useRef<HTMLDivElement>(null);
+  const [font,setFont] = useState<ReturnType<typeof chatStyle>>({});
   useLayoutEffect(() => {
-    // Studio writes the chat stylesheet on the next frame.
-    const frame=requestAnimationFrame(() => setFont(chatStyle()));
-    return () => cancelAnimationFrame(frame);
+    // Avoid forcing chat layout when mounting a collapsed or offscreen preview.
+    const node = workbench.current!;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setFont(chatStyle()));
+    };
+    const observer = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(([entry]) => {
+          if (entry.isIntersecting) measure();
+          else cancelAnimationFrame(frame);
+        }) : null;
+    if (observer) observer.observe(node);
+    else measure();
+    return () => {
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
+    };
   },[fontKey]);
   const colors = {...ink,[role]:preview ?? ink[role]};
   const active = colors[role];
   const ratio = contrast(active,canvas);
   const pick = (key:Role) => { if (key !== role) { show(null); select(key); } };
-  return <div class="stm-ink-workbench">
+  return <div ref={workbench} class="stm-ink-workbench">
     <div class="stm-proof" style={{'--proof-paper':canvas,'--prose':colors.body,'--proof-label':contrast('#ffffff',canvas)>4.5?'#ececf1':'#31313a'}}>
       <header><span>段落试读</span>
         <button type="button" onClick={() => expand(!long)}>{long?'读短句':'读长段'}</button>

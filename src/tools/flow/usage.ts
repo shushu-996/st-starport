@@ -604,8 +604,8 @@ function paintRow(): void {
   // 酒馆随后才把玩家刚发的消息、AI 这一楼加进来，所以每次都确认小鸟紧跟在最后一条消息后面。
   // 不抢「最后一个」：别的插件也会往聊天最后放东西（贴底用的空元素、输入中提示），抢的话每秒互相挤一次
   const chat = document.getElementById('chat');
-  const msgs = chat?.querySelectorAll(':scope > .mes');
-  const lastMes = msgs?.[msgs.length - 1];
+  let lastMes = chat?.lastElementChild ?? undefined;
+  while (lastMes && !lastMes.classList.contains('mes')) lastMes = lastMes.previousElementSibling ?? undefined;
   if (chat && (lastMes ? row.previousElementSibling !== lastMes : row.parentElement !== chat)) {
     // 本来就看着最底下的话，挪完也滚到底，不然它在输入框下面看不到
     const atBottom = !readingChat() && chat.scrollHeight - chat.scrollTop - chat.clientHeight < 160;
@@ -683,7 +683,7 @@ function renderFloor(id: number, el = document.querySelector(`#chat > .mes[mesid
 
 export function renderAll(): void {
   const t0 = performance.now();
-  for (const el of document.querySelectorAll('#chat > .mes[mesid]')) renderOne(Number(el.getAttribute('mesid')), el);
+  for (const el of document.querySelectorAll('#chat > .mes[mesid]')) renderFloor(Number(el.getAttribute('mesid')), el);
   paintRow();
   slow('聊天里的用量', t0);
 }

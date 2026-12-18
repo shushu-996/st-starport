@@ -10,7 +10,7 @@ import { PortraitPicker } from './PortraitPicker';
 import { activeAvatarMode, avatarForTheme, DEFAULT_BIG_AVATAR, normalizeBigAvatarConfig, type BigAvatarConfig } from '../../core/themeCssScan';
 import { CheckRow, SegmentChoices } from '../common';
 import { SearchField } from '../SearchField';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   MATERIAL_LAB_PRESETS,
   scanCssHardcodedColors,
@@ -819,6 +819,8 @@ export function PaletteRemapPanel() {
   const { baseTheme, loading } = useStudioTheme(tName);
   const [seedHex, setSeedHex] = useState('#5b8def');
 
+  const rawCss = String(baseTheme?.custom_css ?? '');
+  const scannedHardcoded = useMemo(() => scanCssHardcodedColors(rawCss).slice(0, 28), [rawCss]);
   if (tName && !baseTheme) return <Empty>{loading ? '正在读取主题内容…' : '暂时读不到这套美化，请在主题库刷新后重试。'}</Empty>;
   if (!tName || !baseTheme) {
     return <Empty>当前处于星航内置外观模式；请先在「主题库」切到任意一套酒馆第三方美化（如月色书房），即可对其实时改色重映射。</Empty>;
@@ -846,8 +848,6 @@ export function PaletteRemapPanel() {
     return '#888888';
   };
 
-  const rawCss = String(baseTheme.custom_css ?? '');
-  const scannedHardcoded = scanCssHardcodedColors(rawCss).slice(0, 28);
   const hueShift = Number(pal.hueShift || 0);
   const colorMap = pal.colorMap ?? {};
 
@@ -1378,6 +1378,9 @@ export function CoversAndTextsPanel() {
   const tName = !lookOn.value ? currentStTheme() : '';
   const { baseTheme, loading } = useStudioTheme(tName);
 
+  const css = String(baseTheme?.custom_css ?? '');
+  const slots = useMemo(() => scanCssImages(css), [css]);
+  const texts = useMemo(() => scanCssDecorTexts(css), [css]);
   if (tName && !baseTheme) return <Empty>{loading ? '正在读取主题内容…' : '暂时读不到这套美化，请在主题库刷新后重试。'}</Empty>;
   if (!tName || !baseTheme) {
     return (
@@ -1392,9 +1395,6 @@ export function CoversAndTextsPanel() {
     );
   }
 
-  const css = String(baseTheme.custom_css ?? '');
-  const slots = scanCssImages(css);
-  const texts = scanCssDecorTexts(css);
   const mod = themeModsMap.value[tName] ?? {};
   const replacedCovers = mod.covers ?? {};
   const replacedTexts = mod.texts ?? {};
