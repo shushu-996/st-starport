@@ -48,6 +48,7 @@ export type RosterEntrySource = 'manual' | 'ai' | 'baibai' | 'chatu8' | 'card';
 
 /** 按楼层演进的角色穿搭与外貌增量快照（绑定具体聊天存档楼层，重绘早期楼层时自动回溯至 `<= targetFloor` 的状态） */
 export interface CharacterFloorSnapshot {
+  storyHash?: string;
   /** 生效起始消息楼层号（0-based `mesId`） */
   mesId: number;
   /** 自该楼层起生效的英文服装 Tag */
@@ -1570,6 +1571,7 @@ export function normalizeFloorSnapshots(raw: unknown): CharacterFloorSnapshot[] 
     if (!outfit && !hair && !extra) continue;
     byFloor.set(mesId, {
       mesId,
+      ...(typeof o.storyHash === 'string' ? {storyHash:o.storyHash} : {}),
       outfit,
       ...(hair ? { hair } : {}),
       ...(extra ? { extra } : {}),
@@ -1621,6 +1623,7 @@ export function recordFloorSnapshotInTimeline(
 
   const record: CharacterFloorSnapshot = {
     mesId: snap.mesId,
+    ...(snap.storyHash ? {storyHash:snap.storyHash} : {}),
     outfit: cleanOutfit,
     ...(cleanHair ? { hair: cleanHair } : {}),
     ...(cleanExtra ? { extra: cleanExtra } : {}),

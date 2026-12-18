@@ -4,9 +4,11 @@ import { settings } from '../../st/st';
 
 // 走实际宿主事件绑定和目标校验，只截断付费的生成调用。
 const generate = vi.hoisted(() => vi.fn(async () => null));
+const track = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('./engine', async importOriginal => ({
   ...await importOriginal<typeof import('./engine')>(),
   generateIllustrationForMessage: generate,
+  trackReplyOutfits: track,
 }));
 
 type Handler = (...args: unknown[]) => void;
@@ -35,6 +37,7 @@ beforeEach(async () => {
   vi.resetModules();
   events.clear();
   generate.mockClear();
+  track.mockClear();
   room.chat = [reply('继续', true)];
   room.chatId = 'sample::room';
   room.extensionSettings = {};
@@ -55,11 +58,19 @@ afterEach(() => {
 });
 
 describe('宿主自动配图入口', () => {
+  it('独立穿搭只分析一次，不启动绘图', async () => {
+    Object.assign(settings().illust!, {autoGenerate:false,trackOutfits:true});
+    start();
+    await tick(300);
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(generate).not.toHaveBeenCalled();
+  });
   it('多个完成通知只触发一次；删末条后同号的新消息仍能生成', async () => {
     start();
     await tick(265);
     emit('MESSAGE_RECEIVED', 1);
     await tick(265);
+    expect(track).not.toHaveBeenCalled();
     expect(generate).toHaveBeenCalledTimes(1);
     room.chat.pop();
     emit('MESSAGE_DELETED', 1);

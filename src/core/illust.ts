@@ -465,6 +465,7 @@ export function defaultIllustConfig(): IllustConfig {
     enabled: true,
     autoGenerate: false,
     autoGeneratePaused: false,
+    trackOutfits: false,
     placement: 'inline',
     backend: 'novelai',
     activeStyleId: 'nai-v4-lightnovel',
@@ -604,6 +605,7 @@ export function resolveIllustConfig(raw: Partial<IllustConfig> | undefined): Ill
   return {
     ...merged,
     autoGeneratePaused: Boolean(merged.autoGeneratePaused),
+    trackOutfits: merged.trackOutfits === true,
     ...range,
     concurrency,
     wideFitMode,

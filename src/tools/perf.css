@@ -1,0 +1,24 @@
+#chat > .mes.stm-perf-cold:not(:focus-within),
+#chat > .mes.stm-perf-cold:not(:focus-within) *,
+#chat > .mes.stm-perf-cold:not(:focus-within) *::before,
+#chat > .mes.stm-perf-cold:not(:focus-within) *::after {
+  animation-play-state: paused !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.stm-perf-gpu :is(#chat .mes, #top-settings-holder .drawer-content, #send_form, .stn-sheet, .stn-dock) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+html.stm-perf-drawers #top-settings-holder > .drawer > .drawer-content:not(:has(#world_info)) {
+  overscroll-behavior-y: contain;
+  scroll-behavior: auto;
+  transition-duration: 0s !important;
+}
+#chat .mes_text .stm-perf-fold { display: none !important; }
+#chat .mes_text .stm-perf-reveal {
+  display: block; min-height: 44px; padding: 8px 12px; margin-block: 4px;
+  background: var(--stnd-bg2); color: var(--stnd-accent-ink, var(--stnd-accent));
+  border: 0; border-radius: 10px; cursor: pointer;
+}

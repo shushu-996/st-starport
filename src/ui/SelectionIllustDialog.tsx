@@ -41,6 +41,7 @@ import {
 import { TitleBar } from './TitleBar';
 import { IllustMobileSheet } from './IllustMobileSheet';
 import { useStudioMobile } from './useStudioMobile';
+import { groupParagraphs } from '../core/selectionGroups';
 import { openStarPaint } from './views';
 
 const QUICK_SCENE_DIRECTIONS: { label: string; prompt: string }[] = [
@@ -77,7 +78,10 @@ export function SelectionIllustDialog() {
   const [mobileText, setMobileText] = useState<{plan:DirectorScenePlan;text:string}>();
   const [choosingCast, setChoosingCast] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerChecked, setPickerChecked] = useState<string[]>([]);
+  const [pickerChecked, setPickerChecked] = useState<number[]>([]);
+  const [merge, setMerge] = useState(true);
+  const [notes, setNotes] = useState<Record<number,string>>({});
+  const [shotNotes, setShotNotes] = useState<Record<string,string>>({});
   const [activeIdx, setActiveIdx] = useState(0);
   const [shotCount, setShotCount] = useState(1);
   const dp = getDirectorPresets();
@@ -104,6 +108,7 @@ export function SelectionIllustDialog() {
     return readRenderedFloorParagraphList(st.mesId, cleaned);
   }, [st.open, st.mesId]);
 
+  const groups = groupParagraphs(floorParagraphs, pickerChecked, merge);
   const isMultiSegments = segments.length >= 2;
 
   const cancelRequest = () => {
@@ -131,6 +136,7 @@ export function SelectionIllustDialog() {
   const runDraftGen = async (opts?: {
     nextCount?: number;
     nextPassages?: readonly QueuedSelectionPassage[];
+    notes?: Record<string,string>;
     customInstruction?: string;
     keepExistingForRefine?: boolean;
     overrideChannelId?: string;
@@ -144,7 +150,10 @@ export function SelectionIllustDialog() {
     const activePassages = opts?.nextPassages ?? segments;
     const multiNow = activePassages.length >= 2;
     const targetCount = multiNow ? activePassages.length : (opts?.nextCount ?? shotCount);
-    const promptToUse = (opts?.customInstruction ?? instruction).trim();
+    const promptToUse = [(opts?.customInstruction ?? instruction).trim(), ...activePassages.map((seg, i) => {
+      const note = (opts?.notes ?? shotNotes)[seg.id];
+      return note ? '仅第 ' + (i+1) + ' 组的画面要求：' + note : '';
+    })].filter(Boolean).join('\n');
     const channelChoiceId = opts?.overrideChannelId ?? (activeChannelOpt?.id || 'auto-sub');
     const targetModeId = opts?.overrideModeId ?? selectedModeId;
     const primarySeg = activePassages[0];
@@ -214,6 +223,9 @@ export function SelectionIllustDialog() {
     setMobileText(undefined);
     setChoosingCast(false);
     setPickerOpen(false);
+    setPickerChecked([]);
+    setNotes({});
+    setShotNotes({});
     setDrafts([]);
     setActiveIdx(0);
     setShotCount(initSegs.length >= 2 ? initSegs.length : 1);
@@ -223,6 +235,7 @@ export function SelectionIllustDialog() {
     setErrMsg('');
     void runDraftGen({
       nextPassages: initSegs,
+      notes: {},
       nextCount: initSegs.length >= 2 ? initSegs.length : 1,
       customInstruction: '',
       keepExistingForRefine: false,
@@ -459,11 +472,10 @@ export function SelectionIllustDialog() {
                     disabled={loading}
                     title="直接勾选本楼任意几段剧情，单次调用批量生成多组出图 Tag"
                     onClick={() => {
-                      if (!pickerOpen) {
-                        const matched = floorParagraphs.filter((fp) =>
-                          segments.some((s) => fp === s.text || fp === s.anchorText || fp.includes(s.text.slice(0, 14))),
-                        );
-                        setPickerChecked(matched.length > 0 ? matched : [floorParagraphs[0]]);
+                      if (!pickerOpen && !pickerChecked.length) {
+                        const matched = segments.map(s => floorParagraphs.findIndex(fp =>
+                          fp === s.text || fp === s.anchorText || fp.includes(s.text))).filter(i => i >= 0);
+                        setPickerChecked(matched.length ? [...new Set(matched)] : [0]);
                       }
                       setPickerOpen((v) => !v);
                     }}
@@ -486,30 +498,32 @@ export function SelectionIllustDialog() {
             {pickerOpen && floorParagraphs.length > 0 && (
               <div class="stm-sel-para-picker">
                 <div class="stm-sel-para-picker-head">
-                  <small>勾选本楼要出图的自然段（最多 {MAX_MULTI_SELECTION_PASSAGES} 段，一次 API 调用全部解析）：</small>
+                  <label><input type="checkbox" checked={merge} onChange={e=>setMerge(e.currentTarget.checked)} /> 相邻段合成一张</label>
                   <button
                     type="button"
                     class="stn-btn stn-btn-small stn-btn-primary"
-                    disabled={pickerChecked.length === 0 || loading}
+                    disabled={!groups.length || groups.length > MAX_MULTI_SELECTION_PASSAGES || loading}
                     onClick={() => {
-                      const ordered = floorParagraphs
-                        .filter((p) => pickerChecked.includes(p))
-                        .slice(0, MAX_MULTI_SELECTION_PASSAGES)
-                        .map((p, i) => ({ id: `seg_p_${i}_${Date.now()}`, text: p, anchorText: p }));
+                      const ordered = groups;
+                      const perShot = Object.fromEntries(groups.map(g => [g.id, Object.entries(notes)
+                        .filter(([i]) => Number(i)>=g.first && Number(i)<=g.last)
+                        .map(([,v])=>v.trim()).filter(Boolean).join('，')]));
+                      setShotNotes(perShot);
+                      setDrafts([]);
                       if (!ordered.length) return;
                       setSegments(ordered);
                       setPickerOpen(false);
                       setActiveIdx(0);
                       setShotCount(ordered.length);
-                      void runDraftGen({ nextPassages: ordered, nextCount: ordered.length, keepExistingForRefine: false });
+                      void runDraftGen({ nextPassages: ordered, notes: perShot, nextCount: ordered.length, keepExistingForRefine: false });
                     }}
                   >
-                    <i class="fa-solid fa-bolt" /> 按已选 {pickerChecked.length} 段一次解析
+                    <i class="fa-solid fa-bolt" /> {groups.length > MAX_MULTI_SELECTION_PASSAGES ? '最多 ' + MAX_MULTI_SELECTION_PASSAGES + ' 组' : '解析 ' + groups.length + ' 组'}
                   </button>
                 </div>
                 <div class="stm-sel-para-picker-list">
                   {floorParagraphs.map((para, pIdx) => {
-                    const checked = pickerChecked.includes(para);
+                    const checked = pickerChecked.includes(pIdx);
                     return (
                       <label key={pIdx} class={`stm-sel-para-opt ${checked ? 'is-checked' : ''}`}>
                         <input
@@ -517,12 +531,8 @@ export function SelectionIllustDialog() {
                           checked={checked}
                           onChange={() => {
                             setPickerChecked((prev) => {
-                              if (prev.includes(para)) return prev.filter((x) => x !== para);
-                              if (prev.length >= MAX_MULTI_SELECTION_PASSAGES) {
-                                toast('warning', `同一楼一次最多选择 ${MAX_MULTI_SELECTION_PASSAGES} 段`);
-                                return prev;
-                              }
-                              return [...prev, para];
+                              if (prev.includes(pIdx)) return prev.filter(x => x !== pIdx);
+                              return [...prev, pIdx];
                             });
                           }}
                         />
@@ -532,6 +542,17 @@ export function SelectionIllustDialog() {
                     );
                   })}
                 </div>
+                {groups.map((g,i) => <label key={g.id} class="stn-field">
+                  第 {i+1} 组 · P{g.first+1}{g.last!==g.first && '–' + (g.last+1)}
+                  <textarea class="text_pole" rows={2} placeholder="本组画面要求（可选）"
+                    value={Object.entries(notes).filter(([n])=>+n>=g.first && +n<=g.last).map(([,v])=>v).filter(Boolean).join('，')}
+                    onInput={e=>{
+                      const next = {...notes};
+                      for(let n=g.first;n<=g.last;n++) delete next[n];
+                      next[g.first]=e.currentTarget.value;
+                      setNotes(next);
+                    }} />
+                </label>)}
               </div>
             )}
 

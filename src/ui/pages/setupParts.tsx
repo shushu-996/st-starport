@@ -14,6 +14,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact
 import { createPortal } from 'preact/compat';
 import { isPhone } from '../Menu';
 import { APP_NAME, confirmBox, ctx, loaded, settings, toast, type Any } from '../../st/st';
+import { confirmedWorldImport } from '../../tools/worldImport';
 import { apiLabel, archiveVersion, setPrimaryWorld, currentPresetName, formatWorldBookCountText, getWorldBookCounts, presetApi, presetNames, thumbnailUrl, worldNames, type CardInfo } from '../../tools/cards/cards';
 import { currentModel, modelLabel, modelsApply, sameModel, SOURCE_LABEL, stModelList, type ModelChoice } from '../../tools/model';
 import { attachBook, attachedBooks, bookOwners, cardUses, detachBook, globalRegex, globalValue, makeGlobal, ownBooks, presetModel, profileOf, setCardItem, setCardUse, worldFacts } from '../../tools/env/setup';
@@ -660,12 +661,10 @@ export function WorldSetupSection({ info, openWorld, cardBook, defaultOpen }: { 
       return { key:w, title:w, sub, selected:w === primary, disabled:w === primary || (kind === 'extra' && !!sub), onPick:() => bind(w, kind) };
     });
   const importAndBind = async (file: File, kind: 'primary' | 'extra') => {
-    const before = new Set(worldNames());
-    if ((await loaded.worldInfo?.importWorldInfo?.(file)) === false) return;
-    const base = file.name.replace(/\.[^.]*$/, '');
-    const name = worldNames().find(w => !before.has(w)) ?? (worldNames().includes(base) ? base : undefined);
-    if (name) bind(name, kind);
-    else toast('warning', '未能确认导入的书名，请从列表选择。', APP_NAME);
+    try {
+      const name = await confirmedWorldImport(file, loaded.worldInfo?.importWorldInfo);
+      if (name) bind(name, kind);
+    } catch (err) { toast('error', String(err), APP_NAME); }
   };
   const bookPicker = (kind: 'primary' | 'extra') => {
     const main = kind === 'primary';

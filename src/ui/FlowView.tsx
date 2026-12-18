@@ -60,6 +60,8 @@ export function PreviewButton({ onDone, row }: { onDone: () => void; row?: boole
   );
 }
 import { CheckRow, Chip } from './common';
+import { saveSingleBlob } from '../st/saveFile';
+import { roundReport } from '../tools/flow/roundReport';
 
 // ------------------------------------------------- 花费、在聊天里显示 ---
 
@@ -174,6 +176,26 @@ function ItemPager({rows, item, go}:{rows:SentItem[];item:SentItem;go:(key:strin
 }
 
 /** 首屏只放这一次模型请求。插件后台用量仍在花费明细中单独列出。 */
+function RoundExport({ cap }: { cap: Capture }) {
+  const [open, setOpen] = useState(false);
+  const [include, setInclude] = useState(false);
+  if (!open) return <CurrentLine icon="file-export" label="导出本轮诊断" value="本地预览" onClick={()=>setOpen(true)} />;
+  const floor = ctx().chat?.[cap.targetFloor ?? -1];
+  const text = roundReport(cap, include, floor && !floor.is_user && !floor.is_system ? floor.mes : undefined);
+  return <div class="stn-field">
+    <CheckRow label="附带提示词、世界书标题和当前楼层正文" checked={include} onChange={setInclude}
+      detail="默认只含统计与消息顺序。正文会遮盖常见凭据和链接，仍可能含隐私，请检查后再分享。" />
+    <textarea class="text_pole" style={{width:'100%',boxSizing:'border-box'}} aria-label="本轮诊断预览" rows={9} readOnly value={text} />
+    <div class="stn-row">
+      <button type="button" class="stn-btn" onClick={()=>setOpen(false)}>收起</button>
+      <button type="button" class="stn-btn" onClick={async()=>{
+        try { await saveSingleBlob(new Blob([text],{type:'text/plain;charset=utf-8'}), 'starport-round-' + cap.id + '.txt', 'txt'); }
+        catch(err) { toast('error', '导出失败 · ' + err); }
+      }}>导出文本</button>
+    </div>
+  </div>;
+}
+
 function RoundSummary({ cap, rounds, select, open }: {
   cap: Capture; rounds: Capture[]; select: (id: number) => void; open: OpenUsage;
 }) {
@@ -211,6 +233,7 @@ function RoundSummary({ cap, rounds, select, open }: {
       </div>}
     </div>
     <CurrentLine icon="paper-plane" label="发给模型的内容" value={`${u?.input ? '' : '约 '}${numberText(input)} tokens`} onClick={() => open('input')} />
+    <RoundExport key={cap.id} cap={cap} />
     {full && <button type="button" class="stm-data-warning" onClick={() => open('input')}>上下文已满，查看没发送的楼层</button>}
     {!preview && <>
       <CurrentLine icon="comment-dots" label="模型回复" value={output == null ? (u ? '未记录' : '待生成') : `${u?.output ? '' : '约 '}${numberText(output)} tokens`} onClick={() => open('output')} />

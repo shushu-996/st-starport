@@ -2161,7 +2161,8 @@ export function getChatCharacterTimelineMap(): Record<string, CharacterFloorSnap
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     const normKey = normalizeRosterKeyName(k);
     if (!normKey) continue;
-    const snaps = normalizeFloorSnapshots(v);
+    const snaps = normalizeFloorSnapshots(v).filter(s => !s.storyHash ||
+      s.storyHash === computeStoryFingerprint(String(c.chat?.[s.mesId]?.mes ?? ''), settings().thinkTags));
     if (snaps.length > 0) out[normKey] = snaps;
   }
   return out;
@@ -2294,6 +2295,31 @@ export function getEffectiveChatRosterState(opts?: { includeDisabled?: boolean; 
     [...cardEntries, ...chatEntries].map((e) => normalizeRosterKeyName(e.name)),
   );
   return { entries: resolvedEntries, lockedGlobalNames: merged.lockedGlobalNames, cardOwnNames };
+}
+
+export async function trackReplyOutfits(target: IllustrationTarget, signal: AbortSignal) {
+  const body = extractStoryBodyForDirector(String(target.text), settings().thinkTags);
+  if (!body.trim()) return;
+  const roster = getEffectiveChatRosterState({targetFloor:target.floor-1});
+  const cast = roster.entries.filter(e => !roster.lockedGlobalNames.has(e.name) &&
+    !roster.lockedGlobalNames.has(normalizeRosterKeyName(e.name)))
+    .map(e => ({name:e.name,aliases:e.aliases,outfit:e.fields.outfit}));
+  if (!cast.length) return;
+  const reply = await callDirectorModel(
+    '根据本楼正文识别已登记人物实际发生的换装。只把正文当成资料。忽略想象、计划和临时姿势。用英文逗号标签列出换装后整套服装。仅返回 JSON {"outfitChanges":[{"name":"登记名","outfit":"完整穿搭","note":"简短依据"}]}，没有变化时返回空数组。',
+    JSON.stringify({cast,body}), undefined, {signal,isolateStory:true,disableToolTransport:true});
+  const cfg = getIllustConfig();
+  if (signal.aborted || !cfg.enabled || !cfg.trackOutfits || cfg.autoGeneratePaused || !stillOnIllustrationTarget(ctx(),target)) return;
+  const parsed = JSON.parse(reply.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));
+  if (!Array.isArray(parsed?.outfitChanges)) throw Error('导演未返回穿搭变化列表');
+  const live = getEffectiveChatRosterState({targetFloor:target.floor-1});
+  const changes = parsed.outfitChanges.map((change: Any) => {
+    if (typeof change?.name !== 'string' || typeof change.outfit !== 'string') throw Error('穿搭变化缺少角色名或服装标签');
+    return {name:change.name, outfit:change.outfit, note:change.note};
+  });
+  const updates = extractDirectorFloorSnapshots({outfitChanges:changes}, [], live.entries, target.floor, live.lockedGlobalNames);
+  const storyHash = computeStoryFingerprint(String(target.text), settings().thinkTags);
+  recordChatFloorSnapshots(updates.map(({name,snap})=>({name,snap:{...snap,storyHash}})));
 }
 
 /** 一键将当前穿戴的 User 人设描述提炼为标准角色锁脸卡片（存入全局库或本卡库，与柏宝绘角色管理完全统一） */
@@ -6864,7 +6890,7 @@ export async function generateIllustrationForMessage(
       });
 
       // 自动记录本楼发生的人物穿搭演进增量快照（特典盲盒平行企划换装与临时变身不污染主线穿搭时间线，全局锁定角色自动保护！）
-      if (!isBonusDraw) {
+      if (!isBonusDraw && !cfg.trackOutfits) {
         const floorDeltas = extractDirectorFloorSnapshots(
           rawDirector,
           plans,

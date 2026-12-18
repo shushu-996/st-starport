@@ -1,4 +1,6 @@
 import { FloatingQrSettings } from '../../tools/floatingQr';
+import { PerformanceTools } from './PerformanceTools';
+import { hostWindow, virtualChat } from '../../tools/hostPerf';
 /**
  * 星航台 › 常规设置：
  * 收纳酒馆日常高频的对话发送、楼层显示、响应文本清理与星港入口接管开关。
@@ -231,11 +233,11 @@ export function GeneralSettingsPage({
           <Section title="性能防卡与阅读保护" hint="长对话流式防卡防烫、早期楼层折叠与删楼防跳保护">
             <CheckRow
               label="百楼防卡防烫与首楼美化守护"
-              detail="长对话自动启用离屏休眠、手机流式限帧防烫，并在折叠历史楼层时把第 0 楼美化样式稳稳留在页面里"
+              detail={hostWindow() ? '楼层窗口和流式帧率由宿主管理，星港保留首楼样式。' : '长对话自动休眠屏外楼层，手机流式限帧，保留首楼样式。'}
               checked={perfEngineOn.value}
               onChange={setPerfEngineEnabled}
             />
-            {perfEngineOn.value && (
+            {perfEngineOn.value && !hostWindow() && (
               <CheckRow
                 label="长对话自动折叠早期楼层"
                 detail="手机保留最近 28 楼、电脑保留最近 64 楼；上滑点顶部横条或从「楼层剧情目录」跳楼时自动展开"
@@ -243,12 +245,13 @@ export function GeneralSettingsPage({
                 onChange={setPerfFloorWindowEnabled}
               />
             )}
-            <CheckRow
+            {perfEngineOn.value && <PerformanceTools />}
+            {virtualChat() ? <p>虚拟聊天已接管历史卡片布局和滚动定位。</p> : <CheckRow
               label="删楼防跳回顶部（锁定最新楼层）"
               detail="删除单条或多条消息后自动稳在最新楼层底部，修复移动端 WebView 删楼意外跳回第 1 楼"
               checked={lockLatestOnDeleteOn.value}
               onChange={setLockLatestOnDeleteEnabled}
-            />
+            />}
           </Section>
         </div>
 

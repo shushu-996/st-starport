@@ -319,7 +319,7 @@ export function IllustGlobalPage() {
       window.removeEventListener('keydown',escape,true);
     };
   },[more]);
-  const triggers = [cfg.autoGenerate, bonus.triggerMode !== 'off', cfg.autoLockCharacters !== false,
+  const triggers = [cfg.trackOutfits, cfg.autoGenerate, bonus.triggerMode !== 'off', cfg.autoLockCharacters !== false,
     cfg.selectionPillEnabled !== false, cfg.selectionPreviewMode !== false].filter(Boolean).length;
   async function importDirector(draft: Parameters<typeof upsertDirectorChannel>[0]) {
     if (!draft.vaultRef && !await confirmText('存入酒馆并选用', '将此插件的渠道及已填密钥保存到酒馆原生连接库，不切换主聊天。', '保存')) return;
@@ -1711,6 +1711,10 @@ export function IllustGlobalPage() {
               >
                 <i class={`fa-solid ${cfg.autoGenerate ? 'fa-check' : 'fa-wand-magic-sparkles'}`} /> 自动配图
               </button>
+              <button type="button" class={cfg.trackOutfits ? 'stm-quick-pill on' : 'stm-quick-pill'}
+                aria-pressed={!!cfg.trackOutfits} onClick={()=>updateIllustConfig({trackOutfits:!cfg.trackOutfits})}>
+                独立维护穿搭 · 每楼额外请求导演
+              </button>
               {cfg.autoGenerate && (
                 <button
                   type="button"
@@ -1976,11 +1980,12 @@ export function IllustGlobalPage() {
               <button type="button" onClick={()=>setIllustTab('styles')}>✓ 画风</button>
             </div>
             <StudioFold mobile title="触发与分镜" meta={triggers
-              ? (triggers === 5 ? '全开' : '已开') + ' ' + triggers + '/5 · ' + (activeDirectorOpt?.label || '默认')
+              ? (triggers === 6 ? '全开' : '已开') + ' ' + triggers + '/6 · ' + (activeDirectorOpt?.label || '默认')
               : '仅手动'}>
               <div class="sp-triggers">
                 {([
                   ['角色回复后自动生成插图',cfg.autoGenerate,()=>updateIllustConfig({autoGenerate:!cfg.autoGenerate})],
+                  ['独立维护穿搭 · 每楼额外请求导演',!!cfg.trackOutfits,()=>updateIllustConfig({trackOutfits:!cfg.trackOutfits})],
                   ['正文遇新角色自动写入角色库',cfg.autoLockCharacters!==false,()=>updateIllustConfig({autoLockCharacters:cfg.autoLockCharacters===false})],
                   ['划线悬浮胶囊显示「生图」按钮',cfg.selectionPillEnabled!==false,()=>updateIllustConfig({selectionPillEnabled:cfg.selectionPillEnabled===false})],
                   ['划线生图先拆词预览微调',cfg.selectionPreviewMode!==false,()=>updateIllustConfig({selectionPreviewMode:cfg.selectionPreviewMode===false})],

@@ -8,6 +8,7 @@
  * - 玩家一旦主动手指触屏或滚轮滑动（`touchstart / pointerdown / wheel`），立即解除本轮锁定，绝不与手动翻阅抢控制权。
  */
 import { signal } from '@preact/signals';
+import { virtualChat } from './hostPerf';
 import {
   computeBottomScrollTop,
   isChatMesRemovalMutation,
@@ -97,7 +98,7 @@ function pinChatToLatestFloor(chatEl: HTMLElement, forceBottom = false): void {
 }
 
 export function engageLatestFloorLock(chatEl?: HTMLElement | null): void {
-  if (!lockLatestOnDeleteOn.value) return;
+  if (!lockLatestOnDeleteOn.value || virtualChat()) return;
   const chat = chatEl ?? document.getElementById('chat');
   if (!chat) return;
 

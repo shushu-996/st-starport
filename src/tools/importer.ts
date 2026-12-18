@@ -7,6 +7,7 @@ import { groupsOf } from '../core/archiveGroups';
  */
 import { importChatPreset } from './importChatPreset';
 import { ctx, loaded, toast } from '../st/st';
+import { confirmedWorldImport } from './worldImport';
 import { refreshEnv } from './env/env';
 import type { GlobalTab } from '../ui/views';
 
@@ -311,15 +312,15 @@ export async function runImport(items: ImportItem[], hooks: {
   const hasExtra = (it: ImportItem) => !!(it.author.trim() || linksOf(it).length || it.notes.trim());
 
   for (const it of items.filter((i) => i.kind === 'world')) {
-    const before = new Set(hooks.worldNames());
+    let name: string | null;
     try {
-      if(!loaded.worldInfo?.importWorldInfo)throw Error('酒馆世界书接口不可用');
-      if(await loaded.worldInfo.importWorldInfo(it.file)===false){
+      name = await confirmedWorldImport(it.file, loaded.worldInfo?.importWorldInfo);
+      if (!name) {
         done.push({item:it,name:null,failed:true});
         continue;
       }
     } catch (e) { done.push({item:it,name:null,failed:true}); toast('error', `没能导入世界书「${it.file.name}」。这个文件可能坏了，或者不是酒馆的世界书。（${(e as Error).message}）`, '导入'); continue; }
-    const name = await waitForNew(hooks.worldNames, before, baseName(it.file), 3000);
+
     if (name && hasExtra(it)) hooks.saveSource('world', name, { author: it.author.trim(), links: linksOf(it), notes: it.notes.trim() });
     if (name && it.activate) await hooks.setWorldGlobal(name);
     if (name && it.toCard) toCardWorlds.push(name);

@@ -88,18 +88,10 @@ export function readRenderedStoryTextForFloor(messageId: number): string {
  * 提取某楼可供「同楼多段点选生图」的可见自然段列表（兼容 <p>/<div> 叶子块与单 <div> 内 <br><br> 分段）。
  */
 export function readRenderedFloorParagraphList(messageId: number, fallbackText = ''): string[] {
-  const raw = readRenderedStoryTextForFloor(messageId) || fallbackText;
-  if (!raw.trim()) return [];
-  const seen = new Set<string>();
-  const list: string[] = [];
-  for (const line of raw.split(/\n+/)) {
-    const t = line.trim();
-    if (t.length < 4) continue;
-    if (seen.has(t)) continue;
-    seen.add(t);
-    list.push(t);
-  }
-  return list;
+  const text = globalThis.document?.querySelector(`#chat > .mes[mesid="${messageId}"] .mes_text`);
+  const blocks = text ? collectStoryParagraphBlocks(text) : [];
+  const lines = blocks.length ? storySegments(blocks).map(segment => segment.text) : fallbackText.split(/\n+/);
+  return lines.map(line => line.trim()).filter(Boolean);
 }
 
 // 先按 BR 还原段落，再统一定位，避免同一 DIV 中多张图都挂到第一处。

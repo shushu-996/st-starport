@@ -65,6 +65,7 @@ import {
   generatingIllusts,
   getDirectorPresets,
   getIllustConfig,
+  trackReplyOutfits,
   handleMessageSwipedOrRegenerated,
   illustErrors,
   illustTick,
@@ -1612,6 +1613,7 @@ export function installIllustChatIntegration(): void {
   // 记录本轮真实对话生成生命周期（含开局基准楼层与快照）与已触发过自动生图的 (chatId, mesId, swipeId)，
   // 杜绝开局玩家消息尚未推入 chat[] 时渲染钩子误把上一轮旧 AI 楼层（如 #988）抢跑生图，同时兼容 TRT / Luker / 原版酒馆流式与非流式
   let activeAutoSession: LiveAutoIllustSession | null = null;
+  let outfitJob: AbortController | undefined;
   let lastGenerationStoppedAt = 0;
   const autoTriggeredSwipeKeys = new Set<string>();
   let pendingAuto: ReturnType<typeof captureIllustrationTarget> | null = null;
@@ -1645,6 +1647,7 @@ export function installIllustChatIntegration(): void {
         if (k === 'CHAT_CHANGED' || k === 'MESSAGE_UPDATED') detachMovedIllustrationJobs();
         if (k === 'CHAT_CHANGED') {
           activeAutoSession = null;
+          outfitJob?.abort();
           pendingAuto = null;
           autoTriggeredSwipeKeys.clear();
           backfillChatGalleryArchiveFromCurrentChat();
@@ -1758,6 +1761,7 @@ export function installIllustChatIntegration(): void {
 
   if (et.GENERATION_STOPPED) {
     es?.on(et.GENERATION_STOPPED, () => {
+      outfitJob?.abort();
       activeAutoSession = null;
       pendingAuto = null;
       lastGenerationStoppedAt = Date.now();
@@ -1778,7 +1782,7 @@ export function installIllustChatIntegration(): void {
     const cfg = getIllustConfig();
     const wantAutoStory = Boolean(cfg.autoGenerate);
     const wantAutoBonus = Boolean(cfg.bonus && cfg.bonus.triggerMode !== 'off');
-    if (!cfg.enabled || cfg.autoGeneratePaused || (!wantAutoStory && !wantAutoBonus)) {
+    if (!cfg.enabled || cfg.autoGeneratePaused || (!wantAutoStory && !wantAutoBonus && !cfg.trackOutfits)) {
       if (source === 'ended') activeAutoSession = null;
       return;
     }
@@ -1829,7 +1833,7 @@ export function installIllustChatIntegration(): void {
       const nowCfg = getIllustConfig();
       const nowWantStory = Boolean(nowCfg.autoGenerate);
       const nowWantBonus = Boolean(nowCfg.bonus && nowCfg.bonus.triggerMode !== 'off');
-      if (!nowCfg.enabled || nowCfg.autoGeneratePaused || (!nowWantStory && !nowWantBonus)) return;
+      if (!nowCfg.enabled || nowCfg.autoGeneratePaused || (!nowWantStory && !nowWantBonus && !nowCfg.trackOutfits)) return;
 
       const nowChat: Any[] = Array.isArray(nowCtx?.chat) ? nowCtx.chat : [];
       const nowScopeKey = currentAutoChatScopeKey(nowCtx);
@@ -1849,7 +1853,7 @@ export function installIllustChatIntegration(): void {
       if (autoTriggeredSwipeKeys.has(nowKey)) return;
 
       const existingStoryIllusts = readMessageIllustrations(liveMsg).filter((it) => !it.bonusMeta);
-      if (existingStoryIllusts.length > 0 && nowWantStory && !nowWantBonus) {
+      if (existingStoryIllusts.length > 0 && nowWantStory && !nowWantBonus && !nowCfg.trackOutfits) {
         autoTriggeredSwipeKeys.add(nowKey);
         activeAutoSession = null;
         return;
@@ -1866,11 +1870,21 @@ export function installIllustChatIntegration(): void {
       activeAutoSession = null;
 
       void (async () => {
+        if (nowCfg.trackOutfits) {
+          outfitJob?.abort();
+          const job = outfitJob = new AbortController();
+          try { await trackReplyOutfits(target, job.signal); }
+          catch (err) { if (!job.signal.aborted) toast('warning','穿搭分析失败 · ' + err); }
+          if (job.signal.aborted || !stillOnIllustrationTarget(ctx(),target)) return;
+          const latest = getIllustConfig();
+          if (!latest.enabled || latest.autoGeneratePaused || (!latest.autoGenerate && !nowWantBonus)) return;
+          if (latest.autoGenerate !== nowWantStory || latest.bonus?.triggerMode !== nowCfg.bonus?.triggerMode) return;
+        }
         const bonusCfg = normalizeBonusSettings(nowCfg.bonus);
         const triggerBonusNow = shouldTriggerAutoBonusOnFloor(bonusCfg);
         const activeMode = normalizeDirectorPresets(nowCfg.directorPresets).activeModeId;
         const canSameRound =
-          Boolean(nowCfg.autoGenerate) &&
+          Boolean(nowCfg.autoGenerate) && !existingStoryIllusts.length &&
           triggerBonusNow &&
           bonusCfg.apiMode === 'same_round' &&
           activeMode !== 'comic';
