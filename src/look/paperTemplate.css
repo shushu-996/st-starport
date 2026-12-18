@@ -528,3 +528,8 @@ html[data-stn-quiet][data-stn-template=paper] body.stn-shell #chat .stn-thought-
 html[data-stn-quiet][data-stn-template=paper] body.stn-shell #chat .stn-thought-art::after{
  animation:none!important;
 }
+
+/* Older paper packages positioned the illustrated dock relative to host content. */
+html[data-stn-template="paper"] body.stn-shell.stn-compact #stn-root > .stn-panel.stn-dock.stm-current {
+  position: fixed !important;
+}

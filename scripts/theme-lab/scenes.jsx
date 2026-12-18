@@ -36,6 +36,8 @@ import {currentStarMemChatKey,starMemActiveArchive,starMemTick} from '../../src/
 import {memoryStudioTab} from '../../src/ui/views';
 import {installPerfEngine} from '../../src/tools/perfEngine';
 import {Compass} from '../../src/shell/Compass';
+import {CompassHost} from '../../src/shell/CompassHost';
+import {compass} from '../../src/shell/compassSettings';
 import {HubMastheadSwitcher} from '../../src/ui/HubSwitcher';
 import {shellActive,sheetOpen,setGlobalTab,configureViews} from '../../src/ui/views';
 import {installStorePolicy} from '../../src/look/installStorePolicy';
@@ -489,7 +491,7 @@ window.lab = {
   },
   alignUsageRow,pet:()=>pet, paper:()=>paperLayout.value, stats:()=>paperStats.value, shortcuts:()=>compact.value&&paperShortcuts.value,
   ready:()=>paperProfile.value.companion, setPaper:id=>changePaperPalette(document.documentElement,id,quietPaper.value,false), refresh:renderAll, setFloorOn,setTimerOn,setTokensOn,setTimestampsOn,
-  sharpImage, openCurrent, openPanel, installPerfEngine, pauseAvatars, lookOn, allItems, resetStudioTypo, updateStudioTypo, installThoughtLook, installThemeStudioRuntime, updateStudioBigAvatar, studioTypo, currentTypography,
+  compass, sharpImage, openCurrent, openPanel, installPerfEngine, pauseAvatars, lookOn, allItems, resetStudioTypo, updateStudioTypo, installThoughtLook, installThemeStudioRuntime, updateStudioBigAvatar, studioTypo, currentTypography,
   // Compare against this theme's rendered tokens. A solid paper is valid
   // when the author did not supply a texture or a nine-slice border.
   paperSurface(node){
@@ -741,7 +743,7 @@ window.lab = {
       render(<SheetHost/>,root);
     } else if(tools){
       setNavOpen(key==='left');
-      render(<><Shell key={key+":"+character}/><PureReadingHost/>{detail==='paragraph-editor'&&<ParagraphEditorDialog/>}{(draw||window.mountLabChat||compare)&&<DrawHost/>}{(key==='right'||key==='chat')&&<Panel/>}{key==='rail'&&<LabCompass/>}</>,root);
+      render(<><Shell key={key+":"+character}/><PureReadingHost/>{detail==='paragraph-editor'&&<ParagraphEditorDialog/>}{(draw||window.mountLabChat||compare)&&<DrawHost/>}{(key==='right'||key==='chat')&&<Panel/>}{key==='chat'&&<CompassHost/>}{key==='rail'&&<LabCompass/>}</>,root);
       renderAll();
     } else {
       setGlobalTab(key);
