@@ -1,3 +1,4 @@
+import { SceneLinesEditor } from './SceneLinesEditor';
 import { useState } from 'preact/hooks';
 import { NAI_MODELS, OAI_IMAGE_MODELS } from '../../core/illust';
 import { resolveScene, type SceneSettings, type SceneRule, type SceneRoute } from '../../core/sceneRules';
@@ -33,7 +34,7 @@ export function SceneSettingsPanel({cfg, styles, save}: {
   }
   const route = (key: 'sfw' | 'nsfw') => {
     const target = settings[key];
-    return <div class="stm-route-row">
+    return <div class="stm-line-group"><div class="stm-route-row">
       <label>{key === 'sfw' ? 'SFW · 普通场景' : 'NSFW · 成人场景'}
         <select class="text_pole stn-select" value={target?.backend ?? ''} onChange={e => {
           const backend = e.currentTarget.value as SceneRoute['backend'];
@@ -56,7 +57,7 @@ export function SceneSettingsPanel({cfg, styles, save}: {
             <input class="text_pole" aria-label="Checkpoint 名称" value={target.model} placeholder="沿用服务端当前模型"
               onInput={e=>patch({[key]: {...target, model:e.currentTarget.value}})}/>}
         </div>}
-    </div>;
+    </div><SceneLinesEditor lane={key} cfg={cfg} styles={styles} settings={settings} save={save}/></div>;
   };
   return <details class="stm-scene-settings">
     <summary>场景分流与画师规则 · {rules.length} 条规则 · {pool.length} 套候选</summary>

@@ -148,6 +148,16 @@ export function noteIllustRateLimited(
   if (until > g.reservedLaunchAt) g.reservedLaunchAt = until;
 }
 
+// Read-only view; inspecting a candidate never creates a gate or reserves a paid request.
+export function gateAvailability(id:string, limit:number, now=Date.now()) {
+  const g=gates.get(id);
+  if(!g)return {busy:false,reason:'',delay:0};
+  const delay=Math.max(g.cooldownUntil,g.reservedLaunchAt)-now;
+  if(delay>0)return {busy:true,reason:g.cooldownUntil>now?'主线路限流冷却':'主线路等待发包',delay};
+  const busy=g.running>=limit || g.waiting.length>0;
+  return {busy,reason:busy?'主线路排队':'',delay:0};
+}
+
 export function resetIllustGatesForTest(): void {
   for (const g of gates.values()) {
     const pending = g.waiting.splice(0, g.waiting.length);

@@ -1,3 +1,4 @@
+import type { Lane, SceneLineGroup } from './sceneLines';
 import type { IllustBackendId, IllustConfig, StylePreset } from '../st/st';
 import { hasExplicitNsfwPositiveTags } from './directorModes';
 import { listBonusCategories, stylePresetsForBackend, type DirectorScenePlan } from './illust';
@@ -11,6 +12,7 @@ export interface SceneRule {
 }
 export type SceneRoute = { backend: IllustBackendId; model: string };
 export interface SceneSettings {
+  lines?: Partial<Record<Lane,SceneLineGroup>>;
   sfw?: SceneRoute;
   nsfw?: SceneRoute;
   nsfwWords?: string;
@@ -47,7 +49,9 @@ export function resolveScene(
     extraNegativeTags: [base.extraNegativeTags, ...rules.map(r => r.negative)].filter(Boolean).join(', '),
   };
   const visible = stylePresetsForBackend(styles, backend, cfg.oaiModel, cfg.oaiPromptMode);
-  const fixed = rules.map(r => visible.find(s => s.id === r.styleId)).find(Boolean);
+  const group = settings.lines?.[adult ? 'nsfw' : 'sfw'];
+  const groupStyle = group?.backend === backend && group.styleId ? visible.find(s => s.id === group.styleId) : undefined;
+  const fixed = rules.map(r => visible.find(s => s.id === r.styleId)).find(Boolean) ?? groupStyle;
   const pool = visible.filter(s => Array.isArray(settings.pool) && settings.pool.includes(s.id));
   const candidates = pool.length > 1 ? pool.filter(s => s.id !== options.previous) : pool;
   const picked = fixed ?? pool.find(s => s.id === options.reuse)

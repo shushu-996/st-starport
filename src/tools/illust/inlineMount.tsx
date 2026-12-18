@@ -1213,6 +1213,7 @@ export function IllustLightbox() {
           <div class="stm-lightbox-meta">
             <b>{liveItem.plan.captionZh}</b>
             <small>
+              {liveItem.assembled?.sceneChoice?.line && <>{liveItem.assembled.sceneChoice.line.rank?'备用 '+liveItem.assembled.sceneChoice.line.rank:'主线路'} · {liveItem.assembled.sceneChoice.line.name} · {liveItem.assembled.sceneChoice.line.reason}<br/>{!!liveItem.assembled.sceneChoice.line.skipped?.length && <small>未用：{liveItem.assembled.sceneChoice.line.skipped.join('；')}<br/></small>}</>}
               {liveItem.backend} · {liveItem.model} · {liveItem.width}×{liveItem.height} · Seed {liveItem.seed}
               {liveItem.naiSpend && ` · ⚡ ${formatNaiSpendShort(liveItem.naiSpend)}（剩 ${liveItem.naiSpend.remainingAnlas.toLocaleString('zh-CN')} Anlas${liveItem.naiSpend.remainingBatteryPercent !== null ? ` / 电量 ${liveItem.naiSpend.remainingBatteryPercent}%` : ''}）`}
             </small>

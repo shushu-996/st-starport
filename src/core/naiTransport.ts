@@ -1,3 +1,4 @@
+import { ImageOrderPending } from './imageOrder';
 import { readLukerNaiProtocol, type LukerProtocol } from './lukerNaiCapabilities';
 import { signal } from '@preact/signals';
 import { compareVersion } from './version';
@@ -242,7 +243,7 @@ const relayCooldown = 10 * 60_000;
 
 export async function requestNaiImage(
   owner: object, cfg: Pick<Connection, 'naiTransport' | 'naiApiKey'>, endpoint: string,
-  makeBody: (direct: boolean) => string | FormData, signal?: AbortSignal,
+  makeBody: (direct: boolean) => string | FormData, signal?: AbortSignal, finalizedOnly = false,
 ) {
   const id = fingerprintApiKey(JSON.stringify([endpoint, cfg.naiApiKey.trim()]));
   const cooldowns = unreadableRelay.get(owner) ?? new Map<string, number>();
@@ -254,12 +255,14 @@ export async function requestNaiImage(
   const { response, route } = await requestNai(bypass ? { ...cfg, naiTransport:'direct' } : cfg,
     '生图', endpoint, makeBody, signal);
   try {
-    const image = await decodeNaiImage(new Uint8Array(await response.arrayBuffer()));
+    if (finalizedOnly && response.status === 202) throw new ImageOrderPending();
+    const image = await decodeNaiImage(new Uint8Array(await response.arrayBuffer()), finalizedOnly);
     signal?.throwIfAborted();
     if (route === 'proxy') cooldowns.delete(id);
     return { ...image, route };
   } catch (err) {
     if (signal?.aborted || isAbortError(err)) throw err;
+    if (err instanceof ImageOrderPending) throw err;
     if (route === 'proxy' && eligible) cooldowns.set(id, Date.now() + relayCooldown);
     throw new NaiImageUnconfirmed();
   }
@@ -267,7 +270,7 @@ export async function requestNaiImage(
 
 // A relay can omit Content-Type or return the image itself. Do not interpret
 // a login page, JSON error, or embedded/remote image link as the result.
-async function decodeNaiImage(data: Uint8Array) {
+async function decodeNaiImage(data: Uint8Array, finalizedOnly: boolean) {
   let bytes = data;
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
     bytes = (await extractFirstImageFromZip(bytes)).bytes;
@@ -277,7 +280,7 @@ async function decodeNaiImage(data: Uint8Array) {
     if (text.startsWith('{')) {
       const json = JSON.parse(text);
       if (json.error || json.success === false) throw new Error();
-      value = extractGeneratedImageFromApiPayload(json)?.base64 ?? json.image ?? json.images?.[0] ?? '';
+      value = extractGeneratedImageFromApiPayload(json, { finalizedOnly })?.base64 ?? json.image ?? json.images?.[0] ?? '';
     }
     if (typeof value !== 'string') throw new Error();
     const raw = value.replace(/^data:image\/(?:png|jpe?g|webp);base64,/i, '');

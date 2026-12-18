@@ -1,3 +1,4 @@
+import { ImageOrderPending, imageOrderState } from './imageOrder';
 import { partitionDirectorScenes } from './bonusBinding';
 import { extractDirectorJsonValue, IncompleteDirectorThinking } from './directorTransport';
 /**
@@ -107,7 +108,7 @@ export interface CharacterPartitionPrompt {
 }
 
 export interface AssembledPrompt {
-  sceneChoice?: { styleId: string; styleName: string; backend: IllustBackendId; model: string; adult: boolean; matched: string[]; randomized: boolean };
+  sceneChoice?: { styleId: string; styleName: string; backend: IllustBackendId; model: string; adult: boolean; matched: string[]; randomized: boolean; line?: {name:string;rank:number;reason:string;skipped:string[]} };
   basePrompt: string;
   fullPrompt: string;
   negativePrompt: string;
@@ -5563,7 +5564,10 @@ export function buildFallbackMinimalImagesBody(
 /**
  * 从 `/images/generations` 或 `/chat/completions`（含 JSON 或 SSE 文本）响应中提取生成的图片（Base64 或 URL）。
  */
-export function extractGeneratedImageFromApiPayload(rawInput: unknown): { base64?: string; url?: string; mime?: string } | null {
+export function extractGeneratedImageFromApiPayload(
+  rawInput: unknown,
+  options: { finalizedOnly?: boolean; lukerNativeImage?: boolean } = {},
+): { base64?: string; url?: string; mime?: string } | null {
   const fromDataUrl = (s: string): { base64: string; mime: string } | null => {
     const m = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([\s\S]+)$/.exec(s.trim());
     if (!m) return null;
@@ -5586,22 +5590,47 @@ export function extractGeneratedImageFromApiPayload(rawInput: unknown): { base64
   let obj: Record<string, unknown> | null = null;
   if (typeof rawInput === 'string') {
     const trimmed = rawInput.trim();
-    if (trimmed.startsWith('{')) {
-      try { obj = JSON.parse(trimmed) as Record<string, unknown>; } catch { /* ignore */ }
+    const structured = trimmed.startsWith('{') || (options.finalizedOnly && /^\[\s*(?:[{\[\]]|"(?:https?:|data:image))/i.test(trimmed));
+    if (structured) {
+      try {
+        const payload: unknown = JSON.parse(trimmed);
+        obj = Array.isArray(payload) ? { data:payload } : payload as Record<string,unknown>;
+      } catch {
+        // A truncated JSON envelope might contain a valid preview link. Don't fall
+        // through to the Markdown/bare-URL parser for a routed job.
+        if (options.finalizedOnly) return null;
+      }
     }
     if (!obj && trimmed.includes('data:')) {
       // 兼容强制返回 SSE 流的对话生图中转站：拼接 delta.content 后提取图片
       let mergedContent = '';
+      let sawProgress = false;
       for (const line of trimmed.split(/\r?\n/)) {
         if (!line.startsWith('data:')) continue;
         const chunkStr = line.slice(5).trim();
         if (!chunkStr || chunkStr === '[DONE]') continue;
-        try {
-          const j = JSON.parse(chunkStr) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-          const delta = j?.choices?.[0]?.delta?.content ?? j?.choices?.[0]?.message?.content;
-          if (typeof delta === 'string') mergedContent += delta;
-        } catch { /* ignore partial line */ }
+        let j;
+        try { j = JSON.parse(chunkStr); } catch { continue; }
+        if (options.finalizedOnly) {
+          const phase = imageOrderState(j);
+          if (phase === 'pending') {
+            sawProgress = true;
+            continue;
+          }
+          // After a structured progress event, use only explicit completion frames.
+          // Never merge provisional URL text into the finished reply.
+          if (sawProgress) {
+            if (phase === 'complete') {
+              const hit = extractGeneratedImageFromApiPayload(j, options);
+              if (hit) return hit;
+            }
+            continue;
+          }
+        }
+        const delta = j?.choices?.[0]?.delta?.content ?? j?.choices?.[0]?.message?.content;
+        if (typeof delta === 'string') mergedContent += delta;
       }
+      if (sawProgress) throw new ImageOrderPending();
       if (mergedContent) return extractFromText(mergedContent);
     }
     if (!obj) return extractFromText(trimmed);
@@ -5610,6 +5639,12 @@ export function extractGeneratedImageFromApiPayload(rawInput: unknown): { base64
   }
 
   if (!obj) return null;
+  if (options.finalizedOnly && imageOrderState(obj) === 'pending') throw new ImageOrderPending();
+  if (options.lukerNativeImage && typeof obj.image === 'string' && obj.image.trim()) {
+    const fmt = String(obj.format || 'png').toLowerCase();
+    const mime = fmt === 'webp' ? 'image/webp' : fmt === 'jpg' || fmt === 'jpeg' ? 'image/jpeg' : 'image/png';
+    return { base64: obj.image.trim(), mime };
+  }
 
   // 1) 标准 /images/generations: data[0] / images[0] / output[0]
   const list = (Array.isArray(obj.data) ? obj.data : Array.isArray(obj.images) ? obj.images : Array.isArray(obj.output) ? obj.output : null) as any[] | null; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -5638,7 +5673,7 @@ export function extractGeneratedImageFromApiPayload(rawInput: unknown): { base64
   const msg = (obj as any)?.choices?.[0]?.message; // eslint-disable-line @typescript-eslint/no-explicit-any
   if (msg && typeof msg === 'object') {
     if (Array.isArray(msg.images) && msg.images.length > 0) {
-      const hit = extractGeneratedImageFromApiPayload({ data: msg.images });
+      const hit = extractGeneratedImageFromApiPayload({ data: msg.images }, options);
       if (hit) return hit;
     }
     if (typeof msg.content === 'string') {
@@ -5646,6 +5681,7 @@ export function extractGeneratedImageFromApiPayload(rawInput: unknown): { base64
       if (hit) return hit;
     } else if (Array.isArray(msg.content)) {
       for (const part of msg.content) {
+        if (options.finalizedOnly && imageOrderState(part) === 'pending') throw new ImageOrderPending();
         if (typeof part?.image_url?.url === 'string') {
           const d = fromDataUrl(part.image_url.url);
           return d ?? { url: part.image_url.url };
