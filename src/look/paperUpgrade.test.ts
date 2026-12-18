@@ -1,13 +1,14 @@
 import {expect,it,vi} from 'vitest';
 
 const account={getItem:vi.fn(()=> '1'),setItem:vi.fn()};
-const name='旧纸张 · 清晰版';
-const theme={id:'demo',paper:true,paperId:'demo',name:'旧纸张',variants:[{variant:'清晰版',version:'2.0.1',previous:['old'],cssSha256:'new'}]};
+const name='芙芙的手账 · 清晰版';
+let selected=name;
+const theme={id:'demo',paper:true,paperId:'fufu',name:'芙芙的手账',variants:[{variant:'清晰版',version:'2.0.1',previous:['old'],cssSha256:'new'}]};
 const update=vi.fn();
 vi.mock('../st/st',()=>({ctx:()=>({accountStorage:account})}));
 vi.mock('./cardLook',()=>({appliedCardTheme:{value:''}}));
-vi.mock('./look',()=>({currentStTheme:()=>name,themeTick:{value:0}}));
-vi.mock('./legacyPaper',()=>({legacyPaperId:()=>'demo'}));
+vi.mock('./look',()=>({currentStTheme:()=>selected,themeTick:{value:0}}));
+
 vi.mock('./paperLayout',()=>({legacyPaperLoaded:{value:true}}));
 vi.mock('./themePackages',()=>({getShop:async()=>[theme]}));
 vi.mock('./shopUpdates',()=>({cssHash:async()=>'old',label:()=>name}));
@@ -28,4 +29,14 @@ it('reminds once per document even with a prior dismissal and upgrades in place 
  expect(update).not.toHaveBeenCalled();
  await next.migratePaper(target);
  expect(update).toHaveBeenCalledWith(expect.objectContaining({theme,backup:false,expected:'old'}));
+});
+
+it('ignores a stale legacy sheet when the selected theme has changed',async()=>{
+ const {currentMigration,sameTarget}=await import('./paperUpgrade');
+ const before=currentMigration()!;
+ try{
+  selected='星海来信 · 轻量版';
+  expect(currentMigration()).toBeNull();
+  expect(sameTarget(before)).toBe(false);
+ } finally {selected=name}
 });

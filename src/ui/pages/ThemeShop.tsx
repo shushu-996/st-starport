@@ -1,4 +1,5 @@
-import {paperProfile, paperLayout, legacyPaperLoaded} from '../../look/paperLayout';
+import {paperProfile, paperLayout} from '../../look/paperLayout';
+import { currentMigration } from '../../look/paperUpgrade';
 import { useEffect,useState,useRef } from 'preact/hooks';
 import { testPapers,previewUrl,getShop,getPackage,type Listing,type Pack } from '../../look/themePackages';
 import { shellOn } from '../../shell/Shell';
@@ -34,6 +35,7 @@ function Preview({file,index,zoom}:{file:string;index:number;zoom:(url:string)=>
  </button>;
 }
 export function ThemeShop(){
+ const migration=currentMigration();
  const [items,setItems]=useState<Listing[]>(testPapers),[open,setOpen]=useState(''),[busy,setBusy]=useState(false);
  const [message,setMessage]=useState(''),[zoom,setZoom]=useState('');
  const alive=useRef(true);
@@ -129,7 +131,7 @@ export function ThemeShop(){
     <div class="stm-shop-images">{t.previews.map((file,i)=><Preview key={file} file={file} index={i} zoom={setZoom}/>)}</div>
     {t.description&&<small>{t.description}</small>}
     {t.requiresThreeColumns&&<small>{shellReminder}</small>}
-    {t.paper&&legacyPaperLoaded.value&&<small role="status">旧版主题缺少独立素材。更新主题后可恢复完整外观。</small>}
+    {t.paper&&migration&&t.variants.some(v=>label(t,v)===migration.name)&&<small role="status">「{migration.name}」缺少独立素材，更新后可恢复完整外观。</small>}
     <small role="status" style={{overflowWrap:'anywhere'}}>{message||(busy?'正在处理…':'')}</small>
     {t.variants.map(v=>{
      const name=label(t,v),installed=stThemes.value.some(x=>x.name===name&&x.source!=='builtin'&&!x.builtin),selected=installed&&currentStTheme()===name&&!lookShown()&&!busy;

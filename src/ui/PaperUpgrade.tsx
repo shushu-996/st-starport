@@ -48,7 +48,7 @@ export function PaperUpgradeDialog({name,onClose,onVisible,onUpdate}: DialogProp
       onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation(); }}
       onCancel={e => { e.preventDefault(); if (!running.current) onClose(); }}>
       <small>{name}</small>
-      <h2 id="stn-migration-title">{confirmed ? '替换本地改动吗？' : '主题需要更新啦'}</h2>
+      <h2 id="stn-migration-title">{confirmed ? '替换本地改动吗？' : '更新「'+name.split(' · ')[0]+'」？'}</h2>
       <p id="stn-migration-copy" aria-live="polite">{confirmed
         ? '本机的主题样式和商店记录不一致。继续会直接覆盖本地 CSS，不保留旧样式。'
         : '新版星港把字体和插画移到了主题包里。更新这份主题，就能恢复完整外观。'}</p>

@@ -1,5 +1,6 @@
-export const base='https://raw.githubusercontent.com/shushu-996/starport-themes/main/';
-export const mirror='https://cdn.jsdelivr.net/gh/shushu-996/starport-themes@main/';
+const channel = typeof __TEST_PAPERS__ !== 'undefined' && Array.isArray(__TEST_PAPERS__) && __TEST_PAPERS__.length ? 'test' : 'main';
+export const base='https://raw.githubusercontent.com/shushu-996/starport-themes/'+channel+'/';
+export const mirror='https://cdn.jsdelivr.net/gh/shushu-996/starport-themes@'+channel+'/';
 export interface Pack {version?:string;changelog?:string;previous?:string[];variant:string;file:string;bytes:number;installed:number;sha256:string;cssSha256:string}
 export const PAPER_VERSION = 2;
 export interface Listing {paper?:boolean;paperId?:string;description?:string;requiresPaperVersion?:number;id:string;name:string;requiresThreeColumns:boolean;previews:string[];variants:Pack[]}
@@ -36,7 +37,7 @@ async function limited(stream:ReadableStream<Uint8Array>|null,limit:number){
 async function read(path:string,max:number){
  for(const origin of [base,mirror]){
   try{
-   const res=await fetch(origin+path,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(origin===base?10000:35000)});
+   const res=await fetch(origin+path,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(origin===base && max<=512*1024 ? 10000 : 45000)});
    if(res.ok)return await limited(res.body,max);
   }catch{ /* Retry the same public object via the read-only mirror. */ }
  }

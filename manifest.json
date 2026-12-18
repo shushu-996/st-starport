@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.352.js",
-  "css": "dist/style-3.6.0-test.352.css",
+  "js": "dist/entry-3.6.0-test.353.js",
+  "css": "dist/style-3.6.0-test.353.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.352",
+  "version": "3.6.0-test.353",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "移除插件内旧版手账插画和重复字体。旧版可直接更新，不额外备份。选择稍后处理，下次打开酒馆时再次提醒。"
+  "stn_whats_new": "测试商店已接入芙芙的手账 2.0.1 清晰版和轻量版。旧版更新提醒只跟随对应手账，切换星海来信时不再误报。"
 }

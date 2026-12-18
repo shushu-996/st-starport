@@ -9,7 +9,7 @@ import { autoCheckShop,shopUpdates } from '../../look/shopUpdates';
 import { ThemeShop } from './ThemeShop';
 import { openCurrent, resetCurrent } from '../current/navigation';
 import { currentMigration, requestedMigration } from '../../look/paperUpgrade';
-import { headerLayout, headerLayouts, setHeaderLayout, paperReading, paperProfile, legacyPaperLoaded } from '../../look/paperLayout';
+import { headerLayout, headerLayouts, setHeaderLayout, paperReading, paperProfile } from '../../look/paperLayout';
 import { changePaperPalette, paperLayout, paperPalette, paperStats, paperTone, quietPaper } from '../../look/paperLayout';
 import { policyTick, pauseAvatars, pauseThoughts } from '../../look/storePolicy';
 import { ThoughtPicker } from './ThoughtPicker';
@@ -1955,7 +1955,7 @@ function LooksPage() {
         <h3 class="stm-lib-card-title">{paperPalette.value ? paperPalette.value + '配色' : '主题配色'}</h3>
         <button type="button" class="stm-rsp-link-btn" onClick={()=>setShopOpen(true)}><i class="fa-solid fa-store" /> 主题商店{hasShopUpdate&&<span class="stm-shop-dot" role="img" aria-label="有更新"/>} ›</button>
       </div>
-      {legacyPaperLoaded.value && <div class="stm-legacy-notice">
+      {currentMigration() && <div class="stm-legacy-notice">
         <small role="status">旧版主题缺少字体和插画。可以直接更新，或手动导入新版。</small>
         <button type="button" class="stn-btn stn-btn-small" data-stn-action="secondary"
           onClick={() => { requestedMigration.value = currentMigration(); }}>查看升级提示</button>

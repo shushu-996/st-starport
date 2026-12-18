@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import { ctx } from '../st/st';
 import { appliedCardTheme } from './cardLook';
 import { currentStTheme, themeTick } from './look';
-import { legacyPaperId } from './legacyPaper';
+import { legacyPaperId, legacyPaperName } from './legacyPaper';
 import { legacyPaperLoaded } from './paperLayout';
 import { policyTick } from './storePolicy';
 import { getShop } from './themePackages';
@@ -22,7 +22,11 @@ export function currentMigration(): MigrationTarget | null {
   if (!legacyPaperLoaded.value) return null;
   const card = appliedCardTheme.value;
   const name = card || currentStTheme();
-  if (!name) return null;
+  if (!legacyPaperName(name)) return null;
+  if (!card) {
+    const active = ctx().themes?.getActive?.();
+    if (active && (active.name !== name || active.source === 'builtin')) return null;
+  }
   return { name, card:!!card, owner:ctx().accountStorage ?? ctx().extensionSettings };
 }
 export function sameTarget(target: MigrationTarget, current = currentMigration()) {

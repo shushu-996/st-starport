@@ -20,6 +20,11 @@ export function oldPaperSheet(css: Pick<CSSStyleDeclaration, 'getPropertyValue'>
   return has('--stn-fufu-package') || (has('--fv-hero') && has('--fv-scope') && has('--fv-cotton'));
 }
 
+// A host may swap the picker value before it replaces the previous sheet.
+// Only the two names with a same-name migration may claim the old CSS.
+export function legacyPaperName(name:string) {
+  return name === '芙芙的手账 · 清晰版' || name === '芙芙的手账 · 轻量版';
+}
 const oldId = 'fufu';
 export function legacyPaperId() { return oldId; }
 export function legacyPortrait(raw: unknown) {
