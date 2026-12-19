@@ -12,12 +12,13 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 4132106,
-        "installed": 7625983,
-        "sha256": "5bf39ab626e87fd51c40607b8c0a773220a1626e1a98ff1204587400d82bedf7",
-        "cssSha256": "134bdd5000620eab9e6234e552e2c09ace665580460b78dab8c03511fcd99136",
-        "version": "0.1.24",
+        "bytes": 4133433,
+        "installed": 7631071,
+        "sha256": "8f96bd749b3ba5abe64f922cffee69bcfe102e5f4f700a426fe8227689fe04e3",
+        "cssSha256": "b7bac77b3064ea6fd0f26b941926272a93c8e1871501b34ba99caf53201849da",
+        "version": "0.1.25",
         "previous": [
+          "134bdd5000620eab9e6234e552e2c09ace665580460b78dab8c03511fcd99136",
           "1a150e9911f0ca7b18e78064489e13830bb7bbaecf1530872182f1b4022b65c2",
           "999f9d8d02d1fd301d6953536c5daead57c41713d8958ae59940fea4f5de5ce4",
           "a9abe0f10121a8b388a6877143886ac1f7a14edf99b285f57e473d440bf66ada",
@@ -43,7 +44,7 @@
           "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
           "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc"
         ],
-        "changelog": "电脑端月夜图对齐聊天栏，顶栏保持纸色。帆船接在「写完了」右侧，输入栏星芒保持等比。修复右栏顶缝，统一星忆标题、星航台图标和多处控件。"
+        "changelog": "手机和电脑共用柔和圆角，覆盖今日选卡、星航台、星忆、菜单、样式预览与书架封面等。星航台标题和切换菜单改用原有望远镜图标。"
       }
     ],
     "paper": true,

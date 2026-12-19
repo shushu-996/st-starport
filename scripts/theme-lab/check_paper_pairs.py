@@ -60,6 +60,15 @@ def open_scene(tab, page, mount, theme, host):
         }"""), 'Selected writing step is off-center'
     if hub:
         tab.locator('.stm-masthead-btn[data-stn-hub=hub]:visible').first.click()
+        switch_icon = tab.locator('.stm-hub-switch-item[data-stn-hub=hub] .stm-hub-switch-ico:visible').first
+        assert switch_icon.evaluate("""n=>{
+            const probe=document.createElement('i');
+            probe.style.cssText='display:none;background:var(--stn-hub-icon)';
+            document.body.append(probe);
+            const expected=getComputedStyle(probe).backgroundImage;
+            probe.remove();
+            return expected!=='none' && getComputedStyle(n).backgroundImage===expected;
+        }"""), 'Station picker must use the same telescope as the shortcut'
         tab.locator(f'.stm-hub-switch-item[data-stn-hub={hub}]').click()
         tab.locator(f'.stm-masthead-btn[data-stn-hub={hub}]:visible').first.wait_for()
     tab.evaluate('lab.installThemeStudioRuntime()')
@@ -95,7 +104,8 @@ MEASURE = r"""() => {
     const text = n => [...n.childNodes].filter(c=>c.nodeType===3).map(c=>c.textContent).join('').trim();
     const issues=[], heads=[], sans=new Set(), white=new Set(), overflow=new Set();
     const probe=document.createElement('i');
-    probe.style.cssText='display:none;background-image:var(--stn-hub-symbol)';
+    // Use the independent shortcut artwork. The old title token used a shooting star.
+    probe.style.cssText='display:none;background:var(--stn-hub-icon)';
     shell.append(probe);
     const icon=getComputedStyle(probe).backgroundImage;
     probe.remove();
@@ -119,9 +129,38 @@ MEASURE = r"""() => {
         if(n.matches('#chat,#send_form,.stn-sheet,.stn-panel,.stn-nav,.stn-left,.stm-current-bottom nav') &&
            n.scrollWidth>n.clientWidth+2 && !['auto','scroll'].includes(s.overflowX)) overflow.add(name);
     }
+    // Portals can live outside .stn-sheet. Check exposed corners on the painted
+    // surface, not the full-screen scrim, dock or content supplied by a card.
+    const corners={}, radii=s=>['TopLeft','TopRight','BottomRight','BottomLeft']
+        .map(side=>parseFloat(s['border'+side+'Radius']));
+    const surfaces=[
+        '[data-stn-part=dialog]', '[data-stn-part=menu]', '[data-stn-part=drawer]',
+        '[data-stn-part=float-tools]', '.stm-para-sheet', '.stn-paper-desktop .stn-sheet',
+        '.stm-fate-dialog', '.stm-fate-trio-card', '.stm-fate-trio-card>img', '.stm-fate-solo-cover',
+        '.stm-ft-tile', '.stm-ft-art', '.stn-home-grid:not(.list) .stn-hcard', '.stn-hcard-img',
+        '.stm-portrait-tiles img', '.stn-ink-sample', '.stm-style-card-art', '.sp-im-style-art',
+        '.stm-hub-switch-popover', '.stn-asheet', '.stn-float-menu', '#lab-tavern', '#lab-native-list',
+    ];
+    for(const n of document.querySelectorAll(surfaces.join(','))){
+        if(!visible(n)||n.closest('.mes_text,[data-stn-native],.stm-plugin-slot')) continue;
+        const r=n.getBoundingClientRect(), values=radii(getComputedStyle(n));
+        const name=n.id||n.classList[0]||n.parentElement.classList[0]+' '+n.tagName;
+        const bottomSheet=n.matches('.mem-window,.sp-im-sheet,.stm-current-sheet,.stn-menu-portal>.stn-menu')
+            && r.bottom>=innerHeight-1 && r.width>=innerWidth-1;
+        const free=bottomSheet ? values.slice(0,2) : values;
+        corners[name]=values;
+        if(free.some(x=>!(x>=6))) issues.push(name+' sharp corner '+values.join('/'));
+        if(n.matches('.stm-fate-dialog') && values.some(x=>x!==10)) issues.push('Draw dialog radius');
+        if(n.matches('.stm-ft-tile[aria-pressed=true]')){
+            const mark=getComputedStyle(n,'::before');
+            corners.selection=radii(mark);
+            if(mark.borderTopStyle!=='dashed'||mark.pointerEvents!=='none'||corners.selection.some(x=>!(x>=7)))
+                issues.push('Style selection outline');
+        }
+    }
     return {compact:shell.classList.contains('stn-compact'),desktop:shell.classList.contains('stn-paper-desktop'),
         version:getComputedStyle(document.documentElement).getPropertyValue('--stn-paper-version').trim(),
-        heads,issues,sans:[...sans],white:[...white],overflow:[...overflow]};
+        heads,corners,issues,sans:[...sans],white:[...white],overflow:[...overflow]};
 }"""
 
 
@@ -148,6 +187,10 @@ def capture(browser, args, device, fixture):
                 errors.append('Wrong layout or inactive theme')
             if page in MODULES and not any(head[0]=='hub' for head in state['heads']):
                 errors.append('Missing station title')
+            if page=='gacha' and 'stm-fate-trio-card' not in state['corners']:
+                errors.append('Missing draw cards')
+            if page=='thought-library' and 'stm-ft-art' not in state['corners']:
+                errors.append('Missing style previews')
             errors.extend(state['issues'])
             if args.ink=='warm':
                 errors.extend('White tab bar: '+key for key in state['white'])
