@@ -1,9 +1,10 @@
+import { useStyleLibrary } from './StyleLibraryTools';
 import { paperLayout } from '../../look/paperLayout';
 import { SearchField } from '../SearchField';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createStyleThumbnail } from '../../tools/illust/naiInspect';
-import { BUILTIN_STYLE_PRESETS, matchStylePreset, resolveStylePresetSource } from '../../core/illust';
+import { BUILTIN_STYLE_PRESETS, resolveStylePresetSource } from '../../core/illust';
 import { shortList } from '../../core/styleShortcuts';
 import { settings, saveSettings, toast, type StylePreset } from '../../st/st';
 import { IllustMobileSheet, IllustSheetConfirm } from '../IllustMobileSheet';
@@ -180,15 +181,14 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
     setFilter('all');
     setOpen(true);
   };
-  const shown = open ? presets.filter(p => {
-    if (!matchStylePreset(p, query)) return false;
+  const { shown, toolbar } = useStyleLibrary(open ? presets.filter(p => {
     if (filter === 'all') return true;
     if (filter === 'favorite') return favorites.has(p.id);
     if (filter.startsWith('tag:')) return p.tags?.includes(filter.slice(4));
     const source = resolveStylePresetSource(p);
     if (source === 'gpt') return filter === (BUILTIN_STYLE_PRESETS.some(b => b.id === p.id) ? 'builtin' : 'custom');
     return source === filter;
-  }) : [];
+  }) : [], true, query);
   const inspect = () => {close(); onInspect();};
   return <section class="ms-styles" data-stn-bookmark="current">
     <header>
@@ -245,7 +245,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
         </button>
       </div>}
       <div class="sp-im-row" style={{gap:6}}>
-        <SearchField class="sp-im-input" style={{background:'var(--im-card)'}} type="search" aria-label="搜索画风" placeholder="搜索画师串、标签、正面词…"
+        <SearchField class="sp-im-input" style={{background:'var(--im-card)'}} type="search" aria-label="搜索画风" placeholder="搜索画师串、分组、标签…"
           value={query} onSearch={setQuery} />
         <div class="sp-im-seg blue" data-stn-part="segments" role="group" aria-label="画风库显示样式" style={{width:94,flexShrink:0}}>
           <button type="button" aria-pressed={list} onClick={() => setList(true)}>列表</button>
@@ -264,6 +264,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
         </select>
         <button data-stn-intent="backup" type="button" class="sp-im-link" onClick={()=>{close();onExport();}}>自建库备份</button>
       </div>}
+      {!batch && toolbar}
       {batch && <div class="sp-im-between sp-im-style-batch">
         <b>已选 {batch.size} 套画风</b>
         <button data-stn-intent="export" type="button" class="sp-im-btn primary sm" disabled={exporting||!batch.size} onClick={()=>void exportBatch()}>{exporting?'打包中…':'导出 ZIP'}</button>

@@ -1,4 +1,5 @@
-export type StyleShortcuts = { favorites: string[]; recent: string[] };
+import type { StyleGroup, StyleOrder } from './styleLibrary';
+export type StyleShortcuts = { favorites: string[]; recent: string[]; groups?: StyleGroup[]; order?: StyleOrder };
 
 export function shortList<T extends { id: string }>(visible: T[], { favorites, recent }: StyleShortcuts) {
   const byId = new Map(visible.map(p => [p.id, p]));

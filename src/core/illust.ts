@@ -674,10 +674,12 @@ export function resolveGenerationSize(
 export function matchStylePreset(
   preset: Pick<StylePreset, 'name' | 'prefixTags'> & { suffixTags?: string; descZh?: string; tags?: string[] },
   query: string,
+  group = '',
 ): boolean {
   const q = String(query ?? '').trim().toLowerCase();
   if (!q) return true;
   return (
+    group.toLowerCase().includes(q) ||
     preset.name.toLowerCase().includes(q) ||
     preset.prefixTags.toLowerCase().includes(q) ||
     String(preset.suffixTags ?? '').toLowerCase().includes(q) ||

@@ -962,6 +962,12 @@ export function activeStylePreset(): StylePreset {
   return visible.find((s) => s.id === cfg.activeStyleId) ?? visible[0] ?? BUILTIN_STYLE_PRESETS[0];
 }
 
+// 同名覆盖、编辑和外部重新同步都保留首次入库时间。旧记录没有时间时也保留原顺序。
+function styleAddedAt(previous: StylePreset | undefined, id: string, now = Date.now()) {
+  if (previous) return previous.addedAt;
+  return BUILTIN_STYLE_PRESETS.some(p => p.id === id) ? undefined : now;
+}
+
 export function saveStylePreset(preset: StylePreset): void {
   const cleanRecipe = normalizeStyleBoundRecipe(preset.boundRecipe);
   const now = new Date().toISOString();
@@ -974,6 +980,7 @@ export function saveStylePreset(preset: StylePreset): void {
   if (!next.tags) delete next.tags;
   if (!next.boundRecipe) delete next.boundRecipe;
   const s = settings();
+  next.addedAt = styleAddedAt(s.stylePresets[preset.id], preset.id);
   s.stylePresets[preset.id] = next;
   delete s.deleted?.stylePresets?.[preset.id];
 
@@ -1300,6 +1307,15 @@ export async function commitSelectiveStylePresetsImport(
       }
     }
   }
+  const addedAt = Date.now();
+  for (const id of plan.idRemap.values()) {
+    plan.nextMap[id].addedAt = styleAddedAt(s.stylePresets[id], id, addedAt);
+  }
+  if (opts?.mode === 'replace') {
+    for (const group of s.styleShortcuts?.groups ?? []) {
+      group.ids = group.ids.filter(id => !s.stylePresets[id] || plan.nextMap[id]);
+    }
+  }
   s.stylePresets = plan.nextMap;
   for (const newId of Object.keys(plan.nextMap)) {
     delete s.deleted?.stylePresets?.[newId];
@@ -1321,7 +1337,7 @@ export function importStylePresetsFromJsonText(rawText: string): number {
   }
   const s = settings();
   for (const p of list) {
-    s.stylePresets[p.id] = p;
+    s.stylePresets[p.id] = { ...p, addedAt: styleAddedAt(s.stylePresets[p.id], p.id) };
     delete s.deleted?.stylePresets?.[p.id];
   }
   saveSettings();
@@ -1492,6 +1508,7 @@ export function deleteStylePreset(id: string): void {
   const shortcuts = s.styleShortcuts;
   if (shortcuts) {
     shortcuts.recent = shortcuts.recent.filter(x => x !== id);
+    for (const group of shortcuts.groups ?? []) group.ids = group.ids.filter(x => x !== id);
     shortcuts.favorites = shortcuts.favorites.filter(x => x !== id);
   }
   for (const [vid, v] of Object.entries(s.vibes ?? {})) {
@@ -1524,6 +1541,7 @@ export function clearStylePresetsBySource(targetSource: 'chatu8' | 'baibai'): nu
   }
   if (!toRemove.length) return 0;
   const removedSet = new Set(toRemove);
+  for (const group of s.styleShortcuts?.groups ?? []) group.ids = group.ids.filter(id => !removedSet.has(id));
   for (const [vid, v] of Object.entries(s.vibes ?? {})) {
     if (v?.boundStyleId && removedSet.has(v.boundStyleId)) {
       const copy = { ...v };
@@ -7768,7 +7786,7 @@ export function syncFromBaiBaiImage(opts: { overwriteConfig?: boolean; silent?: 
   for (const preset of bundle.stylePresets) {
     if (!opts.overwriteConfig && deletedStyles[preset.id]) continue;
     if (opts.overwriteConfig || !s.stylePresets[preset.id]) {
-      s.stylePresets[preset.id] = preset;
+      s.stylePresets[preset.id] = { ...preset, addedAt: styleAddedAt(s.stylePresets[preset.id], preset.id) };
       delete deletedStyles[preset.id];
       importedStyles++;
     }
@@ -8218,7 +8236,7 @@ export async function syncFromChatu8(
   for (const preset of bundle.stylePresets) {
     if (!opts.overwriteConfig && deletedStyles[preset.id]) continue;
     if (opts.overwriteConfig || !s.stylePresets[preset.id]) {
-      s.stylePresets[preset.id] = preset;
+      s.stylePresets[preset.id] = { ...preset, addedAt: styleAddedAt(s.stylePresets[preset.id], preset.id) };
       delete deletedStyles[preset.id];
       importedStyles++;
     }

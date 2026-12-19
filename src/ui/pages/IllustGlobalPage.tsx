@@ -1,3 +1,4 @@
+import { useStyleLibrary } from './StyleLibraryTools';
 import { lukerNaiV5 } from '../../core/naiTransport';
 import { hasAstraRelay } from '../../tools/studio/astraRelay';
 import { NaiServiceBinding } from './NaiConnections';
@@ -60,7 +61,6 @@ import {
   listResolvedBonusThemes,
   listDirectorModeOptions,
   listDirectorThinkingOptions,
-  matchStylePreset,
   NAI_MODELS,
   NAI_PRECISE_REF_TYPE_OPTIONS,
   NAI_UC_PRESETS,
@@ -520,8 +520,7 @@ export function IllustGlobalPage() {
   const allStyleTags = [...tagCountMap.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const effectiveTagFilter = styleTagFilter && tagCountMap.has(styleTagFilter) ? styleTagFilter : '';
 
-  const filteredPresets = presets.filter((p) => {
-    if (!matchStylePreset(p, styleQuery)) return false;
+  const { shown: filteredPresets, toolbar: styleTools } = useStyleLibrary(isGptNatural ? presets : presets.filter((p) => {
     if (effectiveTagFilter && !(p.tags ?? []).some((t) => t.toLowerCase() === effectiveTagFilter.toLowerCase())) {
       return false;
     }
@@ -529,7 +528,7 @@ export function IllustGlobalPage() {
     const src = resolveStylePresetSource(p);
     if (effectiveSrcFilter === 'builtin') return src === 'builtin' || src === 'gpt';
     return src === effectiveSrcFilter;
-  });
+  }), false, isGptNatural ? '' : styleQuery);
   const selectedStyle = editingStyleId ? presets.find((p) => p.id === editingStyleId) ?? null : null;
   const isBuiltin = selectedStyle ? BUILTIN_STYLE_PRESETS.some((b) => b.id === selectedStyle.id) : false;
   useEffect(() => {
@@ -4650,10 +4649,12 @@ export function IllustGlobalPage() {
               </span>
             }
           >
+            {styleTools}
+            {!filteredPresets.length && <p class="stn-muted">没有符合条件的画风</p>}
             {isGptNatural ? (
               /* GPT 自然语言画风磁贴：点选即用、中文说明，无空洞海报和英文 Tag 堆砌 */
               <div class="stm-gpt-style-grid">
-                {presets.map((p) => {
+                {filteredPresets.map((p) => {
                   const isCur = p.id === curStyle.id;
                   const isSel = selectedStyle?.id === p.id;
                   const icon = GPT_STYLE_ICONS[p.id] || 'fa-palette';
@@ -4771,7 +4772,7 @@ export function IllustGlobalPage() {
                 <div data-stn-part="tools" class="stm-style-toolbar">
                   <SearchField type="search"
                     class="text_pole stn-input stm-style-search"
-                    placeholder={`搜索 ${presets.length} 条画师串、标签、正面词或名称…`}
+                    placeholder={`搜索 ${presets.length} 条画师串、分组、标签或正面词…`}
                     value={styleQuery}
                     onSearch={setStyleQuery}
                   />

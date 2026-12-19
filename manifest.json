@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.400.js",
-  "css": "dist/style-3.6.0-test.400.css",
+  "js": "dist/entry-3.6.0-test.401.js",
+  "css": "dist/style-3.6.0-test.401.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.400",
+  "version": "3.6.0-test.401",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "旧版芙芙的手账启用前必须更新到最新版。未使用时可保留旧版，取消启用不会切换主题。随附星海来信 0.1.36，修复书架中缝白底和金线越界。"
+  "stn_whats_new": "星绘画风库新增整理与分组。可批量移动、预览一键分组，按最近添加、最早添加或最近使用排序。手机和电脑都能直接搜索组名。"
 }

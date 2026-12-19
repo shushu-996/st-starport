@@ -557,6 +557,7 @@ function createCustomStyleFromExtractedInSettings(
   const now = new Date().toISOString();
   const id = `style_vibe_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const created: StylePreset = {
+    addedAt: Date.now(),
     id,
     name: buildUniqueStyleNameForVibe(spec.name?.trim() || vibe.name, existingStyles),
     descZh: `从 Vibe「${vibe.name}」自动提取绑定`,

@@ -333,6 +333,8 @@ export interface StyleBoundRecipe {
 }
 
 export interface StylePreset {
+  /** 首次加入本地画风库的时间，旧记录按原库顺序排列。 */
+  addedAt?: number;
   id: string;
   name: string;
   /** 给人看的简明中文风格说明（展示在卡片副标题，避免糊一脸英文 Tag） */
