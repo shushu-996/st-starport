@@ -3,6 +3,14 @@ import gzip, hashlib, json
 
 
 def install_store(tab, host='luker'):
+    tab.evaluate('''()=>{
+      const open=indexedDB.open.bind(indexedDB);
+      window.rollbackReads=0;
+      indexedDB.open=(name,...args)=>{
+        if(name==='StarportThemeRollback')window.rollbackReads++;
+        return open(name,...args);
+      };
+    }''')
     name = '纸上旅行 · 轻量版'
     old, new = 'body{--lab:old}', 'body{--lab:new}'
     blob = gzip.compress(json.dumps(dict(format='starport-css-1', template=new, assets={})).encode())
@@ -79,6 +87,7 @@ def show_store(tab):
 def exercise_store(tab):
     def button(name):
         return tab.locator('.stm-shop').get_by_role('button',name=name)
+    assert tab.evaluate('window.rollbackReads===0'), '商店打开时不应读取回退库'
     opt=tab.locator('.stm-shop-backup input')
     assert not opt.is_visible() and '备份' not in tab.locator('.stm-shop').inner_text()
     tab.locator('.stm-shop-options summary').click()

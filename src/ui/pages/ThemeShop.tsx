@@ -3,7 +3,7 @@ import { currentMigration } from '../../look/paperUpgrade';
 import { useEffect,useState,useRef,useMemo } from 'preact/hooks';
 import { cachedShop,shopListings,testPapers,previewUrl,getShop,getPackage,type Listing,type Pack } from '../../look/themePackages';
 import { shellOn } from '../../shell/Shell';
-import {label,versionOf,inspectShop,shopUpdates,remember,cssHash} from '../../look/shopUpdates';
+import {label,versionOf,inspectShop,type Status,remember,cssHash} from '../../look/shopUpdates';
 import {backupKey,shopSnapshot} from '../../look/shopSnapshot';
 import {checkVersion,updateInstalledTheme} from '../../look/shopUpgrade';
 import {loadThemeDocument,themeDocument} from '../../look/themeCatalog';
@@ -51,20 +51,35 @@ export function ThemeShop(){
  const [backup,setBackup]=useState(!!settings().shopBackup);
  const [previous,setPrevious]=useState(new Map<string,number>());
  const [retry,setRetry]=useState('');
+ const [verified,setVerified]=useState(new Map<string,Status>());
+ const scanId=useRef(0);
  async function scan(data:Listing[]){
-  await inspectShop(data,()=>alive.current);
-  const available=new Map<string,number>();
-  for(const [name,state] of shopUpdates.peek()){
-   try{
-    const key=await backupKey(name);
-    const copy=key?await shopSnapshot(key):undefined;
-    if(copy?.target===state.hash)available.set(name,copy.at);
-   }catch{/* A missing local backup must not prevent browsing. */}
-  }
-  setPrevious(available);
+  const turn=++scanId.current,account=ctx().accountStorage;
+  const current=()=>alive.current&&turn===scanId.current&&account===ctx().accountStorage;
+  setVerified(new Map());setPrevious(new Map());
+  await inspectShop(data,current,(name,state)=>setVerified(old=>new Map(old).set(name,state)));
  }
+ const [optionsOpen,setOptionsOpen]=useState(false);
+ useEffect(()=>{
+  if(!optionsOpen||checking||busy)return;
+  const account=ctx().accountStorage;
+  let cancelled=false;
+  void (async()=>{
+   const available=new Map<string,number>();
+   for(const [name,state] of verified){
+    if(cancelled||account!==ctx().accountStorage)return;
+    try{
+     const key=await backupKey(name);
+     const copy=key?await shopSnapshot(key):undefined;
+     if(copy?.target===state.hash)available.set(name,copy.at);
+    }catch{/* Optional local storage. */}
+   }
+   if(!cancelled&&account===ctx().accountStorage)setPrevious(available);
+  })();
+  return ()=>{cancelled=true};
+ },[optionsOpen,checking,busy,verified]);
  async function update(t:Listing,v:Pack,rollback=false){
-  const name=label(t,v),store=ctx().accountStorage,info=shopUpdates.peek().get(name);
+  const name=label(t,v),store=ctx().accountStorage,info=verified.get(name);
   let dispatched=false;
   const check=()=>{
    if((!dispatched&&!alive.current)||store!==ctx().accountStorage)throw Error('页面或账号已变化，请重新打开商店。');
@@ -101,17 +116,18 @@ export function ThemeShop(){
  async function refresh(manual=false){
   const owner=ctx().accountStorage;
   const current=()=>alive.current&&owner===ctx().accountStorage;
-  setChecking(true);setNotice('');setRetry('');
+  ++scanId.current;setVerified(new Map());setChecking(true);setNotice('正在核对商店和已安装版本…');setRetry('');
   if(manual)setMessage('');
   try{
    const local=loadThemes(true);
    let offline=false;
-   const remote=await getShop().catch(()=>{offline=true;return cachedShop()});
+   const remote=await getShop(manual).catch(()=>{offline=true;return cachedShop()});
    if(!current())return;
    const data=shopListings(remote,offline);
    setItems(data);
    setOpen(id=>data.some(t=>t.id===id)?id:'');
    setOnline(!offline);
+   if(!offline)setNotice('');
    if(offline)setNotice(testPapers.length?'目录暂不可用，随附主题可离线安装，其他缓存条目仅供浏览。':remote.length?'在线目录暂不可用，正在显示上次的目录。':'无法读取主题目录，请检查网络后刷新。');
    await local;
    if(!current())return;
@@ -165,7 +181,7 @@ export function ThemeShop(){
   {!open&&<small role="status">{message||(busy?'正在处理…':checking&&!items.length?'正在加载目录…':'')}</small>}
   {items.map(t=><section key={t.id} data-stn-frame="card" class="stm-flat-card">
    <button class="stm-shop-row stm-shop-title" aria-expanded={open===t.id} onClick={()=>setOpen(open===t.id?'':t.id)}>
-    <span><b>{t.name}</b>{t.variants.some(v=>shopUpdates.value.get(label(t,v))?.state==='update')&&<strong> · 有更新</strong>}<small>{t.requiresThreeColumns?'仅适配三栏模式':'主题预览'} · {mb(Math.min(...t.variants.map(v=>v.bytes)))} 起</small></span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d={open===t.id?'M3 12 9 6 15 12':'M3 6 9 12 15 6'}/></svg>
+    <span><b>{t.name}</b>{t.variants.some(v=>verified.get(label(t,v))?.state==='update')&&<strong> · 有更新</strong>}<small>{t.requiresThreeColumns?'仅适配三栏模式':'主题预览'} · {mb(Math.min(...t.variants.map(v=>v.bytes)))} 起</small></span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d={open===t.id?'M3 12 9 6 15 12':'M3 6 9 12 15 6'}/></svg>
    </button>
    {open===t.id&&<div>
     <div class="stm-shop-images">{t.previews.map((file,i)=><Preview listing={t} key={previewUrl(file,false,t)} file={file} index={i} zoom={setZoom}/>)}</div>
@@ -178,10 +194,10 @@ export function ThemeShop(){
      const covered=selected&&!!(lookSuspended.value||lookOverride.value);
      const pendingStyle=selected&&!covered&&!checking&&differentPage;
      const isActive=selected&&!covered&&!pendingStyle&&loaded(t);
-     const info=installed?shopUpdates.value.get(name):undefined;
+     const info=installed?verified.get(name):undefined;
      const canDownload=online||testPapers.includes(t);
-     const canUpdate=!checking&&canDownload&&(info?.state==='update'||info?.state==='different');
-     const date=previous.get(name);
+     const canUpdate=canDownload&&(info?.state==='update'||info?.state==='different');
+     const date=optionsOpen?previous.get(name):undefined;
      const published=versionOf(t.id,v);
      return <section class="stm-shop-version" key={v.file}>
       <div class="stm-shop-row"><span>{v.variant}<small>{mb(v.bytes)} · {v.variant==='轻量版'?'推荐':'保留更多细节'}</small></span>
@@ -194,7 +210,10 @@ export function ThemeShop(){
       {pendingStyle&&!message&&<small role="status">本页样式与已保存版本不同。请先保留编辑中的内容，再刷新酒馆。</small>}
       {info?.state==='newer'&&<small>本地版本较新</small>}
       {info?.state==='different'&&<small>本地样式与商店版不同</small>}
-      {installed&&!checking&&!info&&<small>未能读取本地版本，请刷新目录</small>}
+      {installed&&!info&&(checking?<small role="status">正在核对本机主题…</small>:
+       <small>未能读取本机主题。<button type="button" class="stn-btn" disabled={busy} onClick={()=>void refresh(true)}>重新检测</button></small>)}
+      {info?.state==='current'&&!pendingStyle&&published&&<small>已安装 v{published}</small>}
+      {info?.state==='update'&&!canDownload&&<small>已发现更新，暂时无法连接商店，请刷新目录。</small>}
       <details><summary>更新日志{published?' · v'+published:''}</summary>
        <small>{v.changelog||'作者未附更新说明'}</small>
       </details>
@@ -203,7 +222,7 @@ export function ThemeShop(){
     })}
    </div>}
   </section>)}
-  <details class="stm-shop-options"><summary>更新选项</summary>
+  <details class="stm-shop-options" onToggle={e=>setOptionsOpen(e.currentTarget.open)}><summary>更新选项</summary>
   <label class="stm-shop-backup"><input data-stn-part="check" type="checkbox" checked={backup} disabled={busy} onChange={e=>{
    const value=e.currentTarget.checked;setBackup(value);settings().shopBackup=value;saveSettings();
   }}/>在这台设备上保留上一版</label>

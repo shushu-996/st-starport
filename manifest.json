@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.397.js",
-  "css": "dist/style-3.6.0-test.397.css",
+  "js": "dist/entry-3.6.0-test.398.js",
+  "css": "dist/style-3.6.0-test.398.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.397",
+  "version": "3.6.0-test.398",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "支持星海来信 0.1.33 的朱雀仿宋在线分片，保留自选字体。随附新版主题，调整手机商店、AI 编织等按钮的文字和图标位置。"
+  "stn_whats_new": "主题商店同时核对多个目录，逐项显示更新，读取失败自动重试。打开商店和刷新目录不再查询旧备份，已安装版本单独标明。"
 }

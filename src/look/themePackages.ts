@@ -80,16 +80,62 @@ export function shopListings(remote:Listing[],offline=false){
  }
  return [...listings.values()];
 }
-async function fetchCatalogue(){
- const raw=new TextDecoder().decode(await read('catalog.json?refresh='+Date.now(),catalogueLimit));
- const entries=parseShop(JSON.parse(raw));
+const contents='https://api.github.com/repos/shushu-996/starport-themes/contents/catalog.json?ref='+channel;
+async function catalogueAt(url:string){
+ const res=await fetch(url,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',
+  headers:url===contents?{Accept:'application/vnd.github.raw+json'}:undefined,signal:AbortSignal.timeout(5500)});
+ if(!res.ok)throw Error('目录不可用');
+ return parseShop(JSON.parse(new TextDecoder().decode(await limited(res.body,catalogueLimit))));
+}
+function newer(a:Pack,b:Pack){
+ return !!a.version&&(!b.version||a.version.localeCompare(b.version,'en',{numeric:true})>0);
+}
+// Only validated live entries can authorize downloads. Keep both variants independent.
+function reconcile(primary:Listing[],other:Listing[]){
+ return primary.map(t=>{
+  const alt=other.find(x=>x.id===t.id&&x.name===t.name&&x.paperId===t.paperId);
+  if(!alt)return t;
+  const variants=t.variants.map(v=>{
+   const next=alt.variants.find(x=>x.variant===v.variant);
+   return next&&newer(next,v)?next:v;
+  });
+  if(variants.every((v,i)=>v===t.variants[i]))return t;
+  return {...alt,variants,requiresThreeColumns:t.requiresThreeColumns||alt.requiresThreeColumns,
+   requiresPaperVersion:Math.max(t.requiresPaperVersion??1,alt.requiresPaperVersion??1)};
+ });
+}
+async function fetchCatalogue(manual:boolean){
+ const path='catalog.json?refresh='+Date.now();
+ const raw=catalogueAt(base+path).catch(()=>null);
+ const cdn=catalogueAt(mirror+path).catch(()=>null);
+ // Start the direct request early on slow mobile connections, without
+ // charging every background check against the GitHub API quota.
+ const slow=new Promise<null>(resolve=>setTimeout(()=>resolve(null),1000));
+ const direct=manual||!await Promise.race([raw,slow]);
+ const [primary,backup,api]=await Promise.all([raw,cdn,direct?catalogueAt(contents).catch(()=>null):null]);
+ const first=api??primary??backup;
+ if(!first)throw Error('无法读取主题目录');
+ let entries=first;
+ for(const remote of [primary,backup])if(remote&&remote!==first)entries=reconcile(entries,remote);
+ // A stale mirror cannot turn a previously seen update into a downgrade.
+ // Never install from localStorage. Recheck the live origin before falling back.
+ const behind=(list:Listing[])=>cachedShop().some(old=>{
+  const current=list.find(t=>t.id===old.id);
+  return current&&old.variants.some(v=>current.variants.some(x=>x.variant===v.variant&&newer(v,x)));
+ });
+ if(behind(entries)&&!direct){
+  const fresh=await catalogueAt(contents).catch(()=>null);
+  if(fresh)entries=reconcile(fresh,entries);
+ }
+ if(behind(entries))throw Error('目录尚未同步');
  latest=entries;
- try{localStorage.setItem(cacheKey,raw)}catch{/* Keep the session copy if storage is full. */}
+ try{localStorage.setItem(cacheKey,JSON.stringify(entries))}catch{/* Keep the session copy if storage is full. */}
  return entries;
 }
-export function getShop(){
- // The library and the drawer can request the same catalogue at the same time.
- return pending??=fetchCatalogue().finally(()=>{pending=undefined});
+export function getShop(manual=false):Promise<Listing[]>{
+ // Manual checks must not silently reuse a background result.
+ if(manual&&pending)return pending.catch(()=>undefined).then(()=>getShop(true));
+ return pending??=fetchCatalogue(manual).finally(()=>{pending=undefined});
 }
 export async function digest(bytes:Uint8Array){
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(bytes))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -114,10 +160,13 @@ export async function unpackTheme(v:Pack,bytes:Uint8Array){
  return css;
 }
 export async function getPackage(v:Pack){
- if(testPapers.some(t=>t.variants.includes(v))){
-  const res=await fetch(localFile(v.file)+'?rev='+v.sha256,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
-  if(!res.ok)throw Error('测试主题文件未找到，请检查插件是否完整更新');
-  return unpackTheme(v,await limited(res.body,v.bytes));
+ const local=testPapers.flatMap(t=>t.variants).find(x=>x.sha256===v.sha256&&x.cssSha256===v.cssSha256);
+ if(local){
+  try{
+   const res=await fetch(localFile(local.file)+'?rev='+v.sha256,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
+   if(!res.ok)throw Error('测试主题文件未找到，请检查插件是否完整更新');
+   return await unpackTheme(v,await limited(res.body,v.bytes));
+  }catch(e){if(local===v)throw e}
  }
  return unpackTheme(v,await read(v.file+'?rev='+v.sha256,v.bytes));
 }

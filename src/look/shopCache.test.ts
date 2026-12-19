@@ -11,7 +11,7 @@ it('shows the last valid public catalogue across reloads and coalesces concurren
  const shop=await import('./themePackages');
  expect(shop.cachedShop()).toEqual([]);
  await Promise.all([shop.getShop(),shop.getShop()]);
- expect(fetch).toHaveBeenCalledTimes(1);
+ expect(fetch).toHaveBeenCalledTimes(2);
  vi.resetModules();
  const next=await import('./themePackages');
  expect(next.cachedShop()).toEqual([entry]);
@@ -22,7 +22,7 @@ it('shows the last valid public catalogue across reloads and coalesces concurren
 });
 it('ignores corrupt storage and keeps a working session cache after quota errors',async()=>{
  vi.stubGlobal('localStorage',{getItem:()=>'{',setItem:()=>{throw Error('quota')}});
- vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(Response.json([entry])).mockResolvedValueOnce(Response.json([])));
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(Response.json([entry])).mockResolvedValueOnce(Response.json([])).mockImplementation(()=>Promise.resolve(Response.json([]))));
  const shop=await import('./themePackages');
  expect(shop.cachedShop()).toEqual([]);
  await shop.getShop();
@@ -44,4 +44,30 @@ it('prefers live revisions, keeps one listing and uses the bundled source offlin
  expect(shop.shopListings([live,other],true)).toEqual([local,other]);
  expect(shop.previewUrl('demo/a.webp',false,live)).toBe(shop.base+'demo/a.webp');
  expect(shop.previewUrl('demo/a.webp',true,local)).toContain('/test-themes/demo/a.webp');
+});
+
+const revision=(version:string)=>({...entry,variants:[{...entry.variants[0],version}]});
+it('checks both catalogues and keeps the newer revision regardless of response order',async()=>{
+ const shop=await import('./themePackages');
+ for(const ahead of [shop.base,shop.mirror]){
+  vi.stubGlobal('fetch',async(url:string)=>Response.json([revision(url.startsWith(ahead)?'1.10':'1.9')]));
+  expect((await shop.getShop())[0].variants[0].version).toBe('1.10');
+ }
+});
+it('rechecks the repository on manual refresh and when the raw host is unavailable',async()=>{
+ const shop=await import('./themePackages');
+ const fetch=vi.fn(async(url:string)=>Response.json([revision(url.includes('api.github.com')?'1.11':'1.9')]));
+ vi.stubGlobal('fetch',fetch);
+ await shop.getShop();
+ expect((await shop.getShop(true))[0].variants[0].version).toBe('1.11');
+ fetch.mockRejectedValueOnce(Error('timeout'));
+ expect((await shop.getShop())[0].variants[0].version).toBe('1.11');
+});
+it('does not replace a newer cache with stale responses or authorize a cached package',async()=>{
+ const shop=await import('./themePackages');
+ vi.stubGlobal('fetch',async()=>Response.json([revision('1.11')]));
+ await shop.getShop();
+ vi.stubGlobal('fetch',async()=>Response.json([revision('1.9')]));
+ await expect(shop.getShop()).rejects.toThrow('目录尚未同步');
+ expect(shop.cachedShop()[0].variants[0].version).toBe('1.11');
 });
