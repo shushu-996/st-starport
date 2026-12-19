@@ -57,7 +57,7 @@ html[data-stm-surface="light"] .stm-illust-studio .sp-dir-card { --dir-red:#a359
 .stm-illust-studio .sp-dir-card .sp-dir-editor textarea {padding-right:32px;min-height:114px}
 .stm-illust-studio .sp-dir-card .sp-dir-editor textarea:read-only {color:var(--dir-sub)!important}
 dialog.sp-dir-full .sp-im-body textarea {min-height:50vh;min-height:50dvh;background:var(--im-card)!important;font-size:14px}
-.sp-dir-full .sp-im-ft button {flex:1;min-height:37px}
+.sp-dir-full .sp-im-ft button {flex:none;width:fit-content;min-height:37px;padding-inline:1.2em}
 .sp-dir-card .sp-dir-lenses {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px}
 .sp-dir-card .sp-dir-lens {padding:3px 6px 3px 12px;background:var(--studio-soft);border-radius:9px;min-height:33px;color:var(--dir-text);justify-content:flex-start;gap:7px;text-align:left}
 .sp-dir-card .sp-dir-lens svg {flex:none}

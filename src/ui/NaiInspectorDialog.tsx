@@ -515,10 +515,11 @@ export function NaiInspectorDialog() {
         </small>
       )}
 
-      <div class="stm-nai-cta-row">
+      <div class="stm-nai-cta-row" style={mobile ? {alignItems:'flex-start'} : undefined}>
         <button data-stn-intent="save"
           type="button"
           class="stn-btn stn-btn-primary"
+          style={mobile ? {width:'fit-content'} : undefined}
           onClick={() => { void onSaveAsRosterChar(); }}
         >
           <i class="fa-solid fa-id-card" /> 存入角色库（含参考图）
@@ -527,6 +528,7 @@ export function NaiInspectorDialog() {
           type="button"
           class="stn-btn"
           disabled={anchorTarget === 'char' && !char?.avatar}
+          style={mobile ? {width:'fit-content'} : undefined}
           onClick={onApplyAnchor}
         >
           <i class="fa-solid fa-user-check" />{' '}
@@ -593,7 +595,7 @@ export function NaiInspectorDialog() {
     const shownTab = strip ? 'strip' : tab === 'style' ? 'style' : 'params';
     const ready = !st.loading && !!st.previewUrl;
     return <IllustMobileSheet title="NAI 原图解析台" onClose={closeNaiInspector} busy={savingStyle}
-      footer={<button type="button" class="sp-im-btn" disabled={savingStyle} onClick={closeNaiInspector}>关闭</button>}>
+      footer={<div class="sp-im-row" style={{justifyContent:'flex-end'}}><button type="button" class="sp-im-btn" disabled={savingStyle} onClick={closeNaiInspector}>关闭</button></div>}>
       {fileInput}
       <div data-stn-part="card" class="sp-im-card" {...dropHandlers}>
         {st.previewUrl || st.loading ? <div class="sp-im-between">
@@ -605,7 +607,7 @@ export function NaiInspectorDialog() {
           <button type="button" class="sp-im-btn sm" disabled={st.loading||savingStyle} onClick={pickFile}>换一张</button>
         </div> : <>
           <span class="sp-im-sub">{over?'松开，立即解析原图':'拖入 NovelAI 原图，或直接按 Ctrl+V 粘贴'}</span>
-          <button type="button" class="sp-im-btn primary" onClick={pickFile}>选择 PNG / WebP 原图</button>
+          <button type="button" class="sp-im-btn primary" style={{alignSelf:'center'}} onClick={pickFile}>选择 PNG / WebP 原图</button>
         </>}
         {!st.loading && st.error && <div role="alert" class="sp-im-sub">{st.error}</div>}
         <div data-stn-part="segments" class="sp-im-seg" role="group" aria-label="解析方式">
@@ -628,7 +630,7 @@ export function NaiInspectorDialog() {
       {ready && meta && shownTab==='style' && <div data-stn-part="card" class="sp-im-card">
         <label class="sp-im-field">识别出的画师串<textarea data-stn-part="field" class="sp-im-input" value={prefixTags} onInput={e=>setPrefixTags(e.currentTarget.value)}/></label>
         <label class="sp-im-field">负面词<textarea data-stn-part="field" class="sp-im-input" style={{minHeight:54}} value={negTags} onInput={e=>setNegTags(e.currentTarget.value)}/></label>
-        <button data-stn-intent="import" class="sp-im-btn primary" type="button" style={{height:34}} disabled={savingStyle||refiningStyle||!(prefixTags.trim()||suffixTags.trim())}
+        <button data-stn-intent="import" class="sp-im-btn primary" type="button" style={{height:34,alignSelf:'center'}} disabled={savingStyle||refiningStyle||!(prefixTags.trim()||suffixTags.trim())}
           onClick={()=>void onSaveStyle()}>{savingStyle?'正在保存…':'一键导入为新画风预设'}</button>
         <details class="sp-im-extra"><summary>画风名称、质量词与封面</summary><div>
           <label class="sp-im-field">新画风预设名称<input data-stn-part="field" class="sp-im-input" value={styleName} onInput={e=>setStyleName(e.currentTarget.value)}/></label>
@@ -643,7 +645,7 @@ export function NaiInspectorDialog() {
       </div>}
       {ready && shownTab==='strip' && <div data-stn-part="card" class="sp-im-card">
         <div class="sp-im-sub">{carrierInfo?`已检测到 ${carrierInfo.text}。`:'未识别到可解析的生图参数。'}导出时移除文件头元数据与像素隐写信息，保留画面内容。</div>
-        <button data-stn-intent="export" type="button" class="sp-im-btn primary" style={{height:34}} onClick={()=>void downloadCleanImage(st.blob??st.previewUrl,st.fileName||'clean_image')}>导出无水印纯净原图</button>
+        <button data-stn-intent="export" type="button" class="sp-im-btn primary" style={{height:34,alignSelf:'center'}} onClick={()=>void downloadCleanImage(st.blob??st.previewUrl,st.fileName||'clean_image')}>导出无水印纯净原图</button>
       </div>}
       {rosterName!==undefined && <IllustMobileSheet title="存入角色库" onClose={()=>setRosterName(undefined)}
         footer={<>

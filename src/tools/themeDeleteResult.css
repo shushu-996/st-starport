@@ -50,8 +50,8 @@ html.stn-look dialog:is(#stm-theme-delete-result, #stm-theme-delete-confirm, .st
 :is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-close { margin-left:auto; min-height:38px; width:38px; background:none !important; margin-right:-10px; color:var(--td-muted) !important }
 :is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-body { overflow:auto; min-height:48px; overscroll-behavior:contain; overflow-wrap:anywhere; margin:0 0 14px }
 :is(#stm-theme-delete-result, #stm-theme-delete-confirm) p { margin:12px 0 7px; color:var(--td-muted); font-size:14px; line-height:1.65; text-align:left }
-:is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-actions { gap:10px }
-:is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-actions button { flex:1; min-width:0 }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-actions { gap:10px; flex-wrap:wrap; justify-content:flex-end }
+:is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-actions button { flex:0 1 auto; width:fit-content; max-width:100%; white-space:normal; overflow-wrap:anywhere }
 :is(#stm-theme-delete-result, #stm-theme-delete-confirm) .td-actions button:last-child { background:var(--td-accent) !important; color:var(--td-on,Canvas) !important }
 #stm-theme-delete-result #stm-td-files > div { min-height:45px; border-top:1px solid var(--td-line); font-size:14px; gap:9px }
 #stm-theme-delete-result #stm-td-files button { margin-left:auto; color:var(--stnd-accent-ink,var(--td-accent)) !important; background:none !important; font-size:13px }

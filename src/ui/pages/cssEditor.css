@@ -9,7 +9,7 @@ dialog.stm-css-full {
 }
 dialog.stm-css-full[open] { display: flex; flex-direction: column; gap: 12px; }
 .stm-css-full header { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-dialog.stm-css-full header button.stn-btn { min-height: 44px; flex:1 1 auto; min-width:max-content; }
+dialog.stm-css-full header button.stn-btn { min-height: 44px; flex:0 1 auto; width:fit-content; max-width:100%; white-space:normal; }
 .stm-css-full small { overflow-wrap:anywhere; }
 dialog.stm-css-full > textarea.text_pole {
   flex:1 0 136px; width:100%; min-height:136px; max-height:none; margin:0;

@@ -22,7 +22,7 @@ html body dialog.ff-choices[open] input{width:100%;box-sizing:border-box;backgro
 html body dialog.ff-choices[open] .ff-available button{overflow-wrap:anywhere;text-align:left;background:transparent;border-radius:6px;padding:3px 6px;font-size:14px}
 html body dialog.ff-choices[open] .ff-tucked{font-size:14px;color:var(--page-accent,#456587)}
 html body dialog.ff-choices[open] footer{margin-top:5px;padding:0}
-html body dialog.ff-choices[open] footer button:last-child{background:var(--stn-choice-confirm,linear-gradient(#6395cc,#5789be)) center/100% 100% no-repeat;color:white;font-weight:bold;width:86px;border-radius:16px}
+html body dialog.ff-choices[open] footer button:last-child{background:var(--stn-choice-confirm,linear-gradient(#6395cc,#5789be)) center/100% 100% no-repeat;color:white;font-weight:bold;width:fit-content;max-width:100%;padding-inline:1.25em;border-radius:16px}
 }
 @media(max-width:1440px){
 html body dialog.ff-choices[open] button{flex:none;white-space:normal}

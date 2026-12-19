@@ -2138,7 +2138,7 @@ export function IllustGlobalPage() {
         )}
         {mobile && showHowTo && (
           <IllustMobileSheet title="聊天里三种生图方式" onClose={()=>setShowHowTo(false)}
-            footer={<button type="button" class="sp-im-btn primary" onClick={()=>setShowHowTo(false)}>知道了</button>}>
+            footer={<div class="sp-im-row" style={{justifyContent:'flex-end'}}><button type="button" class="sp-im-btn primary" onClick={()=>setShowHowTo(false)}>知道了</button></div>}>
             <div data-stn-part="card" class="sp-im-card">
               {[
                 ['1. 自动随楼出图','开启「剧情文生图」和自动配图后，每次角色回复自动分析剧情并配图。'],

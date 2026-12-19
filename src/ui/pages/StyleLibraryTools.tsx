@@ -184,7 +184,8 @@ function Organizer({mobile, items, groups, active, onClose, onChange}: {
       {rows.length>limit && <button type="button" class={btn} onClick={()=>setLimit(limit+60)}>加载更多（{limit}/{rows.length}）</button>}
     </>}
   </>;
-  const footer = manage ? <button type="button" class={primary} onClick={onClose}>完成</button> : <>
+  const done = <button type="button" class={primary} onClick={onClose}>完成</button>;
+  const footer = manage ? (mobile ? <div class="sp-im-row" style={{justifyContent:'flex-end'}}>{done}</div> : done) : <>
     {!auto && (create ? <>{nameInput}<button type="button" class={btn} onClick={()=>{setTarget('');setDraft('');}}>返回</button></>
       : <GroupChoice mobile={mobile} label="移入分组" value={target} select={setTarget} options={[
         {value:'+',label:'新建并移入'}, {value:'-',label:'移回未分组'},

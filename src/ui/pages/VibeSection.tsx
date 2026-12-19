@@ -1031,7 +1031,7 @@ export function VibeSection() {
         );
       })()}
       {groupsOpen && <IllustMobileSheet full title={`全部 Vibe 分组 (${groups.length})`} onClose={()=>setGroupsOpen(false)}
-        footer={<button type="button" class="sp-im-btn primary" onClick={()=>setGroupsOpen(false)}>完成</button>}>
+        footer={<div class="sp-im-row" style={{justifyContent:'flex-end'}}><button type="button" class="sp-im-btn primary" onClick={()=>setGroupsOpen(false)}>完成</button></div>}>
         <div data-stn-part="card" class="sp-im-card" style={{gap:8}}>
           <div class="sp-im-between"><b>新建 Vibe 分组</b><small class="sp-im-hint">标星 ★ 的分组会优先置顶到首页</small></div>
           <div class="sp-im-row">
@@ -1080,7 +1080,7 @@ export function VibeSection() {
         </label></div>
       </IllustMobileSheet>}
       {assignGroup && <IllustMobileSheet title={`归类到「${assignGroup}」`} onClose={()=>setAssignGroup(undefined)}
-        footer={<button type="button" class="sp-im-btn primary" onClick={()=>setAssignGroup(undefined)}>完成归类</button>}>
+        footer={<div class="sp-im-row" style={{justifyContent:'flex-end'}}><button type="button" class="sp-im-btn primary" onClick={()=>setAssignGroup(undefined)}>完成归类</button></div>}>
         <div data-stn-part="card" class="sp-im-card" style={{gap:7}}>
           <SearchField class="sp-im-input" value={assignQuery} onSearch={setAssignQuery} placeholder="搜索要归类的 Vibe 名称…"/>
           <div class="sp-im-sub">勾选即归入「{assignGroup}」，取消勾选则退回未分组：</div>

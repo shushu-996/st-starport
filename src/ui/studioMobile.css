@@ -99,7 +99,7 @@
   .stm-voice-studio .stm-voice-preset-row { flex-wrap:nowrap; gap:5px }
   .stm-voice-studio .stm-voice-preset-row .stm-quick-pill { flex:1; padding:5px 2px }
   .stm-voice-studio .stn-card-section:has(.stm-voice-preset-row) { gap:8px }
-  .stm-voice-studio .stm-voice-actions .stn-btn-primary { width:100%; min-height:36px }
+  .stm-voice-studio .stm-voice-actions .stn-btn-primary { width:fit-content; max-width:100%; min-height:36px }
   .stm-studio-line > button.stm-save-quiet:not([role=switch]) { color:var(--stnd-text2,#888) }
 }
 @media (max-width:899px), (pointer: coarse) and (hover: none) {
@@ -360,7 +360,7 @@
 }
 @media(max-width:899px) {
   .stm-api-v5-dialog .stm-api-v5-search input:focus {outline:none!important;box-shadow:none!important}
-  .stm-nai-sheet .sp-nai-style-actions {position:sticky;bottom:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:8px;background:var(--sp-card)}
+  .stm-nai-sheet .sp-nai-style-actions {position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;padding:8px;background:var(--sp-card)}
   .stm-nai-sheet .sp-nai-style-actions .stn-btn {min-width:0;white-space:normal}
 }
 @media(max-width:899px), (pointer: coarse) and (hover: none) {
@@ -410,4 +410,23 @@
   .sp-illustration-sheet .sp-vibe-group button {font-size:11.5px;min-height:28px;background:var(--api-panel);padding:0 6px}
   .sp-illustration-sheet .sp-vibe-group button.link {background:none;color:var(--api-text);white-space:nowrap}
   .sp-illustration-sheet .sp-vibe-group button[aria-pressed=true] {color:#e3a040}
+}
+
+/* 只处理这些窗口的原生筛选框。触屏选完回焦时，焦点线留在控件内部。 */
+@layer {
+  @media (forced-colors:none) {
+    html[data-stn-template=paper] body.stn-shell:is(.stn-compact,.stn-paper-desktop)
+    select[data-stn-part=filter]:is(
+      .sp-im-style-library .sp-im-row > select,
+      .sp-rg-line > .sp-rg-query,
+      .sp-bb .bb-extras select,
+      .stm-bonus-modal .stm-bonus-row-2col select,
+      .stm-api-v5 .stm-api-v5-filters > select,
+      .st-pw-char-filter-select, .st-pw-sort-select,
+      .st-ps-filter-sel, .st-ps-ed-select
+    ):focus-visible {
+      outline:none!important;
+      border-block-end:1px solid var(--page-accent,currentColor)!important;
+    }
+  }
 }

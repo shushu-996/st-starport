@@ -112,7 +112,7 @@ export function MobileDirectorEditor({initial,onClose,onChange}: {
           <label class="sp-im-field">自定义请求头<textarea class="sp-im-input" value={draft.customHeaders||''} placeholder="每行 Key: Value 或 JSON" onInput={e=>change({customHeaders:e.currentTarget.value})}/></label>
           <label class="sp-im-field">附加请求体<textarea class="sp-im-input" value={draft.customBody||''} placeholder="合并至请求体顶层的 JSON" onInput={e=>change({customBody:e.currentTarget.value})}/></label>
           <label class="sp-im-row"><input data-stn-part="check" type="checkbox" checked={!!draft.mergeSystemUser} onChange={e=>change({mergeSystemUser:e.currentTarget.checked})}/>合并 System 与 User 消息</label>
-          <button class="sp-im-btn" type="button" disabled={!draft.url.trim()} onClick={()=>void run('test')}>{busy==='test'?'测试中…':'测试连通'}</button>
+          <button class="sp-im-btn" type="button" style={{alignSelf:'flex-start'}} disabled={!draft.url.trim()} onClick={()=>void run('test')}>{busy==='test'?'测试中…':'测试连通'}</button>
           {saved && channels.length===1 && remove}
         </div>
       </details>

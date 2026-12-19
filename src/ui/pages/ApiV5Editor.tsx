@@ -244,7 +244,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
               <button type="button" class="sp-im-link" disabled={!entry.model.trim()} onClick={()=>void run('test')}>{busy==='test'?'测试中…':'测试连通'}</button>
             </div>
             <textarea class="sp-im-input" value={raw} placeholder="粘贴整段配置文本，自动拆填名称、地址、密钥与模型…" onInput={e=>setRaw(e.currentTarget.value)}/>
-            <button type="button" class="sp-im-btn" onClick={parse}>一键识别填入</button>
+            <button type="button" class="sp-im-btn" style={{alignSelf:'flex-end'}} onClick={parse}>一键识别填入</button>
           </div>
         </details>
         {status && <span class="sp-im-sub" style={{color:status.error?'var(--im-danger)':'var(--im-blue)',overflowWrap:'anywhere'}}

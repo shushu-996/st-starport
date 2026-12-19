@@ -138,7 +138,7 @@
   display:flex;flex:1 0 100%;justify-content:flex-start;align-items:center;width:100%;color:var(--im-blue);
   background:none;padding:0;border:none;box-shadow:none;line-height:1.4;font-size:12px;font-weight:600
 }
-.sp-im-style-editor .stm-style-modal-top-acts > button:first-child {height:27px;width:fit-content;min-width:7.5em;flex:none;justify-content:center}
+.sp-im-style-editor .stm-style-modal-top-acts > button:first-child {height:27px;width:fit-content;flex:none;justify-content:center;--stn-command-padding:1.2em;padding-inline:var(--stn-command-padding)}
 .sp-im-style-editor .stm-illust-editor-grid {grid-template-columns:minmax(0,1fr);gap:12px}
 .sp-im-style-editor .stn-field {display:flex;flex-direction:column;gap:5px;margin:0;padding:0}
 .sp-im-style-editor .sp-im-card .stn-field-head {
@@ -161,4 +161,4 @@
 .sp-im-style-editor .sp-im-ft {flex-wrap:wrap}
 .sp-im-style-editor .sp-im-ft [role=alert] {flex:1 0 100%;color:var(--im-danger);overflow-wrap:anywhere}
 .sp-im-style-editor .sp-im-ft button {height:37px;padding:0 16px}
-.sp-im-style-editor .sp-im-ft .primary {flex:1}
+.sp-im-style-editor .sp-im-ft .primary {flex:none;width:fit-content}

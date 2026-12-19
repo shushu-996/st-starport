@@ -170,7 +170,7 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
     const external = activeGroup ? [] : sources.flatMap(g=>g.items.filter(item=>matches(g.label,item.name,item.detail)));
     return <IllustMobileSheet title="星港 · 副 API 与连接库" onClose={onClose} busy={busy}
       actions={<button data-stn-intent="create" type="button" class="sp-im-btn primary sm" disabled={busy} onClick={()=>setEditing({source:'custom'})}>+ 新建渠道</button>}
-      footer={<button type="button" class="sp-im-btn primary" disabled={busy} onClick={onClose}>返回星绘</button>}>
+      footer={<div class="sp-im-row" style={{justifyContent:'flex-end'}}><button type="button" class="sp-im-btn primary" disabled={busy} onClick={onClose}>返回星绘</button></div>}>
       <div data-stn-part="card" class="sp-im-card" style={{gap:8}}>
         <div class="sp-im-between">
           <span class="sp-im-sub">选择连接库里的副 API 后，导演跟随它的地址、认证和模型，不切换主聊天。</span>

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.402.js",
-  "css": "dist/style-3.6.0-test.402.css",
+  "js": "dist/entry-3.6.0-test.403.js",
+  "css": "dist/style-3.6.0-test.403.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.402",
+  "version": "3.6.0-test.403",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复手机星绘画风库排序框的残缺虚线，以及编辑画风时「保存并启用」按钮背景被拉长的问题。"
+  "stn_whats_new": "调整星绘、星声、番外盲盒等窗口的文字按钮，让宽度跟随文案。纸张主题下，画风库、相册、连接库、衣柜与工作台等窗口的筛选框回焦改用底线。"
 }

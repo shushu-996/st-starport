@@ -107,7 +107,7 @@
   .stm-voice-studio .sp-v-tone b { font-size:16px; line-height:1.4 }
   .sp-v-tone small { margin-top:2px }
   .stm-voice-studio button.sp-v-listen {
-    flex:none; align-self:center; min-width:76px; height:38px; justify-content:center; gap:5px; padding:0 12px; white-space:nowrap;
+    flex:none; align-self:center; width:fit-content; height:38px; justify-content:center; gap:5px; padding:0 12px; white-space:nowrap;
     border-radius:10px; font-size:12px; font-weight:600; background:var(--studio-blue); color:var(--stnd-on-accent,#fff);
   }
   .stm-voice-studio .sp-v-wave {

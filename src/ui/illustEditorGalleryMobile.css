@@ -114,7 +114,7 @@
   }
   .sp-lb-prompt .sp-im-between { color: var(--im-text); margin-bottom: 4px; }
   .sp-lb-prompt small { display: block; margin-top: 4px; }
-  .sp-rg-lightbox .sp-im-grid.sp-lb-secondary { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+  .sp-rg-lightbox .sp-lb-dock > .sp-im-grid { display:flex; flex-wrap:wrap; justify-content:space-evenly; gap:6px; }
   .sp-rg-lightbox .sp-lb-dock .sp-im-grid.sp-lb-secondary .sp-im-btn { height: 30px; font-size: 11.5px; }
   .sp-rg-lightbox .sp-lb-dock .sp-im-between:last-child { padding-top: 2px; min-height: 22px; flex-wrap: wrap; }
   .sp-rg-lightbox .sp-lb-dock .sp-im-between:last-child > .danger { margin-left: auto; }
