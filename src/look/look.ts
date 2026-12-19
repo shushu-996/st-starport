@@ -1,7 +1,8 @@
 import { shellActive, compactLayout } from '../ui/views';
 import { warmBlackInk } from '../core/readingPalette';
 import { paperProfile, paperTone } from './paperLayout';
-import { paperColorKey } from './legacyPaper';
+import { blockOldPaper,canSelectPaper } from './paperActivation';
+import { legacyPaperName,paperColorKey } from './legacyPaper';
 /**
  * StarMap 美化的开关和强调色（样式在 look.css）。
  * 开着时 <html> 上有 stn-look 这个 class；强调色写在 <html> 的 --stnd-accent 上，
@@ -518,17 +519,24 @@ function rememberShellTheme(picker:HTMLSelectElement | null, next:string) {
 }
 
 export function syncShellTheme(enabled:boolean) {
-  ++themeSelection;
+  const selection=++themeSelection;
   const pair = settings().shellThemePair;
   const picker = document.querySelector<HTMLSelectElement>('#themes');
   if (!pair || !picker || picker.value !== (enabled ? pair.native : pair.shell)) return;
   const target = enabled ? pair.shell : pair.native;
-  if (!Array.from(picker.options).some(o=>!o.disabled && o.value===target)) return;
-  switching = true;
-  try {
-    picker.value = target;
-    picker.dispatchEvent(new Event('change',{bubbles:true}));
-  } finally { switching = false; themeTick.value++; }
+  const option=Array.from(picker.options).find(o=>!o.disabled && o.value===target);
+  if(!option)return;
+  const name=option.dataset.themeName||target;
+  const apply=()=>{
+    switching=true;
+    try {
+      picker.value=target;
+      picker.dispatchEvent(new Event('change',{bubbles:true}));
+    } finally { switching=false;themeTick.value++; }
+  };
+  if(legacyPaperName(name)){
+    void canSelectPaper(name,()=>selection===themeSelection&&picker.isConnected).then(ok=>{if(ok)apply()});
+  }else apply();
 }
 
 /** Shop activation also handles a fresh server save missing from the native picker. */
@@ -543,7 +551,7 @@ export async function activateShopTheme(name:string,guard:(started:boolean)=>voi
   const doc=await loadThemeDocument(row);
   check();
   if(!doc||doc.name!==name||doc.builtin)throw Error('无法读取已保存的主题，请刷新酒馆后重试。');
-  if(!await warnThirdParty(name))return false;
+  if(blockOldPaper(doc)||!await warnThirdParty(name))return false;
   check();
   const picker=document.querySelector<HTMLSelectElement>('#themes');
   if(!picker)throw Error('找不到酒馆主题选择器，请刷新酒馆页面后重试。');
@@ -580,6 +588,7 @@ export async function useStTheme(name: string): Promise<void> {
   const $ = window.jQuery;
   if (!$) return;
   const selection = ++themeSelection;
+  if (!await canSelectPaper(name,()=>selection===themeSelection)) return;
   if (!(await warnThirdParty(name)) || selection !== themeSelection) return;
   switching = true;
   try {
@@ -669,6 +678,25 @@ export async function useBuiltInLook(id?: string): Promise<void> {
  */
 export function watchStThemeSwitch(): void {
   watchThemeCatalogue();
+  const approved=new WeakSet<HTMLSelectElement>();
+  // Intercept the native user picker before its handler commits an old sheet.
+  document.addEventListener('change',event=>{
+    const picker=event.target;
+    if(switching||!(picker instanceof HTMLSelectElement)||picker.id!=='themes'||approved.has(picker))return;
+    const option=picker.selectedOptions[0];
+    const name=option?.dataset.themeName||picker.value;
+    if(!option||option.dataset.themeSource==='builtin'||!legacyPaperName(name))return;
+    event.stopImmediatePropagation();
+    const active=currentStTheme(),selection=++themeSelection;
+    const previous=Array.from(picker.options).find(o=>(o.dataset.themeName||o.value)===active);
+    picker.selectedIndex=previous?.index??-1;
+    void canSelectPaper(name,()=>selection===themeSelection&&picker.isConnected&&option.isConnected&&currentStTheme()===active).then(ok=>{
+      if(!ok)return;
+      picker.selectedIndex=option.index;
+      approved.add(picker);
+      try{picker.dispatchEvent(new Event('change',{bubbles:true}))}finally{approved.delete(picker)}
+    });
+  },true);
   const $ = window.jQuery;
   if (!$) return;
   $(document).on('change', '#themes', () => {

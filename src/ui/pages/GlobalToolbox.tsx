@@ -1847,7 +1847,7 @@ function LooksPage() {
     setRollingTheme(true);
     try {
       await useStTheme(winner.name);
-      toast('success', `已随机切换至美化「${winner.name}」`);
+      if(currentStTheme()===winner.name)toast('success', `已随机切换至美化「${winner.name}」`);
     } finally {
       setRollingTheme(false);
     }

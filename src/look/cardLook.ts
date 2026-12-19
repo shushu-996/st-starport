@@ -10,6 +10,7 @@ import { shellActive } from '../ui/views';
  * - 离开这张卡就把这一层拿掉，什么都不用恢复。
  * 字号、聊天宽度、头像形状、计时这些阅读习惯不跟着换，一直是你自己的。
  */
+import { blockOldPaper } from './paperActivation';
 import { loadThemeDocument } from './themeCatalog';
 import { effect, signal } from '@preact/signals';
 import { ctx, currentCharacter, saveSettings, settings, toast } from '../st/st';
@@ -203,6 +204,7 @@ async function apply(): Promise<void> {
   if (my !== seq) return;
   if (!t) { await clear(); return; }
   if (t === lastTheme && appliedCardTheme.value === name && document.getElementById(STYLE_ID)) { ownCss(false); return; }
+  if (blockOldPaper(t,true)) { await clear(); return; }
   lookApplying.value = name;
   try {
     await afterPaint();

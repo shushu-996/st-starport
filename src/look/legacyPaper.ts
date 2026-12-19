@@ -47,3 +47,15 @@ export function legacyChoicePrefix(id: string) {
 export function paperColorKey(id: string, tone: string) {
   return 'paper:' + (id === oldId ? '' : id + ':') + tone;
 }
+
+// A v2 package still contains legacy illustration keys. Check its template
+// before looking for v1 markers; ordinary user themes are not store packages.
+export function needsPaperUpgrade(css: string,latest='2.0.4'): boolean {
+  if (/--stn-paper-id\s*:\s*fufu\s*[;}]/.test(css)) {
+    const version=/--stn-paper-version\s*:\s*([0-9.]+)\s*[;}]/.exec(css)?.[1];
+    return !version || ['2.0.4',latest].some(v=>version.localeCompare(v,'en',{numeric:true})<0);
+  }
+  if (!css || /--stn-template\s*:\s*paper\s*(?:!important\s*)?[;}]/.test(css)) return false;
+  return /--stn-fufu-package\s*:/.test(css) ||
+    (/--fv-hero\s*:/.test(css) && /--fv-scope\s*:/.test(css) && /--fv-cotton\s*:/.test(css));
+}

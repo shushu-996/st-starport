@@ -2,7 +2,8 @@ import { signal } from '@preact/signals';
 import { ctx } from '../st/st';
 import { appliedCardTheme } from './cardLook';
 import { currentStTheme, themeTick } from './look';
-import { legacyPaperId, legacyPaperName } from './legacyPaper';
+import { blockedPaper } from './paperActivation';
+import { legacyPaperId, legacyPaperName, needsPaperUpgrade } from './legacyPaper';
 import { legacyPaperLoaded } from './paperLayout';
 import { policyTick } from './storePolicy';
 import { getShop } from './themePackages';
@@ -13,6 +14,7 @@ import { updateInstalledTheme } from './shopUpgrade';
 export interface MigrationTarget {
   name: string;
   card: boolean;
+  beforeActivation?: boolean;
   owner: unknown;
 }
 
@@ -64,7 +66,10 @@ export type UpgradeResult = {modified: string} | {updated: true; reloadRequired?
 // edits require a second decision bound to the exact local and remote hashes.
 export async function migratePaper(target: MigrationTarget, confirmed?: string): Promise<UpgradeResult> {
   function guard() {
-    if (!sameTarget(target)) throw Error('主题或账号已切换，本次操作已停止。');
+    const valid=target.beforeActivation
+      ? blockedPaper.peek()===target && target.owner===(ctx().accountStorage??ctx().extensionSettings)
+      : sameTarget(target);
+    if (!valid) throw Error('主题或账号已切换，本次操作已停止。');
   }
   guard();
   const [shop,expected] = await Promise.all([getShop(),installedCss(target.name)]);
@@ -73,6 +78,7 @@ export async function migratePaper(target: MigrationTarget, confirmed?: string):
     t.variants.some(v => label(t,v) === target.name));
   const variant = theme?.variants.find(v => label(theme,v) === target.name);
   if (!theme || !variant || !variant.version || Number(variant.version.split('.')[0]) < 2) throw Error('商店中没有同名的新版主题。请稍后重试，或在主题库导入新版。');
+  if(target.beforeActivation&&!needsPaperUpgrade(expected,variant.version))throw Error('这份主题已变更，请重新选择。');
   const hash = await cssHash(theme.id,expected);
   guard();
   if (hash === variant.cssSha256) throw Error('已安装新版。请重新启用该主题或刷新页面。');

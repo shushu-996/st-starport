@@ -5,16 +5,18 @@ import {
   alreadyShown, currentMigration, migratePaper, recordShown, requestedMigration, sameTarget,
   type MigrationTarget, type UpgradeResult,
 } from '../look/paperUpgrade';
+import { blockedPaper } from '../look/paperActivation';
 import './paperUpgrade.css';
 
 interface DialogProps {
   name: string;
+  beforeActivation?:boolean;
   onClose: () => void;
   onVisible?: () => void;
   onUpdate: (confirmed?: string) => Promise<UpgradeResult>;
 }
 
-export function PaperUpgradeDialog({name,onClose,onVisible,onUpdate}: DialogProps) {
+export function PaperUpgradeDialog({name,beforeActivation,onClose,onVisible,onUpdate}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -51,12 +53,14 @@ export function PaperUpgradeDialog({name,onClose,onVisible,onUpdate}: DialogProp
       <h2 id="stn-migration-title">{confirmed ? '替换本地改动吗？' : '更新「'+name.split(' · ')[0]+'」？'}</h2>
       <p id="stn-migration-copy" aria-live="polite">{confirmed
         ? '本机的主题样式和商店记录不一致。继续会直接覆盖本地 CSS，不保留旧样式。'
-        : '新版星港把字体和插画移到了主题包里。更新这份主题，就能恢复完整外观。'}</p>
+        : beforeActivation ? '启用前必须更新到最新版。'
+        : '启用前必须更新到最新版。星港已将插画和字体移到主题包，更新后才能恢复完整外观。'}</p>
       <p>{confirmed ? '想保留自己的改动，可以先导出主题，稍后再处理。'
+        : beforeActivation ? '取消将保留当前主题。更新会保留个人设置和角色绑定。'
         : '直接替换旧样式，保留个人设置和角色绑定。选择稍后处理，下次打开酒馆时再提醒。'}</p>
       {error && <p role="alert">{error}</p>}
       <footer aria-busy={busy}>
-        <button type="button" data-stn-action="text" class="stn-btn" disabled={busy} onClick={onClose}>稍后处理</button>
+        <button type="button" data-stn-action="text" class="stn-btn" disabled={busy} onClick={onClose}>{beforeActivation?'取消启用':'稍后处理'}</button>
         <button type="button" data-stn-action="primary" data-stn-intent="save"
           class="stn-btn stn-btn-primary" disabled={busy} onClick={update}>
           {busy ? '正在处理…' : confirmed ? '确认替换' : '立即更新'}
@@ -68,6 +72,7 @@ export function PaperUpgradeDialog({name,onClose,onVisible,onUpdate}: DialogProp
 // Never fetch the store or write a theme just because a legacy sheet was seen.
 export function PaperUpgradeHost() {
   const target = currentMigration();
+  const blocked=blockedPaper.value;
   const request = requestedMigration.value;
   useEffect(() => {
     if (!target || alreadyShown(target)) return;
@@ -89,6 +94,13 @@ export function PaperUpgradeHost() {
   useEffect(() => {
     if (request && !sameTarget(request) && requestedMigration.peek() === request) requestedMigration.value = null;
   },[target?.owner,target?.name,target?.card,request]);
+  if(blocked)return <PaperUpgradeDialog key={blocked.name} name={blocked.name} beforeActivation
+    onClose={()=>{if(blockedPaper.peek()===blocked)blockedPaper.value=null}}
+    onUpdate={async confirmation=>{
+      const result=await migratePaper(blocked,confirmation);
+      if('updated' in result)toast('success','主题已更新。请重新选择新版主题。');
+      return result;
+    }}/>;
   if (!request || !sameTarget(request,target)) return null;
   return <PaperUpgradeDialog name={request.name} onVisible={() => recordShown(request)}
     onClose={() => { if (requestedMigration.peek() === request) requestedMigration.value = null; }}
