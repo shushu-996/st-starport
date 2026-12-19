@@ -12,12 +12,13 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 2940801,
-        "installed": 5991094,
-        "sha256": "919850c7c23d1867088ae761b2dcaafcdfb1cd8743e1a03d72cbeb8a8e35b887",
-        "cssSha256": "39ba894583612ac84e7bce5d0c9541009c9e9f994b58c4c1602b4d892c044434",
-        "version": "0.1.17",
+        "bytes": 3032573,
+        "installed": 6113380,
+        "sha256": "36f5ad42734521173a4843f6f9e734af74b421a8654de7ecf9da8459dd2cf5de",
+        "cssSha256": "d8b44c52302fa2b802d647fd9a4ebb69cabf18b2106706767c729d9dde74eb9c",
+        "version": "0.1.18",
         "previous": [
+          "39ba894583612ac84e7bce5d0c9541009c9e9f994b58c4c1602b4d892c044434",
           "617eb4c5aedf3dccae49e1d9a6f0585603a26f8ebbbcc2177fb12d1db8537503",
           "2f7130952f7581b8e352e00b192f61e0057caf83955b6d934ac51011b52560a7",
           "c87d12ffa9273e18f33e1f112b8ddc6da65759d1a35052e3e7b7ccb944c1e1c5",
@@ -36,7 +37,7 @@
           "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
           "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc"
         ],
-        "changelog": "等待时海鸥持续滑翔，思考时星图指针寻向。拿铁与白桃的界面插画、图标和文字随配色变化，聊天正文与楼层插画保留原样。去除横幅白底和船后白晕。"
+        "changelog": "日间左栏和星航台换上透明水彩新画，右栏保留日出原色。书架与剧情目录减轻跟色，豆沙保留灰青远山和蓝色水面。"
       }
     ],
     "paper": true,
