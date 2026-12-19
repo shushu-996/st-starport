@@ -61,15 +61,15 @@ export function useStyleLibrary(source: StylePreset[], mobile: boolean, query: s
   const select = mobile ? 'sp-im-input' : 'text_pole stn-select';
   const toolbar = <>
     <div data-stn-part="tools" class={mobile ? 'sp-im-row' : 'stm-style-toolbar'}>
-      <div class={mobile ? 'sp-im-grid stn-ellipsis' : 'stm-style-toolbar stn-ellipsis'}>
-      <GroupChoice mobile={mobile} label="画风分组" value={current} select={setFilter} options={[
-        {value:'',label:'全部分组',count:items.length}, {value:'-',label:'未分组',count:counts.get('') ?? 0},
-        ...groups.map(g=>({value:'g:'+g.name,label:g.name,count:counts.get(g.name) ?? 0})),
-      ]}/>
-      <select data-stn-part="filter" class={select} aria-label="画风排序" value={prefs.order ?? 'original'}
-        onChange={e=>saveLibrary({order:e.currentTarget.value as StyleOrder})}>
-        {Object.entries(styleOrders).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-      </select>
+      <div class={mobile ? 'sp-im-grid' : 'stm-style-toolbar'} style={{flex:1,minWidth:0}}>
+        <GroupChoice mobile={mobile} label="画风分组" value={current} select={setFilter} options={[
+          {value:'',label:'全部分组',count:items.length}, {value:'-',label:'未分组',count:counts.get('') ?? 0},
+          ...groups.map(g=>({value:'g:'+g.name,label:g.name,count:counts.get(g.name) ?? 0})),
+        ]}/>
+        <select data-stn-part="field" class={select} aria-label="画风排序" value={prefs.order ?? 'original'}
+          onChange={e=>saveLibrary({order:e.currentTarget.value as StyleOrder})}>
+          {Object.entries(styleOrders).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+        </select>
       </div>
       <button type="button" class={mobile ? 'sp-im-btn sm' : 'stn-btn stn-btn-small'} onClick={()=>setOpen(true)}>整理</button>
     </div>

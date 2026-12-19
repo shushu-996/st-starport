@@ -134,11 +134,11 @@
   margin:0;background:var(--im-tint);color:var(--im-blue);font-size:18px
 }
 .sp-im-style-editor .stm-style-modal-top-acts {row-gap:5px}
-.sp-im-style-editor .stm-style-modal-top-acts > :first-child {
+.sp-im-style-editor .stm-style-modal-top-acts > span:first-child {
   display:flex;flex:1 0 100%;justify-content:flex-start;align-items:center;width:100%;color:var(--im-blue);
   background:none;padding:0;border:none;box-shadow:none;line-height:1.4;font-size:12px;font-weight:600
 }
-.sp-im-style-editor .stm-style-modal-top-acts > button:first-child {height:27px}
+.sp-im-style-editor .stm-style-modal-top-acts > button:first-child {height:27px;width:fit-content;min-width:7.5em;flex:none;justify-content:center}
 .sp-im-style-editor .stm-illust-editor-grid {grid-template-columns:minmax(0,1fr);gap:12px}
 .sp-im-style-editor .stn-field {display:flex;flex-direction:column;gap:5px;margin:0;padding:0}
 .sp-im-style-editor .sp-im-card .stn-field-head {

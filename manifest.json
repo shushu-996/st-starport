@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.401.js",
-  "css": "dist/style-3.6.0-test.401.css",
+  "js": "dist/entry-3.6.0-test.402.js",
+  "css": "dist/style-3.6.0-test.402.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.401",
+  "version": "3.6.0-test.402",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星绘画风库新增整理与分组。可批量移动、预览一键分组，按最近添加、最早添加或最近使用排序。手机和电脑都能直接搜索组名。"
+  "stn_whats_new": "修复手机星绘画风库排序框的残缺虚线，以及编辑画风时「保存并启用」按钮背景被拉长的问题。"
 }
