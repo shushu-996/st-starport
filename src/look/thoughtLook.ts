@@ -25,9 +25,34 @@ export function installThoughtLook(): void {
   }
   const clock=thoughtClock();
   const nativeHeads = new Set<Element>();
+  // The formatter replaces tagged details as tokens arrive. Retain the reader's
+  // position only for this floor and this swipe, never across chat changes.
+  const positions = new WeakMap<Element, { message: unknown; swipe: unknown; top: number }>();
+  const onScroll = ({ target }: Event) => {
+    if (!(target instanceof HTMLElement) || !target.matches('.custom-stn-think-body')) return;
+    const floor = target.closest('.mes');
+    if (!floor) return;
+    const message = ctx().chat?.[Number(floor.getAttribute('mesid'))];
+    if (message && target.scrollTop > 0)
+      positions.set(floor, { message, swipe: message.swipe_id, top: target.scrollTop });
+    else positions.delete(floor);
+  };
+  const restored = new WeakSet<Element>();
   const render = (fold: Element) => {
     if (!chat.contains(fold) || !fold.closest('.mes')) return;
     const tagged = fold.matches(TAGGED);
+    if (tagged && fold.hasAttribute('open') && !restored.has(fold)) {
+      restored.add(fold);
+      const floor = fold.closest('.mes')!;
+      const saved = positions.get(floor);
+      if (saved) {
+        const message = ctx().chat?.[Number(floor.getAttribute('mesid'))];
+        if (saved.message === message && saved.swipe === message?.swipe_id) {
+          const body = fold.querySelector<HTMLElement>(':scope > .custom-stn-think-body');
+          if (body) body.scrollTop = saved.top;
+        } else positions.delete(floor);
+      }
+    }
     const header = tagged
       ? fold.querySelector(':scope > summary')
       : fold.querySelector(':scope > summary .mes_reasoning_header');
@@ -162,9 +187,11 @@ export function installThoughtLook(): void {
     if (next === on) return; // Switching between built-in styles is CSS-only.
     on = next;
     if (on) {
+      chat.addEventListener('scroll', onScroll, { capture: true, passive: true });
       refresh();
       watch.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-duration', 'data-state','data-stn-thought-state'] });
     } else {
+      chat.removeEventListener('scroll', onScroll, true);
       watch.disconnect();
       nativeHeads.forEach((head) => head.remove());
       nativeHeads.clear();
