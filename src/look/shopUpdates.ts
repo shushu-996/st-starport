@@ -2,6 +2,7 @@ import {signal} from '@preact/signals';
 import {ctx,saveSettings,settings} from '../st/st';
 import {loadThemeDocument,stThemes,syncThemeCatalogue} from './themeCatalog';
 import {expandLegacyPaper} from './legacyPaper';
+import {recoverShopStyle} from './shopLive';
 import {digest,getShop,type Listing,type Pack} from './themePackages';
 
 export const label=(t:Listing,v:Pack)=>t.name+' · '+v.variant;
@@ -25,7 +26,7 @@ export function remember(t:Listing,v:Pack){
  saveSettings();
 }
 let ticket=0,checked=0,owner:unknown;
-export async function inspectShop(items:Listing[]){
+export async function inspectShop(items:Listing[],open?:()=>boolean){
  const turn=++ticket,account=ctx().accountStorage;
  const results=new Map<string,Status>();
  for(const t of items)for(const v of t.variants){
@@ -36,6 +37,10 @@ export async function inspectShop(items:Listing[]){
   if(turn!==ticket||account!==ctx().accountStorage)return;
   if(typeof doc?.custom_css!=='string')continue;
   const hash=await cssHash(t.id,doc.custom_css);
+  if(open && v.previous?.length && hash===v.cssSha256){
+   await recoverShopStyle(name,doc.custom_css,v.previous,()=>
+    open() && turn===ticket && account===ctx().accountStorage && stThemes.peek().includes(row));
+  }
   results.set(name,status(t.id,v,hash,settings().shopReceipts?.[name]));
  }
  if(turn===ticket&&account===ctx().accountStorage){

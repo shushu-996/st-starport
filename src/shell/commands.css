@@ -9,7 +9,7 @@ body {
         .stm-api-v5 button.primary,.stm-api-v5-dialog button.primary,.stm-api-v5-actions>button,.stm-studio-line button.filled):not([role=tab],[role=switch],.stn-navrow,[data-stn-action=paired],[data-stn-action=choice],[data-stn-part=paired-actions]>button,[data-stn-part=segments]>button),
   &:not(.stn-compact) :is(.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.stn-menu-portal) button.stn-linkbtn:not([role=tab],[role=switch],.stn-navrow){
     width:fit-content!important;max-width:min(100%,var(--stn-command-limit))!important;
-    min-width:0!important;flex:0 1 auto!important;box-sizing:border-box;
+    min-width:var(--stn-command-min-width,0)!important;flex:0 1 auto!important;box-sizing:border-box;
     white-space:normal;overflow-wrap:anywhere;line-height:1.4;
     height:auto;min-height:2em;justify-self:start;align-self:center
   }

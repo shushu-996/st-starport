@@ -6,7 +6,7 @@
 .stm-shop .stm-shop-version>.stm-shop-row{justify-content:flex-end;flex-wrap:wrap;gap:6px 10px}
 .stm-shop-version .stm-shop-row>span{flex:1 1 96px;min-width:0;overflow-wrap:anywhere}
 .stm-shop-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;max-width:100%;gap:6px}
-.stm-shop .stm-shop-actions button.stn-btn{min-width:max(80px,5.5em)!important;padding-inline:1.1em;white-space:normal;overflow-wrap:anywhere}
+.stm-shop .stm-shop-actions button.stn-btn{--stn-command-min-width:max(80px,5.5em);min-width:var(--stn-command-min-width)!important;padding-inline:1.1em;white-space:normal;overflow-wrap:anywhere}
 .stm-shop button:disabled{opacity:.48;cursor:not-allowed}
 .stm-shop .stm-shop-title,.stm-shop-images button{color:inherit;background:none;border:0;box-shadow:none;cursor:pointer}
 .stm-shop-title b{font-size:16px;overflow-wrap:anywhere}

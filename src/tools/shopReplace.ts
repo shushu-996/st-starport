@@ -1,3 +1,4 @@
+import {matchesHostCopy,publishShopStyle} from '../look/shopLive';
 import {ctx,saveSettings} from '../st/st';
 import {currentAccount,directory,snapshot} from './lukerThemeBatch';
 import {begin,builtins,fileKey,isTrtHost,normalName} from './trtThemeBatch';
@@ -16,6 +17,7 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
   const trt=isTrtHost()?begin():null;
   const classic=isClassicThemeHost();
   if(!normalName(name)||(!classic&&(!store||!active)))throw changed();
+  const draftSetter=!classic&&!trt&&!!Object.getOwnPropertyDescriptor(host.powerUserSettings,'custom_css')?.set;
   const account=trt||classic?'':await currentAccount();
   const key=fileKey(name);
   const check=()=>{
@@ -27,7 +29,8 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
     if(live&&(live.name!==name||live.source==='builtin'))throw changed();
     const raw=c.powerUserSettings?.custom_css;
     const editor=document.querySelector<HTMLTextAreaElement>('#custom_css, #customCSS');
-    if ((raw && raw!==expected && raw!==css) || (editor && editor.value!==expected && editor.value!==css && (editor.value || editor.matches(':focus'))))
+    const known=(value:string)=>value===expected||value===css||(draftSetter&&matchesHostCopy(store,name,expected,value));
+    if ((raw && !known(raw)) || (editor && !known(editor.value) && (editor.value || editor.matches(':focus'))))
       throw Error('酒馆编辑器里还有其他 CSS，请先保存并重新载入主题。');
    }
   };
@@ -56,7 +59,7 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
   // A previous request may have committed before its client-side sync failed.
   // Do not overwrite the rollback copy or repeat the POST in that case.
   if(old.custom_css===css && expected!==css){
-   reloadRequired=active===name;
+   reloadRequired=draftSetter ? !publishShopStyle(store,name,expected,css) : active===name;
    return;
   }
   if(old.custom_css!==expected)throw Error('服务器上的主题已变化，请刷新目录后核对版本。');
@@ -78,17 +81,10 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
    if(response.status!==200||response.redirected||(trt&&!(await response.json())?.ok))throw changed();
    if(canonical(await read())!==canonical(next))throw changed();
   }catch{throw Error('无法核实保存结果，请刷新目录核对后再试。')}
-  if(active===name){
+  if(draftSetter){
+   reloadRequired=!publishShopStyle(store,name,expected,css);
+  }else if(active===name){
    const power=ctx().powerUserSettings!;
-   // Luker treats the setter as an editor change and stores the entire CSS
-   // in account localStorage. Paint the verified copy only if the active
-   // stylesheet still matches the old document. Reload for the host editor.
-   if(!classic&&!trt&&Object.getOwnPropertyDescriptor(power,'custom_css')?.set){
-    const sheet=document.getElementById('custom-style');
-    if(sheet && sheet.textContent===expected)sheet.textContent=css;
-    reloadRequired=true;
-    return;
-   }
    power.custom_css=css;
    const sheet=document.getElementById('custom-style');
    if(sheet)sheet.textContent=css;

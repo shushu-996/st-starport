@@ -35,6 +35,20 @@ def install_store(tab, host='luker'):
       c.themes={list:()=>[{name,source:'user'}],getActive:()=>null,delete:()=>{throw Error('unexpected delete')}};
       c.Popup={show:{confirm:async()=>true}};
     }""",name)
+    if host == 'luker' and not tab.locator('#custom-style').text_content():
+        # The host keeps its own old document even after a verified server save.
+        # Exercising its setter would create a multi-MB, unsaved account draft.
+        tab.evaluate("""([name,old])=>{
+          const c=SillyTavern.getContext(),power=c.powerUserSettings;
+          power.theme=name;
+          power.theme_source='user';
+          c.themes.getActive=()=>({name:power.theme,source:power.theme_source});
+          window.shopCache={old,writes:0};
+          Object.defineProperty(power,'custom_css',{configurable:true,get:()=>old,set:()=>{
+            window.shopCache.writes++;throw new DOMException('quota','QuotaExceededError');
+          }});
+          document.querySelector('#custom-style').textContent=old;
+        }""",[name,old])
     if host == 'trt':
         active = tab.evaluate("""name=>{
           window.__TAURITAVERN__={abiVersion:2};
@@ -71,12 +85,23 @@ def exercise_store(tab):
     assert not opt.is_checked()
     opt.check()
     button('↑ 更新').click()
+    button('回退到').wait_for()
+    cached=tab.evaluate('!!window.shopCache')
+    if cached:
+        tab.wait_for_function("getComputedStyle(document.body).getPropertyValue('--lab')==='new'")
+        tab.evaluate("document.querySelector('#custom-style').textContent=shopCache.old")
+        tab.wait_for_function("getComputedStyle(document.body).getPropertyValue('--lab')==='new'")
     button('回退到').click()
     button('↑ 更新').wait_for()
+    if cached:
+        assert tab.evaluate("getComputedStyle(document.body).getPropertyValue('--lab')==='old'")
     opt.uncheck()
     button('↑ 更新').click()
     tab.locator('.stm-shop [role=status]').filter(has_text='已更新「').wait_for()
     assert not button('↑ 更新').count() and not tab.locator('.stm-shop-dot').count()
+    if cached:
+        assert tab.evaluate("shopCache.writes===0 && getComputedStyle(document.body).getPropertyValue('--lab')==='new'")
+        button('使用中').wait_for()
 
 
 def exercise_native_store(tab):

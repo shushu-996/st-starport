@@ -1,3 +1,4 @@
+import { syncShopStyle } from './shopLive';
 import { PAPER_MEDIA } from '../core/paperViewport';
 import { batch, effect, untracked } from '@preact/signals';
 import { currentStTheme, lookShown, themeTick, stThemeHasCss } from './look';
@@ -37,12 +38,13 @@ function watchSheets(update: (source: boolean) => void) {
 
 export function installStorePolicy() {
   const c = ctx();
-  const refresh = () => { themeTick.value++; };
+  const refresh = () => { syncShopStyle(); themeTick.value++; };
   for (const key of ['UI_THEME_CHANGED','APP_READY','SETTINGS_LOADED_AFTER']) {
     if (c.eventTypes[key]) c.eventSource.on(c.eventTypes[key],refresh);
   }
   let seenHostSheet = !!document.getElementById('custom-style');
   const stopWatching = watchSheets(source => {
+    if (source) syncShopStyle();
     seenHostSheet ||= !!document.getElementById('custom-style');
     if (source && document.getElementById('stm-studio-covers-style')) applyActiveThemeModsToDom();
     policyTick.value++;

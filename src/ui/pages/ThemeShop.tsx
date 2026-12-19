@@ -1,12 +1,14 @@
 import {paperProfile, paperLayout} from '../../look/paperLayout';
 import { currentMigration } from '../../look/paperUpgrade';
-import { useEffect,useState,useRef } from 'preact/hooks';
+import { useEffect,useState,useRef,useMemo } from 'preact/hooks';
 import { cachedShop,shopListings,testPapers,previewUrl,getShop,getPackage,type Listing,type Pack } from '../../look/themePackages';
 import { shellOn } from '../../shell/Shell';
 import {label,versionOf,inspectShop,shopUpdates,remember,cssHash} from '../../look/shopUpdates';
 import {backupKey,shopSnapshot} from '../../look/shopSnapshot';
 import {checkVersion,updateInstalledTheme} from '../../look/shopUpgrade';
-import {loadThemeDocument} from '../../look/themeCatalog';
+import {loadThemeDocument,themeDocument} from '../../look/themeCatalog';
+import {shopSheetDiffers} from '../../look/shopLive';
+import {policyTick} from '../../look/storePolicy';
 import { confirmText,ctx,settings,saveSettings } from '../../st/st';
 import { installShopTheme } from '../../tools/shopInstall';
 import { currentStTheme,loadThemes,stThemes,activateShopTheme,lookShown,lookSuspended,lookOverride } from '../../look/look';
@@ -36,6 +38,10 @@ function Preview({file,index,zoom}:{file:string;index:number;zoom:(url:string)=>
 }
 export function ThemeShop(){
  const migration=currentMigration();
+ const activeName=currentStTheme();
+ const activeDoc=themeDocument(stThemes.value.find(x=>x.name===activeName&&x.source==='user'));
+ const differentPage=useMemo(()=>shopSheetDiffers(activeName,activeDoc?.custom_css),
+   [activeName,activeDoc,policyTick.value]);
  const [items,setItems]=useState<Listing[]>(()=>shopListings(cachedShop())),[open,setOpen]=useState(''),[busy,setBusy]=useState(false);
  const [message,setMessage]=useState(''),[zoom,setZoom]=useState('');
  const alive=useRef(true);
@@ -46,7 +52,7 @@ export function ThemeShop(){
  const [previous,setPrevious]=useState(new Map<string,number>());
  const [retry,setRetry]=useState('');
  async function scan(data:Listing[]){
-  await inspectShop(data);
+  await inspectShop(data,()=>alive.current);
   const available=new Map<string,number>();
   for(const [name,state] of shopUpdates.peek()){
    try{
@@ -76,7 +82,16 @@ export function ThemeShop(){
    check();
    setRetry('');
    await scan(items);
-   setMessage((rollback?'已回退':'已更新')+'「'+name+'」。'+(reloadRequired?'请刷新酒馆页面以载入已保存的样式，无需重试。':''));
+   check();
+   const saved=themeDocument(stThemes.peek().find(x=>x.name===name&&x.source==='user'));
+   const covered=currentStTheme()===name&&(lookSuspended.peek()||lookOverride.peek());
+   if(covered){
+    setMessage('「'+name+'」已保存。当前角色仍有单独绑定的美化。');
+   }else if(reloadRequired||shopSheetDiffers(name,saved?.custom_css)){
+    setMessage('「'+name+'」已保存，当前页面尚未载入。请先保留编辑中的内容，再刷新酒馆，无需重复下载。');
+   }else{
+    setMessage((rollback?'已回退':'已更新')+'「'+name+'」。');
+   }
   }catch(e){setRetry(rollback?'':name);throw e}
  }
  async function run(fn:()=>Promise<void>){
@@ -123,6 +138,12 @@ export function ThemeShop(){
     for(let i=0;i<25&&!loaded(t);i++)await new Promise(resolve=>setTimeout(resolve,100));
     if(!loaded(t)){setMessage('已选择主题，纸张样式尚未加载。请检查版本或点「重新启用」。');return}
    }
+   if(!lookSuspended.peek()&&!lookOverride.peek()){
+    const row=stThemes.peek().find(x=>x.name===name&&x.source==='user');
+    if(shopSheetDiffers(name,themeDocument(row)?.custom_css)){
+     setMessage('本页样式与已保存版本不同，请先保留编辑中的内容，再刷新酒馆。');return;
+    }
+   }
    setMessage(lookSuspended.peek()||lookOverride.peek()?'全局主题已切换，当前角色仍有单独绑定的美化。':'已启用「'+name+'」。关闭商店即可查看。');
    return;
   }
@@ -155,7 +176,8 @@ export function ThemeShop(){
     {t.variants.map(v=>{
      const name=label(t,v),installed=stThemes.value.some(x=>x.name===name&&x.source!=='builtin'&&!x.builtin),selected=installed&&currentStTheme()===name&&!lookShown()&&!busy;
      const covered=selected&&!!(lookSuspended.value||lookOverride.value);
-     const isActive=selected&&!covered&&loaded(t);
+     const pendingStyle=selected&&!covered&&!checking&&differentPage;
+     const isActive=selected&&!covered&&!pendingStyle&&loaded(t);
      const info=installed?shopUpdates.value.get(name):undefined;
      const canDownload=online||testPapers.includes(t);
      const canUpdate=!checking&&canDownload&&(info?.state==='update'||info?.state==='different');
@@ -165,10 +187,11 @@ export function ThemeShop(){
       <div class="stm-shop-row"><span>{v.variant}<small>{mb(v.bytes)} · {v.variant==='轻量版'?'推荐':'保留更多细节'}</small></span>
        <div data-stn-part="tools" class="stm-shop-actions">
         {canUpdate&&<button type="button" class="stn-btn stn-btn-primary" disabled={busy} onClick={()=>run(()=>update(t,v))}>{retry===name?'重试':info.state==='different'?'换成商店版':'↑ 更新'}</button>}
-        <button class={canUpdate?'stn-btn':'stn-btn stn-btn-primary'} disabled={busy||isActive||covered||(!installed&&(checking||!canDownload))} onClick={()=>run(()=>install(t,v,installed))}>{covered?'本卡已覆盖':isActive?'使用中':selected?'重新启用':installed?'启用':'下载'}</button>
+        <button class={canUpdate?'stn-btn':'stn-btn stn-btn-primary'} disabled={busy||isActive||covered||pendingStyle||(!installed&&(checking||!canDownload))} onClick={()=>run(()=>install(t,v,installed))}>{covered?'本卡已覆盖':pendingStyle?'未同步':isActive?'使用中':selected?'重新启用':installed?'启用':'下载'}</button>
        </div>
       </div>
       {retry===name&&!busy&&message&&<small role="alert">{message}</small>}
+      {pendingStyle&&!message&&<small role="status">本页样式与已保存版本不同。请先保留编辑中的内容，再刷新酒馆。</small>}
       {info?.state==='newer'&&<small>本地版本较新</small>}
       {info?.state==='different'&&<small>本地样式与商店版不同</small>}
       {installed&&!checking&&!info&&<small>未能读取本地版本，请刷新目录</small>}
