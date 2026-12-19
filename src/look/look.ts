@@ -56,15 +56,7 @@ export const LOOKS: {
   { id: 'twilight',    label: '星海暮紫', short: '暮紫', desc: '深空靛紫配星芒薰衣草紫', dark: true,  accent: '#9b87f5', preview: { canvas: '#131422', panel: '#1a1c2e', text: '#e2dbf7', sub: '#bab0d7', accent: '#9b87f5' } },
 ];
 // Installed papers keep their own original tone IDs, including twilight.
-export const mobileLooks: typeof LOOKS = LOOKS.map(l => {
-  if (l.id === 'warm') return {...l, desc:'杏仁纸与茶褐色对白', accent:'#855542',
-    preview:{canvas:'#faf1e5',panel:'#fff8ef',text:'#49372f',sub:'#795e50',accent:'#855542'},
-    ink:{body:'#49372f',em:'#725441',quote:'#855542'}};
-  if (l.id === 'peach') return {...l, desc:'象牙纸与墨蓝色对白', accent:'#426585',
-    preview:{canvas:'#fcf8ef',panel:'#fffdf7',text:'#283345',sub:'#526681',accent:'#426585'},
-    ink:{body:'#283345',em:'#455471',quote:'#426585'}};
-  return l;
-});
+const mobileLooks: typeof LOOKS = [...LOOKS];
 mobileLooks.push({id:'warmblack',label:'暖黑夜',short:'暖黑',desc:'暖黑底纸，象牙白字与淡金对白',dark:true,accent:'#e5c28b',
   preview:{canvas:'#181716',panel:'#211f1e',text:'#f2e9db',sub:'#cbbdaa',accent:'#e5c28b'},
   ink:{body:'#f2e9db',em:'#cbbdaa',quote:'#e5c28b'}});

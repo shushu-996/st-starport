@@ -827,20 +827,6 @@ body.stn-ink-light :is(.stn-left, .stn-nav, .stn-home-gallery, .stn-panel, .stn-
 html.stn-read-wide { --stnd-read-w: calc(60em + 96px); }
 html.stn-read-full { --stnd-read-w: 100%; }
 
-/* Phone-only paper and ink pairs. Keep the saved warm and peach keys. */
-html.stn-look.stn-look-warm:has(body.stn-compact) {
-  --stnd-canvas:#faf1e5; --stnd-bg1:#f3e7d8; --stnd-bg2:#fff8ef;
-  --stnd-bg2-hover:#f1e4d4; --stnd-bg3:#f5eadd;
-  --stnd-text1:#49372f; --stnd-text2:#725441; --stnd-text3:#795e50;
-  --stnd-em:#725441; --stnd-quote:#855542; --stm-gold:#855542;
-}
-html.stn-look.stn-look-peach:has(body.stn-compact) {
-  --stnd-canvas:#fcf8ef; --stnd-bg1:#f4efe5; --stnd-bg2:#fffdf7;
-  --stnd-bg2-hover:#f1ece2; --stnd-bg3:#f3efe6;
-  --stnd-text1:#283345; --stnd-text2:#455471; --stnd-text3:#526681;
-  --stnd-em:#455471; --stnd-quote:#426585; --stm-gold:#986c31;
-  --stnd-user-tint:#42658509; --stnd-line:#42658529; --stnd-hairline:#42658516;
-}
 html.stn-look.stn-look-warmblack {
   color-scheme:dark;
   --stnd-canvas:#181716; --stnd-bg1:#141312; --stnd-bg2:#211f1e;

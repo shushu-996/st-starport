@@ -79,16 +79,10 @@ it('keeps mobile ink pairs and the third night independent of desktop and paper 
     const choices = builtInLooks();
     expect(choices).toHaveLength(13);
     expect(choices.slice(10).map(l => l.id)).toEqual(['dark','twilight','warmblack']);
-    for (const [id,canvas,body,quote] of [
-      ['warm','#faf1e5','#49372f','#855542'],
-      ['peach','#fcf8ef','#283345','#426585'],
-      ['warmblack','#181716','#f2e9db','#e5c28b'],
-    ]) {
-      const l = choices.find(l => l.id === id)!;
-      expect(l.preview.canvas).toBe(canvas);
-      expect(l.ink).toMatchObject({body,quote});
-      for (const ink of Object.values(l.ink!)) expect(contrast(ink,canvas)).toBeGreaterThanOrEqual(4.5);
-    }
+    expect(choices.slice(0,12)).toEqual(LOOKS);
+    const night = choices[12];
+    expect(night.preview.canvas).toBe('#181716');
+    for (const ink of Object.values(night.ink!)) expect(contrast(ink,night.preview.canvas)).toBeGreaterThanOrEqual(4.5);
   } finally { compactLayout.value = false; }
   expect(builtInLooks()).toBe(LOOKS);
   expect(LOOKS).toHaveLength(12);

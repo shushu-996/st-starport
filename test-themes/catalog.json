@@ -12,12 +12,13 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 2934094,
-        "installed": 5949168,
-        "sha256": "0939034c6cd2351b92809789719728b57c6343f9bdd7a909f4afcd79bd81c112",
-        "cssSha256": "c87d12ffa9273e18f33e1f112b8ddc6da65759d1a35052e3e7b7ccb944c1e1c5",
-        "version": "0.1.14",
+        "bytes": 2922845,
+        "installed": 5632280,
+        "sha256": "93171e31cdb43f8a3921a463892c3cb77cf25edd0481715dbeca1a18f48af8ce",
+        "cssSha256": "2f7130952f7581b8e352e00b192f61e0057caf83955b6d934ac51011b52560a7",
+        "version": "0.1.15",
         "previous": [
+          "c87d12ffa9273e18f33e1f112b8ddc6da65759d1a35052e3e7b7ccb944c1e1c5",
           "f8ca5e1f154e6b37ac6447ce3bc1f8415918de9aa308f6c742bd3347660e7587",
           "afd24732a105d79881282ceae5511b08ece7e17f0ddb80ed58c8ebc1fc0ab0ae",
           "aa405afbdc09ee626bcbed54f44bdf4cc5bb7a98a687c195dda65a944c12803e",
@@ -33,7 +34,7 @@
           "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
           "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc"
         ],
-        "changelog": "星海保留十二色。深海夜与暖黑夜的预览色球分别显示蓝色海面和暖金色水彩。"
+        "changelog": "拿铁使用杏仁纸茶褐字，白桃使用象牙纸墨蓝字，两款均保留原绘蓝金插画。"
       }
     ],
     "paper": true,

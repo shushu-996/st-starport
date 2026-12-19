@@ -1,7 +1,7 @@
 import {paperProfile, paperLayout} from '../../look/paperLayout';
 import { currentMigration } from '../../look/paperUpgrade';
 import { useEffect,useState,useRef } from 'preact/hooks';
-import { testPapers,previewUrl,getShop,getPackage,type Listing,type Pack } from '../../look/themePackages';
+import { cachedShop,shopListings,testPapers,previewUrl,getShop,getPackage,type Listing,type Pack } from '../../look/themePackages';
 import { shellOn } from '../../shell/Shell';
 import {label,versionOf,inspectShop,shopUpdates,remember,cssHash} from '../../look/shopUpdates';
 import {backupKey,shopSnapshot} from '../../look/shopSnapshot';
@@ -36,9 +36,12 @@ function Preview({file,index,zoom}:{file:string;index:number;zoom:(url:string)=>
 }
 export function ThemeShop(){
  const migration=currentMigration();
- const [items,setItems]=useState<Listing[]>(testPapers),[open,setOpen]=useState(''),[busy,setBusy]=useState(false);
+ const [items,setItems]=useState<Listing[]>(()=>shopListings(cachedShop())),[open,setOpen]=useState(''),[busy,setBusy]=useState(false);
  const [message,setMessage]=useState(''),[zoom,setZoom]=useState('');
  const alive=useRef(true);
+ const [checking,setChecking]=useState(true);
+ const [online,setOnline]=useState(false);
+ const [notice,setNotice]=useState('');
  const [backup,setBackup]=useState(!!settings().shopBackup);
  const [previous,setPrevious]=useState(new Map<string,number>());
  const [retry,setRetry]=useState('');
@@ -80,16 +83,31 @@ export function ThemeShop(){
   if(busy)return;setBusy(true);setMessage('');
   try{await fn()}catch(e){setMessage(e instanceof Error?e.message:'操作失败，请重试')}finally{setBusy(false)}
  }
- const refresh=()=>run(async()=>{
-  let offline=false;
-  const [remote]=await Promise.all([getShop().catch(err=>{
-   if(!testPapers.length)throw err;
-   offline=true;return [];
-  }),loadThemes(true)]);
-  const data=[...testPapers,...remote.filter(item=>!testPapers.some(t=>t.id===item.id))];
-  await scan(data);setItems(data);setOpen('');setRetry('');
-  setMessage(offline?'在线目录暂不可用，显示随测试版提供的主题':'目录已更新 · '+data.length+' 款主题');
- });
+ async function refresh(manual=false){
+  const owner=ctx().accountStorage;
+  const current=()=>alive.current&&owner===ctx().accountStorage;
+  setChecking(true);setNotice('');setRetry('');
+  if(manual)setMessage('');
+  try{
+   const local=loadThemes(true);
+   let offline=false;
+   const remote=await getShop().catch(()=>{offline=true;return cachedShop()});
+   if(!current())return;
+   const data=shopListings(remote);
+   setItems(data);
+   setOpen(id=>data.some(t=>t.id===id)?id:'');
+   setOnline(!offline);
+   if(offline)setNotice(remote.length?'在线目录暂不可用，正在显示上次的目录。':testPapers.length?'在线目录暂不可用，显示随测试版提供的主题。':'无法读取主题目录，请检查网络后刷新。');
+   await local;
+   if(!current())return;
+   await scan(data);
+   if(current()&&manual&&!offline)setNotice('目录已更新 · '+data.length+' 款主题');
+  }catch{
+   if(current())setNotice('未能核对已安装版本，请刷新目录。');
+  }finally{
+   if(alive.current)setChecking(false);
+  }
+ }
  useEffect(()=>{alive.current=true;void refresh();return ()=>{alive.current=false}},[]);
  async function install(t:Listing,v:Pack,installed:boolean){
   const name=label(t,v),account=ctx().accountStorage;
@@ -121,8 +139,9 @@ export function ThemeShop(){
   remember(t,v);await loadThemes(true);await scan(items);
  }
  return <div class="stm-shop">
-  <div class="stm-shop-row"><small>展开查看预览，确认后下载</small><button data-stn-intent="refresh" class="stn-btn" disabled={busy} onClick={refresh}>刷新目录</button></div>
-  {!open&&<small role="status">{message||(busy?'正在处理…':'')}</small>}
+  <div class="stm-shop-row"><small>展开查看预览，确认后下载</small><button data-stn-intent="refresh" class="stn-btn" disabled={busy||checking} onClick={()=>void refresh(true)}>刷新目录</button></div>
+  {notice&&<small role="status">{notice}</small>}
+  {!open&&<small role="status">{message||(busy?'正在处理…':checking&&!items.length?'正在加载目录…':'')}</small>}
   {items.map(t=><section key={t.id} data-stn-frame="card" class="stm-flat-card">
    <button class="stm-shop-row stm-shop-title" aria-expanded={open===t.id} onClick={()=>setOpen(open===t.id?'':t.id)}>
     <span><b>{t.name}</b>{t.variants.some(v=>shopUpdates.value.get(label(t,v))?.state==='update')&&<strong> · 有更新</strong>}<small>{t.requiresThreeColumns?'仅适配三栏模式':'主题预览'} · {mb(Math.min(...t.variants.map(v=>v.bytes)))} 起</small></span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d={open===t.id?'M3 12 9 6 15 12':'M3 6 9 12 15 6'}/></svg>
@@ -138,24 +157,25 @@ export function ThemeShop(){
      const covered=selected&&!!(lookSuspended.value||lookOverride.value);
      const isActive=selected&&!covered&&loaded(t);
      const info=installed?shopUpdates.value.get(name):undefined;
-     const canUpdate=info?.state==='update'||info?.state==='different';
+     const canDownload=online||testPapers.includes(t);
+     const canUpdate=!checking&&canDownload&&(info?.state==='update'||info?.state==='different');
      const date=previous.get(name);
      const published=versionOf(t.id,v);
      return <section class="stm-shop-version" key={v.file}>
       <div class="stm-shop-row"><span>{v.variant}<small>{mb(v.bytes)} · {v.variant==='轻量版'?'推荐':'保留更多细节'}</small></span>
        <div data-stn-part="tools" class="stm-shop-actions">
         {canUpdate&&<button type="button" class="stn-btn stn-btn-primary" disabled={busy} onClick={()=>run(()=>update(t,v))}>{retry===name?'重试':info.state==='different'?'换成商店版':'↑ 更新'}</button>}
-        <button class={canUpdate?'stn-btn':'stn-btn stn-btn-primary'} disabled={busy||isActive||covered} onClick={()=>run(()=>install(t,v,installed))}>{covered?'本卡已覆盖':isActive?'使用中':selected?'重新启用':installed?'启用':'下载'}</button>
+        <button class={canUpdate?'stn-btn':'stn-btn stn-btn-primary'} disabled={busy||isActive||covered||(!installed&&(checking||!canDownload))} onClick={()=>run(()=>install(t,v,installed))}>{covered?'本卡已覆盖':isActive?'使用中':selected?'重新启用':installed?'启用':'下载'}</button>
        </div>
       </div>
       {retry===name&&!busy&&message&&<small role="alert">{message}</small>}
       {info?.state==='newer'&&<small>本地版本较新</small>}
       {info?.state==='different'&&<small>本地样式与商店版不同</small>}
-      {installed&&!info&&<small>未能读取本地版本，请刷新目录</small>}
+      {installed&&!checking&&!info&&<small>未能读取本地版本，请刷新目录</small>}
       <details><summary>更新日志{published?' · v'+published:''}</summary>
        <small>{v.changelog||'作者未附更新说明'}</small>
       </details>
-      {date&&<button type="button" class="stn-btn" disabled={busy} onClick={()=>run(()=>update(t,v,true))}>回退到 {new Date(date).toLocaleDateString()} 的版本</button>}
+      {date&&!checking&&<button type="button" class="stn-btn" disabled={busy} onClick={()=>run(()=>update(t,v,true))}>回退到 {new Date(date).toLocaleDateString()} 的版本</button>}
      </section>
     })}
    </div>}

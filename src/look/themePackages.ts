@@ -53,8 +53,32 @@ function localFile(file:string) {
 export function previewUrl(file:string,backup:boolean){
  return testPapers.some(t=>t.previews.includes(file)) ? localFile(file) : (backup?mirror:base)+file;
 }
-export async function getShop(){
- return parseShop(JSON.parse(new TextDecoder().decode(await read('catalog.json?refresh='+Date.now(),512*1024))));
+// Public metadata only. The cache is for rendering, never the authority for a download.
+const cacheKey='st-starport.shop.v1.'+channel;
+const catalogueLimit=512*1024;
+let latest:Listing[]|undefined;
+let pending:Promise<Listing[]>|undefined;
+export function cachedShop():Listing[]{
+ if(latest)return latest;
+ try{
+  const raw=localStorage.getItem(cacheKey);
+  if(raw&&raw.length<=catalogueLimit)latest=parseShop(JSON.parse(raw));
+ }catch{/* Disabled storage or a damaged entry must not block the shop. */}
+ return latest??[];
+}
+export function shopListings(remote:Listing[]){
+ return [...testPapers,...remote.filter(item=>!testPapers.some(t=>t.id===item.id))];
+}
+async function fetchCatalogue(){
+ const raw=new TextDecoder().decode(await read('catalog.json?refresh='+Date.now(),catalogueLimit));
+ const entries=parseShop(JSON.parse(raw));
+ latest=entries;
+ try{localStorage.setItem(cacheKey,raw)}catch{/* Keep the session copy if storage is full. */}
+ return entries;
+}
+export function getShop(){
+ // The library and the drawer can request the same catalogue at the same time.
+ return pending??=fetchCatalogue().finally(()=>{pending=undefined});
 }
 export async function digest(bytes:Uint8Array){
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(bytes))),x=>x.toString(16).padStart(2,'0')).join('');
