@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.389.js",
-  "css": "dist/style-3.6.0-test.389.css",
+  "js": "dist/entry-3.6.0-test.390.js",
+  "css": "dist/style-3.6.0-test.390.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.389",
+  "version": "3.6.0-test.390",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "请在主题商店更新星海来信至 0.1.26。电脑端日间配色的角色书架换成日出全景，星航台海岸延伸到左侧标题下方。手机和夜间插画保持原样。"
+  "stn_whats_new": "请在主题商店更新星海来信至 0.1.27。日间插画更新为暮霞月港、花园星航台和日出藏书室。桌面书架分区显示，保留花枝、书页和日轮的比例。"
 }

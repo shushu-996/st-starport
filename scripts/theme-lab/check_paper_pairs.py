@@ -165,8 +165,17 @@ MEASURE = r"""() => {
         for(const n of document.querySelectorAll('.stm-home-head,.stm-navb-head-wrap')){
             if(!visible(n)) continue;
             const art=getComputedStyle(n,'::before');
-            if(art.backgroundImage==='none'||art.backgroundSize!=='100% auto'||
-               art.pointerEvents!=='none'||Math.abs(parseFloat(art.width)-n.clientWidth)>1)
+            if(n.matches('.stm-home-head') && art.getPropertyValue('--sheet-h').trim()){
+                // Two overlapping frames meet on the sun. Only the water between
+                // the fixed subjects should expand on an ultrawide bookshelf.
+                for(const side of [art, getComputedStyle(n,'::after')]){
+                    const h=parseFloat(side.height), w=parseFloat(side.width);
+                    if(!side.borderImageSource.startsWith('url(')||side.backgroundImage==='none'||
+                       side.pointerEvents!=='none'||!(h>0 && Math.abs(w-n.clientWidth/2-1.5*h)<1))
+                        issues.push('Incomplete bookshelf illustration');
+                }
+            }else if(art.backgroundImage==='none'||art.backgroundSize!=='100% auto'||
+                     art.pointerEvents!=='none'||Math.abs(parseFloat(art.width)-n.clientWidth)>1)
                 issues.push('Incomplete panorama '+n.classList[0]);
         }
     }
