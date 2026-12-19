@@ -12,12 +12,13 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 4133433,
-        "installed": 7631071,
-        "sha256": "8f96bd749b3ba5abe64f922cffee69bcfe102e5f4f700a426fe8227689fe04e3",
-        "cssSha256": "b7bac77b3064ea6fd0f26b941926272a93c8e1871501b34ba99caf53201849da",
-        "version": "0.1.25",
+        "bytes": 3976168,
+        "installed": 7425149,
+        "sha256": "83a78dbd99d97b4d49a9c7c3429ec7c6479ee31afaec4ed3fffddd76c5382512",
+        "cssSha256": "1a7d47eda2fbc2fbafb8fe79dafe67b3f46b94cf5b503c4a26700eff855d0650",
+        "version": "0.1.26",
         "previous": [
+          "b7bac77b3064ea6fd0f26b941926272a93c8e1871501b34ba99caf53201849da",
           "134bdd5000620eab9e6234e552e2c09ace665580460b78dab8c03511fcd99136",
           "1a150e9911f0ca7b18e78064489e13830bb7bbaecf1530872182f1b4022b65c2",
           "999f9d8d02d1fd301d6953536c5daead57c41713d8958ae59940fea4f5de5ce4",
@@ -44,7 +45,7 @@
           "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
           "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc"
         ],
-        "changelog": "手机和电脑共用柔和圆角，覆盖今日选卡、星航台、星忆、菜单、样式预览与书架封面等。星航台标题和切换菜单改用原有望远镜图标。"
+        "changelog": "电脑日间配色换用两幅全景水彩。角色书架的晨光落在标题下方，星航台的海岸延伸到左栏。手机与两套夜色沿用原画。"
       }
     ],
     "paper": true,

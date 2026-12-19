@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.388.js",
-  "css": "dist/style-3.6.0-test.388.css",
+  "js": "dist/entry-3.6.0-test.389.js",
+  "css": "dist/style-3.6.0-test.389.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.388",
+  "version": "3.6.0-test.389",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "请在主题商店更新星海来信至 0.1.25。手机和电脑的弹窗、菜单、书架卡片、样式预览与选中框统一为圆角。星航台标题和切换菜单换回左栏同款望远镜。"
+  "stn_whats_new": "请在主题商店更新星海来信至 0.1.26。电脑端日间配色的角色书架换成日出全景，星航台海岸延伸到左侧标题下方。手机和夜间插画保持原样。"
 }

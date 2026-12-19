@@ -158,6 +158,18 @@ MEASURE = r"""() => {
                 issues.push('Style selection outline');
         }
     }
+    // A centered, capped illustration leaves a gap above the desktop rail.
+    // The daylight panorama must follow the actual panel and keep its aspect ratio.
+    if(shell.classList.contains('stn-paper-desktop') &&
+       !['dark','twilight'].includes(document.documentElement.dataset.stnTone)){
+        for(const n of document.querySelectorAll('.stm-home-head,.stm-navb-head-wrap')){
+            if(!visible(n)) continue;
+            const art=getComputedStyle(n,'::before');
+            if(art.backgroundImage==='none'||art.backgroundSize!=='100% auto'||
+               art.pointerEvents!=='none'||Math.abs(parseFloat(art.width)-n.clientWidth)>1)
+                issues.push('Incomplete panorama '+n.classList[0]);
+        }
+    }
     return {compact:shell.classList.contains('stn-compact'),desktop:shell.classList.contains('stn-paper-desktop'),
         version:getComputedStyle(document.documentElement).getPropertyValue('--stn-paper-version').trim(),
         heads,corners,issues,sans:[...sans],white:[...white],overflow:[...overflow]};
