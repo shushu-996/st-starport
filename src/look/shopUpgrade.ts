@@ -18,6 +18,7 @@ interface UpgradeRequest {
   rollbackHash?: string;
   guard: () => void;
   onDispatch?: () => void;
+  notice?: (message:string) => void;
 }
 
 // Both shop and migration use the same integrity, backup, concurrency and
@@ -37,7 +38,8 @@ export async function updateInstalledTheme(req: UpgradeRequest) {
     if (!copy || copy.target !== rollbackHash) throw Error('这台设备上没有可回退的版本');
     css = copy.css;
   } else {
-    css = await getPackage(variant);
+    css = await getPackage(variant,req.notice);
+    req.notice?.('校验通过，正在保存主题…');
   }
   guard();
   req.onDispatch?.();
@@ -46,6 +48,7 @@ export async function updateInstalledTheme(req: UpgradeRequest) {
   // account ownership here, as the presentation has already changed.
   if (ctx().accountStorage !== owner) throw Error('账号已变化，请重新打开商店核对。');
   if (!rollbackHash) remember(theme,variant);
+  req.notice?.('已保存，正在核对安装版本…');
   await loadThemes(true);
   return reloadRequired;
 }

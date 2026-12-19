@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.398.js",
-  "css": "dist/style-3.6.0-test.398.css",
+  "js": "dist/entry-3.6.0-test.399.js",
+  "css": "dist/style-3.6.0-test.399.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.398",
+  "version": "3.6.0-test.399",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "主题商店同时核对多个目录，逐项显示更新，读取失败自动重试。打开商店和刷新目录不再查询旧备份，已安装版本单独标明。"
+  "stn_whats_new": "主题包优先从 CDN 下载，遇到慢速、停滞或校验失败自动尝试另一个源。显示下载进度和保存状态。随附星海来信 0.1.34。"
 }

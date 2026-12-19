@@ -93,7 +93,7 @@ export function ThemeShop(){
   setMessage(rollback?'正在恢复上一版…':'正在下载…');
   try{
    const reloadRequired=await updateInstalledTheme({theme:t,variant:v,expected:doc.custom_css,backup,
-    rollbackHash:rollback?info.hash:undefined,guard:check,onDispatch:()=>{dispatched=true}});
+    rollbackHash:rollback?info.hash:undefined,guard:check,notice:setMessage,onDispatch:()=>{dispatched=true}});
    check();
    setRetry('');
    await scan(items);
@@ -166,7 +166,8 @@ export function ThemeShop(){
   checkVersion(t);
   if(!await confirmText('下载「'+name+'」？',(t.description||'')+'下载 '+mb(v.bytes)+'。保存到当前酒馆账号，不会自动切换。','确认下载'))return;
   check();setMessage('正在下载…');
-  const css=await getPackage(v);check();
+  const css=await getPackage(v,setMessage);check();
+  setMessage('校验通过，正在安装主题…');
   const data={name,custom_css:css};
   const installedBytes=new TextEncoder().encode(JSON.stringify(data)).length;
   if(installedBytes>8*1024*1024)throw Error('主题超过导出上限');

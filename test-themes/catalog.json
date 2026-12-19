@@ -12,11 +12,11 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 3176824,
-        "installed": 6043247,
-        "sha256": "c07eae8f70795579e7b52b9d172037f7056cb4ac13d63f9edf9d4d541f3a1feb",
-        "cssSha256": "3953c04afc3f67527c737c9f87ba8602a5b190f4f49c0b4b50866e56085d9e1e",
-        "version": "0.1.33",
+        "bytes": 3176823,
+        "installed": 6043244,
+        "sha256": "e43c09f48f9855110402c6337590515e938ad091d7fc57e6dc765766a705e1a0",
+        "cssSha256": "400d7f0cb293b5010fcc16ccb980bd703430df4b826826d65230e47edbffb278",
+        "version": "0.1.34",
         "previous": [
           "1a7d47eda2fbc2fbafb8fe79dafe67b3f46b94cf5b503c4a26700eff855d0650",
           "b7bac77b3064ea6fd0f26b941926272a93c8e1871501b34ba99caf53201849da",
@@ -50,14 +50,15 @@
           "65b2bc77361bea02b585a20c61c109fa26a99744fcd7203da2388c1dddf6511c",
           "56073036e5fa534a04435e7067ef527f75e872c66ba23fb56c959824b2de66b6",
           "e4fbbd235e7a83b34d73c6946177ff8bd6e56064058c69ebbc5728cbae56d98e",
-          "2b16938e06356cad44b7305f3f9d4924d5a335615a857a0887ef5f981e2d13d0"
+          "2b16938e06356cad44b7305f3f9d4924d5a335615a857a0887ef5f981e2d13d0",
+          "3953c04afc3f67527c737c9f87ba8602a5b190f4f49c0b4b50866e56085d9e1e"
         ],
-        "changelog": "手机与电脑的默认正文换为朱雀仿宋，保留星港自选字体、字号和行距。调整手机主题商店按钮留白。"
+        "changelog": "首次使用默认「浅昼」，保留已选配色。日间推荐浅昼、海盐、霜雾和月影，夜间推荐暖黑夜和深海夜。"
       }
     ],
     "paper": true,
     "paperId": "starletters",
     "requiresPaperVersion": 2,
-    "description": "手机与电脑三栏试用。默认暖黑夜，可在调色里切换深海夜和日间配色。正文按需加载朱雀仿宋，离线缺字回退本机字体。"
+    "description": "官方推荐配色｜日间默认「浅昼」，白纸蓝墨。喜欢浅蓝色调，也推荐「海盐」「霜雾」「月影」。夜间推荐「暖黑夜」和「深海夜」。适用于手机和电脑三栏模式。正文按需加载朱雀仿宋，离线缺字回退本机字体。"
   }
 ]

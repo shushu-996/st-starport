@@ -28,20 +28,68 @@ export function parseShop(data:unknown):Listing[]{
   return t;
  });
 }
-async function limited(stream:ReadableStream<Uint8Array>|null,limit:number){
+async function limited(stream:ReadableStream<Uint8Array>|null,limit:number,progress?:(received:number)=>void){
  if(!stream)throw Error('未收到主题数据');
  const reader=stream.getReader(),chunks:Uint8Array[]=[];let size=0;
- for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('主题数据超过大小限制')}chunks.push(value)}
+ for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('主题数据超过大小限制')}chunks.push(value);progress?.(size)}
  const out=new Uint8Array(size);let at=0;for(const c of chunks){out.set(c,at);at+=c.length}return out;
 }
-async function read(path:string,max:number){
- for(const origin of [base,mirror]){
-  try{
-   const res=await fetch(origin+path,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(origin===base && max<=512*1024 ? 10000 : 45000)});
-   if(res.ok)return await limited(res.body,max);
-  }catch{ /* Retry the same public object via the read-only mirror. */ }
+type DownloadNotice = (message:string)=>void;
+
+// Race only slow transfers. Each source supplies a complete, independently
+// verified package. Never stitch together bytes from different revisions.
+async function downloadPackage(v:Pack,notice?:DownloadNotice){
+ const path=v.file+'?rev='+v.sha256;
+ const controller=new AbortController();
+ let startFallback!:()=>void;
+ const fallback=new Promise<void>(resolve=>{startFallback=resolve});
+ let received=0,lastByte=Date.now(),windowStart=lastByte,windowBytes=0;
+ let racing=false,shown=-1,lastUpdate=0;
+ const report=(bytes:number)=>{
+  const percent=Math.min(99,Math.floor(100*bytes/v.bytes));
+  if(percent<=shown||Date.now()-lastUpdate<200)return;
+  lastUpdate=Date.now();shown=percent;
+  notice?.('正在下载 '+percent+'%'+(racing?' · 已尝试另一下载源':''));
+ };
+ const watch=setInterval(()=>{
+  const now=Date.now(),elapsed=now-windowStart;
+  if(now-lastByte>=3000){startFallback();return}
+  if(elapsed<4000)return;
+  const rate=(received-windowBytes)*1000/elapsed;
+  if(rate<128*1024 && v.bytes-received>rate*2)startFallback();
+  windowStart=now;windowBytes=received;
+ },500);
+ const timeout=setTimeout(()=>controller.abort(),90000);
+ async function attempt(origin:string){
+  const res=await fetch(origin+path,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
+    redirect:'error',signal:controller.signal});
+  if(!res.ok)throw Error('下载源暂时不可用');
+  const bytes=await limited(res.body,v.bytes,n=>{
+   if(controller.signal.aborted)return;
+   if(origin===mirror){received=n;lastByte=Date.now()}
+   report(n);
+  });
+  if(origin===mirror)clearInterval(watch);
+  return unpackTheme(v,bytes);
  }
- throw Error('无法读取主题仓库，请检查网络后重试');
+ try{
+  const first=attempt(mirror).catch(err=>{startFallback();throw err});
+  const second=fallback.then(()=>{
+   clearInterval(watch);
+   racing=true;
+   notice?.('正在尝试另一下载源…');
+   return attempt(base);
+  });
+  return await Promise.any([first,second]);
+ }catch(e){
+  if(e instanceof AggregateError){
+   const invalid=e.errors.find(err=>err instanceof Error&&/校验|素材|格式|大小限制/.test(err.message));
+   if(invalid)throw invalid;
+  }
+  throw Error('两个下载源均未能完成下载，请检查网络后重试。');
+ }finally{
+  clearInterval(watch);clearTimeout(timeout);controller.abort();
+ }
 }
 // Test channel only. Ship the catalogue, load the separate payload on confirmation.
 declare const __TEST_PAPERS__: unknown;
@@ -159,7 +207,7 @@ export async function unpackTheme(v:Pack,bytes:Uint8Array){
  if(css.includes('@@asset:')||hasExternalStyle(css)||await digest(new TextEncoder().encode(css))!==v.cssSha256)throw Error('样式校验失败，未安装');
  return css;
 }
-export async function getPackage(v:Pack){
+export async function getPackage(v:Pack,notice?:DownloadNotice){
  const local=testPapers.flatMap(t=>t.variants).find(x=>x.sha256===v.sha256&&x.cssSha256===v.cssSha256);
  if(local){
   try{
@@ -168,5 +216,5 @@ export async function getPackage(v:Pack){
    return await unpackTheme(v,await limited(res.body,v.bytes));
   }catch(e){if(local===v)throw e}
  }
- return unpackTheme(v,await read(v.file+'?rev='+v.sha256,v.bytes));
+ return downloadPackage(v,notice);
 }
