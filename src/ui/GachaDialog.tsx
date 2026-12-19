@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { buildGreetingPreviewText } from '../core/greetings';
 import { charsTick, lastChatText, listCharacters, openCharacter, type CharItem } from '../shell/characters';
 import { sharpImage, sharpNow } from '../shell/sharpImg';
+import { markPortrait } from './portraitPlaceholder';
 import { ctx } from '../st/st';
 import { charFoldersTick, foldersOfCard, listCharFolders } from '../tools/cards/charFolders';
 import { closeGacha, openCharFolderManager, openDetail, openGacha } from './views';
@@ -66,7 +67,9 @@ function TrioCard({
       aria-pressed={selected}
       onClick={onSelect}
     >
-      <img src={src} alt={item.name} />
+      <img src={src} alt={item.name}
+        onLoad={e => { void markPortrait(e.currentTarget); }}
+        onError={e => { void markPortrait(e.currentTarget, true); }} />
       <span class="stm-fate-trio-shade" />
       {unplayed && <em class="stm-fate-new-badge">新卡</em>}
       {!unplayed && item.fav && <em class="stm-fate-fav-badge"><i class="fa-solid fa-thumbtack" /></em>}
@@ -384,7 +387,9 @@ export default function GachaDialog() {
           ) : focused ? (
             <div data-stn-part="card" class={`stm-fate-solo-card ${rolling ? 'rolling' : ''}`}>
               <div class="stm-fate-solo-cover">
-                <img src={soloPortrait} alt={focused.name} />
+                <img src={soloPortrait} alt={focused.name}
+                  onLoad={e => { void markPortrait(e.currentTarget); }}
+                  onError={e => { void markPortrait(e.currentTarget, true); }} />
               </div>
               <div class="stm-fate-solo-meta">
                 <div class="stm-fate-spot-head">

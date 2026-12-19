@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.393.js",
-  "css": "dist/style-3.6.0-test.393.css",
+  "js": "dist/entry-3.6.0-test.394.js",
+  "css": "dist/style-3.6.0-test.394.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.393",
+  "version": "3.6.0-test.394",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "右栏「预设与模型」中的对话预设、模型和 API 站点默认切换全局。需要单独设置时，点「绑定本卡」再选择。已有绑定保留，可在同一处解除。"
+  "stn_whats_new": "纸张主题可单独增加暖黑夜。更新芙芙的手账后，可在原有深海、暮紫旁选择暖黑。今日选卡支持识别酒馆默认头像，更新星海来信后显示星图牌背。"
 }

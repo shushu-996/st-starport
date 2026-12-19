@@ -525,7 +525,7 @@ if __name__=='__main__':
     ap.add_argument('--icons-public',type=Path,help='可选，本机酒馆 public 目录，用于补全离线快照的 Font Awesome 图标')
     ap.add_argument('--luker-public',type=Path,help='在 toast-deck 中使用指定本地 Luker public 的通知脚本和样式')
     ap.add_argument('--host',choices=['luker','trt'],default='luker')
-    ap.add_argument('--ink',choices='seasalt sage sakura twilight dark warm peach light pomegranate frost moonmist lilac'.split(),default='sakura')
+    ap.add_argument('--ink',choices='seasalt sage sakura twilight dark warmblack warm peach light pomegranate frost moonmist lilac'.split(),default='sakura')
     ap.add_argument('--check-frames',action='store_true',help='检查公共外框的变量联动、遗漏、重复套框与分段错位，并输出外框清单')
     ap.add_argument('--frame-map',action='store_true',help='记录实际外框、普通描边及边缘相贴的嵌套容器')
     ap.add_argument('--control-map', action='store_true', help='记录控件、圆底、阴影、伪元素和实际生效的主题变量')

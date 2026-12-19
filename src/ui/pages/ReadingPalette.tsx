@@ -7,7 +7,7 @@ import { contrast, QUOTE_COLORS } from '../../core/quote';
 import { validInks, availableSchemes, bindingKey, paletteForTarget, readingInks, schemeInks, uniqueSchemeNames, type ColorScheme, type ReadingInk, type ReadingPatch } from '../../core/readingPalette';
 import { stThemes, themeDocument } from '../../look/themeCatalog';
 import { mountedPapers } from '../../look/paperLayout';
-import { ACCENTS, AUTO_ACCENT_ID, accentId, LOOKS, builtInLooks, quoteId, quoteLookKind, rgba, setAccent, setQuoteColor, setThemeColors } from '../../look/look';
+import { ACCENTS, AUTO_ACCENT_ID, accentId, paperLooks, builtInLooks, quoteId, quoteLookKind, rgba, setAccent, setQuoteColor, setThemeColors } from '../../look/look';
 import { readingContext, readingOverrides, resolvedReading } from '../../look/readingColors';
 import { askText, confirmText, saveSettings, settings, toast } from '../../st/st';
 import { activeFontId, currentTypography, studioTypo, themeModsMap, updateStudioTypo, updateThemePalette } from '../../tools/studio/themeStudio';
@@ -22,7 +22,7 @@ function Sample({ ink, canvas, upright }: { ink: ReadingInk; canvas: string; upr
 }
 
 export function InkGallery({paper, library = false}: {paper: boolean; library?: boolean}) {
-  const looks = paper ? LOOKS : builtInLooks();
+  const looks = paper ? paperLooks() : builtInLooks();
   return <AppearanceFold id={library ? "libraryGallery" : "inkGallery"} className="stm-ink-fold" title="同段试读" summary={looks.length + " 套默认配色"}>
     <div class="stn-ink-gallery">
       <div>{looks.map(l => <div key={l.id}>

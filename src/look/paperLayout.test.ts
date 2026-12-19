@@ -75,3 +75,32 @@ it('keeps desktop turns opt-in even when a theme uses mobile reply tools',()=>{
  expect(describePaper(sheet({...flags,'--stn-desktop-turns':'on'})).desktopTurns).toBe(true);
  expect(describePaper(null).desktopTurns).toBe(false);
 });
+
+it('adds an optional warm black paper without losing twilight or selecting it on old packages',()=>{
+ const vars:Record<string,string>={'--stn-template':'paper','--stn-paper-id':'sample','--stn-palette-name':'Night',
+   '--stn-paper-desktop':'on','--stn-default-tone':'twilight','--stn-tone-warmblack-paper':'bogus'};
+ const store=new Map<string,string>();
+ const root={dataset:{},toggleAttribute:vi.fn(),ownerDocument:{body:{classList:{toggle:vi.fn()}},dispatchEvent:vi.fn(),
+   defaultView:{localStorage:{getItem:store.get.bind(store),setItem:store.set.bind(store)}}}} as unknown as HTMLElement;
+ vi.stubGlobal('getComputedStyle',()=>sheet(vars));
+ expect(Object.keys(syncCustomPaper(false,root).colors)).toEqual(Object.keys(readingInks));
+ changePaperPalette(root,'warmblack',false);
+ expect(root.dataset.stnTone).toBe('twilight');
+ vars['--stn-tone-warmblack-paper']='#1d1a18';
+ vars['--stn-tone-warmblack-ink-name']='test-night';
+ const current=syncCustomPaper(true,root);
+ expect(current.colors.warmblack.reading.body).toBe('#f2e9db');
+ expect(current.colors.twilight.reading).toEqual(readingInks.twilight);
+ changePaperPalette(root,'warmblack',true);
+ expect(root.dataset.stnInk).toBe('test-night');
+ syncCustomPaper(false,root,false);
+ syncCustomPaper(false,root);
+ expect([paperTone.value,quietPaper.value]).toEqual(['warmblack',true]);
+ delete vars['--stn-tone-warmblack-paper'];
+ syncCustomPaper(false,root);
+ expect(root.dataset.stnTone).toBe('twilight');
+ expect(root.dataset.stnInk).toBeUndefined();
+ changePaperPalette(root,'constructor',false);
+ expect(paperTone.value).toBe('twilight');
+ syncCustomPaper(false,root,false);
+});

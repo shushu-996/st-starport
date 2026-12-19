@@ -4,14 +4,14 @@ import type { TypographyConfig } from '../core/themeCssScan';
 import { quoteColor } from '../core/quote';
 import { hasWallpaper } from './bgShade';
 import { paperReading, paperProfile, paperPalette, paperTone, mountedPapers } from './paperLayout';
-import { activePaletteKey, syncThemeColors, currentStTheme, effectiveLookId, builtInLooks, LOOKS, lookShown, quoteId, quoteLookKind, themeTick } from './look';
+import { activePaletteKey, syncThemeColors, currentStTheme, effectiveLookId, builtInLooks, paperLooks, LOOKS, lookShown, quoteId, quoteLookKind, themeTick } from './look';
 
 export const readingContext = computed(() => {
   void themeTick.value;
   const built = lookShown();
   const paper = !built && paperReading.value;
   const id = paper ? paperTone.value : effectiveLookId();
-  const look = (paper ? LOOKS : builtInLooks()).find(l => l.id === id) ?? LOOKS[0];
+  const look = (paper ? paperLooks() : builtInLooks()).find(l => l.id === id) ?? LOOKS[0];
   const photo = built && hasWallpaper.value;
   const theme = built ? '' : currentStTheme();
   const key = activePaletteKey();

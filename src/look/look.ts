@@ -1,4 +1,5 @@
 import { shellActive, compactLayout } from '../ui/views';
+import { warmBlackInk } from '../core/readingPalette';
 import { paperProfile, paperTone } from './paperLayout';
 import { paperColorKey } from './legacyPaper';
 /**
@@ -59,7 +60,10 @@ export const LOOKS: {
 const mobileLooks: typeof LOOKS = [...LOOKS];
 mobileLooks.push({id:'warmblack',label:'暖黑夜',short:'暖黑',desc:'暖黑底纸，象牙白字与淡金对白',dark:true,accent:'#e5c28b',
   preview:{canvas:'#181716',panel:'#211f1e',text:'#f2e9db',sub:'#cbbdaa',accent:'#e5c28b'},
-  ink:{body:'#f2e9db',em:'#cbbdaa',quote:'#e5c28b'}});
+  ink:warmBlackInk});
+export function paperLooks() {
+  return paperProfile.value.colors.warmblack ? mobileLooks : LOOKS;
+}
 export function builtInLooks() {
   return compactLayout.value ? mobileLooks : LOOKS;
 }

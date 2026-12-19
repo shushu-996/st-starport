@@ -35,6 +35,8 @@ export const readingInks: Record<string, ReadingInk> = {
   dark:        { body: '#dcdde1', em: '#c7c8d2', quote: '#f3efe9' },
   twilight:    { body: '#e1dee4', em: '#cec6d6', quote: '#f2eff4' },
 };
+// Optional paper tone. Keep the legacy 12-slot reading palette stable.
+export const warmBlackInk: ReadingInk = { body: '#f2e9db', em: '#cbbdaa', quote: '#e5c28b' };
 export const wallpaperInk = { body: '#ececf1', em: '#b9d7ff', quote: '#88caff' };
 
 export function validInks(patch?: ReadingPatch): ReadingPatch {

@@ -210,7 +210,7 @@ import { MoreMenu } from '../Menu';
 import { applyStoredLookProfile, allLookProfiles, deleteLookProfile, importLookProfileJson, lookProfilesTick, saveCurrentAsLookProfile } from '../../tools/lookProfiles';
 import { serializeLookProfile, type LookProfile } from '../../core/lookProfile';
 import {
-  currentStTheme, loadThemes, LOOKS, builtInLooks, lookId, lookOn, READ_WIDTHS, readWidth, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
+  currentStTheme, loadThemes, LOOKS, paperLooks, builtInLooks, lookId, lookOn, READ_WIDTHS, readWidth, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
   useBuiltInLook, useStTheme, type StTheme,
 } from '../../look/look';
 
@@ -1581,7 +1581,7 @@ function useThemes(): void {
 
 function BuiltInLooksPicker() {
   const palette = paperPalette.value;
-  const looks = palette ? LOOKS : builtInLooks();
+  const looks = palette ? paperLooks() : builtInLooks();
   const selectedId = palette ? paperTone.value : lookId.value;
   const active = looks.find((l) => l.id === selectedId) ?? LOOKS[0];
   const p = active.preview;
@@ -1592,7 +1592,10 @@ function BuiltInLooksPicker() {
     <div class="stn-look-picker">
       {palette ? <div class="stm-paper-palette-info stn-paper-palette-info">
         <span>{palette} · {paperProfile.value.colors[active.id]?.label || active.label}</span>
-        <button type="button" onClick={()=>{void useBuiltInLook(active.id)}}>切回星港内置主题</button>
+        <button type="button" onClick={()=>{
+          const id = builtInLooks().some(l=>l.id===active.id) ? active.id : 'dark';
+          void useBuiltInLook(id);
+        }}>切回星港内置主题</button>
       </div> : <button
         type="button"
         class={`stn-look-hero ${isUsingBuiltIn ? 'on' : ''}`}

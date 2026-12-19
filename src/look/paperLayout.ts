@@ -1,12 +1,13 @@
 import { batch, computed, signal } from '@preact/signals';
-import { readingInks, type ReadingInk } from '../core/readingPalette';
+import { readingInks, warmBlackInk, type ReadingInk } from '../core/readingPalette';
 import { customPaperLayout } from './storePolicy';
 import { legacyPreferences, oldPaperSheet } from './legacyPaper';
 import { syncPaperImages } from './paperImages';
 
 type Props = Pick<CSSStyleDeclaration,'getPropertyValue'>;
-const toneIds = Object.keys(readingInks);
-const validTone = (value: string) => toneIds.includes(value);
+const toneIds = [...Object.keys(readingInks), 'warmblack'];
+const validTone = (colors: object, value: unknown): value is string =>
+  typeof value === 'string' && Object.hasOwn(colors,value);
 const safeId = (value: string) => /^[a-z][a-z0-9-]{0,47}$/.test(value) ? value : '';
 const read = (css: Props | null, key: string) => css?.getPropertyValue('--stn-' + key).trim() || '';
 const layout = (value: string) => value === 'row' || value === 'stack' ? value : 'center';
@@ -36,7 +37,10 @@ export function describePaper(css: Props | null) {
       const value = get(prefix + part);
       return /^#[0-9a-f]{6}$/i.test(value) ? value : '';
     };
-    const fallback = readingInks[tone];
+    // A theme must supply its own warm-black surface. Older packages keep
+    // their original slots, including any custom name for twilight.
+    if (tone === 'warmblack' && !color('paper')) continue;
+    const fallback = tone === 'warmblack' ? warmBlackInk : readingInks[tone];
     colors[tone] = {
       label:text(prefix+'label').slice(0,12), paper:color('paper'), ink:color('ink'), accent:color('accent'), family:text(prefix+'ink-name'),
       reading:{body:color('body') || fallback.body, em:color('em') || fallback.em, quote:color('quote') || fallback.quote},
@@ -44,7 +48,7 @@ export function describePaper(css: Props | null) {
   }
   return {
     id, name, colors, replyFooter:on('reply-footer'), replyTools:on('reply-tools'), turnSky:on('turn-sky'), desktopTurns:on('desktop-turns'), portraitLabel, portrait:portraitLabel ? id : '',
-    defaultTone:validTone(get('default-tone')) ? get('default-tone') : 'frost',
+    defaultTone:validTone(colors,get('default-tone')) ? get('default-tone') : 'frost',
     shortcuts:get('shortcuts') !== 'native', stats:get('floor') !== 'native',
     reading:!!name && on('paper-reading'), followDayInks:on('follow-day-inks'), headers:on('header-layouts'),
     emptyStrip:get('side-strip') === 'empty', sideArt:on('side-art'), skipTint:get('shelf-tint') === 'none',
@@ -83,7 +87,7 @@ function applyPalette(root: HTMLElement, save = false) {
   } catch { /* Session only. */ }
 }
 export function changePaperPalette(root: HTMLElement, tone: string, quiet: boolean, save = true) {
-  if (!paperPalette.peek() || !validTone(tone)) return;
+  if (!paperPalette.peek() || !validTone(paperProfile.peek().colors,tone)) return;
   batch(() => {
     paperTone.value = tone;
     quietPaper.value = quiet;
@@ -125,7 +129,8 @@ export function syncCustomPaper(compact: boolean, root: HTMLElement, enabled = t
     customPaperLayout.value = active;
     // A repeated UI_THEME_CHANGED must not restart an in-flight companion.
     if (JSON.stringify(previous) !== JSON.stringify(p)) paperProfile.value = p;
-    if (p.name !== previous.name || p.id !== previous.id || p.defaultTone !== previous.defaultTone) {
+    if (p.name !== previous.name || p.id !== previous.id || p.defaultTone !== previous.defaultTone ||
+        !!p.colors.warmblack !== !!previous.colors.warmblack) {
       let saved;
       try {
         if (p.name || p.id) {
@@ -133,7 +138,7 @@ export function syncCustomPaper(compact: boolean, root: HTMLElement, enabled = t
           saved = JSON.parse(storage?.getItem(storageKey(p)) || 'null') ?? legacyPreferences(p.id,storage);
         }
       } catch { /* Defaults for unavailable or malformed preferences. */ }
-      paperTone.value = validTone(saved?.tone) ? saved.tone : p.defaultTone;
+      paperTone.value = validTone(p.colors,saved?.tone) ? saved.tone : p.defaultTone;
       quietPaper.value = saved?.quiet === true;
       headerLayout.value = layout(saved?.header);
     }
