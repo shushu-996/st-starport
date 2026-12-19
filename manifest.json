@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.381.js",
-  "css": "dist/style-3.6.0-test.381.css",
+  "js": "dist/entry-3.6.0-test.382.js",
+  "css": "dist/style-3.6.0-test.382.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.381",
+  "version": "3.6.0-test.382",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "请在主题商店更新星海来信至 0.1.18。日间左栏和星航台换上透明水彩，右栏保留原色，角色书架与剧情目录减弱跟色。"
+  "stn_whats_new": "请在主题商店更新星海来信至 0.1.19。聊天底色随阅读字色轻微变化，顶栏星标改用浅金，滑过月色时保持蓝色。"
 }

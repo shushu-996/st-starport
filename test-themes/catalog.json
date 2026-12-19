@@ -12,12 +12,13 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 3032573,
-        "installed": 6113380,
-        "sha256": "36f5ad42734521173a4843f6f9e734af74b421a8654de7ecf9da8459dd2cf5de",
-        "cssSha256": "d8b44c52302fa2b802d647fd9a4ebb69cabf18b2106706767c729d9dde74eb9c",
-        "version": "0.1.18",
+        "bytes": 3033000,
+        "installed": 6115053,
+        "sha256": "c64fe17938be4ed90e0b12d4cbcb57a41b6a67eafe69b2420ed04965c7933f72",
+        "cssSha256": "a5332b39028b7d31ff7da798bfa835a89e049353aa560dbb646c6acf2d60d133",
+        "version": "0.1.19",
         "previous": [
+          "d8b44c52302fa2b802d647fd9a4ebb69cabf18b2106706767c729d9dde74eb9c",
           "39ba894583612ac84e7bce5d0c9541009c9e9f994b58c4c1602b4d892c044434",
           "617eb4c5aedf3dccae49e1d9a6f0585603a26f8ebbbcc2177fb12d1db8537503",
           "2f7130952f7581b8e352e00b192f61e0057caf83955b6d934ac51011b52560a7",
@@ -37,7 +38,7 @@
           "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
           "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc"
         ],
-        "changelog": "日间左栏和星航台换上透明水彩新画，右栏保留日出原色。书架与剧情目录减轻跟色，豆沙保留灰青远山和蓝色水面。"
+        "changelog": "顶栏星标改用头像同款浅金，月色经过顶栏时保持蓝色。聊天底纸随阅读字色轻微变化。"
       }
     ],
     "paper": true,

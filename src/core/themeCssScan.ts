@@ -787,6 +787,12 @@ export function buildTypographyCss(cfg: TypographyConfig): string {
   // Keep streamed and completed prose in sync, including paper packages with !important ink.
   const prose = '#chat .mes:not(.smallSysMes) :is(.mes_text,.TH-streaming,.TH-streaming > div)';
   const plain = ':not([style*="color"],pre *,code *,details *,button *,svg *,table *,.stm-illust-mount *)';
+  // Expose only validated reading inks. Paper themes can tint the chat
+  // without sampling computed paragraph styles or touching user content.
+  for (const [name, ink] of [['body',cfg.customBodyColor],['quote',cfg.customQuoteColor]] as const) {
+    if (ink && /^#[0-9a-f]{6}$/i.test(ink))
+      rules.push(`html[data-stn-template="paper"] { --stn-reading-${name}: ${ink}; }`);
+  }
   const colors: string[] = [];
   for (const [selector, color] of [
     [prose + plain + ', ' + prose + ' > :is(p,ul,ol)' + plain, cfg.customBodyColor],

@@ -363,3 +363,11 @@ describe('themeCssScan utilities', () => {
     expect(assistCss).toContain('scale(1.2)');
   });
 });
+
+it('shares validated reading colours with the paper surface and clears unset colours', () => {
+  const css = buildTypographyCss({ ...DEFAULT_TYPOGRAPHY, customBodyColor:'#24372f', customQuoteColor:'#096749' });
+  expect(css).toContain('--stn-reading-body: #24372f');
+  expect(css).toContain('--stn-reading-quote: #096749');
+  expect(buildTypographyCss({ ...DEFAULT_TYPOGRAPHY, customBodyColor:'#abc; color:red' })).not.toContain('--stn-reading-body');
+  expect(buildTypographyCss(DEFAULT_TYPOGRAPHY)).not.toContain('--stn-reading-quote');
+});
