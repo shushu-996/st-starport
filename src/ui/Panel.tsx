@@ -112,6 +112,20 @@ export function Panel() {
     if (body.current) body.current.inert = !!overlay;
   }, [stack, overlay]);
 
+  // Only the panel scroller can move the cover away from its fixed header.
+  useLayoutEffect(() => {
+    const el = body.current;
+    const dock = dockRef.current;
+    if (!journalRoot || !open || !el || !dock) return;
+    const syncHeader = () => dock.toggleAttribute('data-body-scrolled', el.scrollTop > 2);
+    syncHeader();
+    el.addEventListener('scroll', syncHeader, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', syncHeader);
+      dock.removeAttribute('data-body-scrolled');
+    };
+  }, [journalRoot, open, tab, Body]);
+
   // 和星航台胶囊一致。只监听右栏内容区，嵌套列表滚动也让位，不触发组件重绘。
   useEffect(() => {
     const el = body.current;

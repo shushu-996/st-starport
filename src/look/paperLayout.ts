@@ -43,7 +43,7 @@ export function describePaper(css: Props | null) {
     };
   }
   return {
-    id, name, colors, replyFooter:on('reply-footer'), portraitLabel, portrait:portraitLabel ? id : '',
+    id, name, colors, replyFooter:on('reply-footer'), replyTools:on('reply-tools'), portraitLabel, portrait:portraitLabel ? id : '',
     defaultTone:validTone(get('default-tone')) ? get('default-tone') : 'frost',
     shortcuts:get('shortcuts') !== 'native', stats:get('floor') !== 'native',
     reading:!!name && on('paper-reading'), followDayInks:on('follow-day-inks'), headers:on('header-layouts'),
