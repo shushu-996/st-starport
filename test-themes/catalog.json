@@ -12,12 +12,13 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 2848188,
-        "installed": 5852820,
-        "sha256": "5b308127f234c782eb434ae60479df789606ae4a27afb97ad82a0c332a7eaf89",
-        "cssSha256": "f9859aff2d34c25210c97392c78ac639c8591321e4410b4f954cf285d9f9dbea",
-        "version": "0.1.8",
+        "bytes": 2828268,
+        "installed": 5831810,
+        "sha256": "b36aa25a23fb74a77aefe1144ead580a8b689a5ed7b3506822d67caf46815993",
+        "cssSha256": "4a26fbe4127fa4f119612cc455d35df89bbaff0e87fef2cbecf9818bef421c8e",
+        "version": "0.1.9",
         "previous": [
+          "f9859aff2d34c25210c97392c78ac639c8591321e4410b4f954cf285d9f9dbea",
           "113d6747a88359e70015ea42f835f054191d8f41fb7211a7ff17eb2073cbc987",
           "f587fe624d71a772fcb05619f5f9f852871fb337c0f44437a8b3f535d2cc3b96",
           "60419b1daa56429e1a480539f376b30b97ffe00b1d86b5ee75926d381f4fc1d1",
@@ -27,7 +28,7 @@
           "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
           "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc"
         ],
-        "changelog": "聊天顶栏与右栏共用白芯书签。云月随用户楼层渐隐，角色回复末尾加入海面与帆船。"
+        "changelog": "角色楼底改为透明手绘帆船。侧边罗盘恢复星港默认尺寸，展开为带刻度的书签快捷栏。"
       }
     ],
     "paper": true,
