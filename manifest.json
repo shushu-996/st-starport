@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.391.js",
-  "css": "dist/style-3.6.0-test.391.css",
+  "js": "dist/entry-3.6.0-test.392.js",
+  "css": "dist/style-3.6.0-test.392.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.391",
+  "version": "3.6.0-test.392",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "星海来信已接入独立测试主题仓库。今后美化更新可在主题商店刷新目录后安装。断网时可使用随附版本，已装 0.1.27 无需重装。"
+  "stn_whats_new": "右栏「预设与模型」中的模型和 API 站点默认切换全局。需要单独设置时，点「绑定本卡」再选择。已有绑定保留，可在同一处解除。"
 }
