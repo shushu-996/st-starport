@@ -57,6 +57,9 @@ def check_reading_controls(tab, preview):
       text.innerHTML='<p>正文 <q>引文</q> <em>强调</em></p><pre><code>example</code></pre>';
       const copy=document.createElement('div');copy.className='TH-streaming';
       copy.innerHTML='<div><p>正在回复</p></div>';text.after(copy)}""")
+    # Unset menu size follows the body. Test independence with an explicit menu size.
+    tab.evaluate('lab.updateStudioTypo({menuFontSize:17})')
+    tab.wait_for_timeout(130)
     controls=tab.locator('.stn-mes-meta [data-paper-field=number],#send_textarea')
     sizes="es=>es.map(e=>getComputedStyle(e).fontSize)"
     fixed=controls.evaluate_all(sizes)
@@ -194,21 +197,77 @@ def check_avatar_quality(tab):
     tab.evaluate("document.querySelector('#lab-earlier').remove()")
 
 
-def check_keyboard(tab,w,h):
+def check_keyboard(tab,w,h,companion=False):
+    """Exercise both layout resize and a visual-only IME over a scrollable chat."""
     field=tab.locator('#send_textarea')
-    field.focus()
+    draft='明天见，先不发送。\n'*18
+    def visible():
+        tab.wait_for_function("""()=>{
+            const q=s=>document.querySelector(s),c=q('#chat'),v=visualViewport;
+            const end=v.offsetTop+v.height;
+            return q('#send_textarea')===document.activeElement && c.clientHeight>65 &&
+              ['#send_textarea','#send_but','#send_form'].every(s=>!q(s)||q(s).getBoundingClientRect().bottom<=end+1) &&
+              Math.abs(c.scrollHeight-c.scrollTop-c.clientHeight)<3 && !window.scrollY;
+        }""")
+    def visual(height,top):
+        tab.evaluate("""([height,top])=>{
+            const v=visualViewport;
+            Object.defineProperties(v,{height:{value:height,configurable:true},offsetTop:{value:top,configurable:true}});
+            v.dispatchEvent(new Event('resize'));
+            v.dispatchEvent(new Event('scroll'));
+        }""",[height,top])
+        tab.wait_for_timeout(120)
+    def reset():
+        tab.evaluate("""()=>{delete visualViewport.height;delete visualViewport.offsetTop;
+            visualViewport.dispatchEvent(new Event('resize'))}""")
+    old=field.input_value()
+    height=field.evaluate("e=>e.style.height")
+    top=tab.evaluate("""()=>{
+        const c=document.querySelector('#chat'),t=c.scrollTop,s=document.createElement('div');
+        s.id='lab-scroll-space';s.style.cssText='height:3000px;flex:none;pointer-events:none';
+        c.prepend(s);c.scrollTop=c.scrollHeight;return t;
+    }""")
     try:
-        tab.set_viewport_size({'width':w,'height':390})
+        field.focus()
+        tab.set_viewport_size({'width':w,'height':min(390,h)})
         field.fill('明天见')
         tab.wait_for_timeout(180)
-        check_chat(tab,'typing')
-        field.fill('明天见！ '*90)
-        tab.wait_for_timeout(150)
-        assert field.evaluate('e=>e.getBoundingClientRect().bottom<=innerHeight+1'), '多行输入越过窗口底部'
-        field.fill('')
-        field.blur()
-    finally:
+        if companion:check_chat(tab,'typing')
+        visible()
+        field.evaluate("e=>e.style.height='auto'")
+        field.fill(draft)
+        tab.wait_for_timeout(170)
+        visible()
         tab.set_viewport_size({'width':w,'height':h})
+        tab.wait_for_timeout(240)
+        visible()
+        if h>=550:
+            visual(360,31)
+            visible()
+            visual(330,0)
+            visible()
+            reset()
+            tab.wait_for_timeout(200)
+            visible()
+        field.blur()
+        tab.wait_for_timeout(400)
+        assert field.input_value()==draft, '收起键盘后草稿丢失'
+        pos=tab.evaluate("()=>{const c=document.querySelector('#chat');c.scrollTop=700;return c.scrollTop}")
+        field.focus()
+        visual(340,15)
+        assert tab.evaluate("document.querySelector('#chat').scrollTop")==pos, '阅读中被拉到底部'
+        field.blur()
+        reset()
+        tab.wait_for_timeout(400)
+        assert tab.evaluate("document.querySelector('#chat').scrollTop")==pos, '收起键盘后阅读位置改变'
+        assert not tab.evaluate("document.querySelector('#sheld').style.getPropertyValue('--stn-ime-bottom')")
+    finally:
+        reset()
+        tab.set_viewport_size({'width':w,'height':h})
+        field.fill(old)
+        field.evaluate('(el,height)=>el.style.height=height',height)
+        field.blur()
+        tab.evaluate("t=>{document.querySelector('#lab-scroll-space')?.remove();document.querySelector('#chat').scrollTop=t}",top)
 
 def check_composer_icons(tab):
     # Model a WebView that accepts the mask but leaves the entire ink layer visible.

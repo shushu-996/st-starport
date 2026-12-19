@@ -529,6 +529,20 @@ html[data-stn-quiet][data-stn-template=paper] body.stn-shell #chat .stn-thought-
  animation:none!important;
 }
 
+/* A visual-only keyboard can cover the layout viewport. Keep these lengths
+   local so a resize does not propagate custom properties through every turn. */
+@property --stn-ime-bottom { syntax:"<length>"; inherits:false; initial-value:100000px; }
+@property --stn-ime-limit { syntax:"<length>"; inherits:false; initial-value:100000px; }
+@layer stn-commands {
+  html[data-stn-template=paper] body.stn-shell.stn-compact:not(.stn-docked,.stn-sheet-open,.stn-home) #sheld {
+    max-height:calc(min(100dvh,var(--stn-ime-bottom,100dvh)) - var(--stn-nav-h))!important;
+    & #send_form #nonQRFormItems #send_textarea[style*="--stn-ime-limit"] {
+      max-height:var(--stn-ime-limit)!important;
+      overflow-y:auto;
+    }
+  }
+}
+
 /* Older paper packages positioned the illustrated dock relative to host content. */
 html[data-stn-template="paper"] body.stn-shell.stn-compact #stn-root > .stn-panel.stn-dock.stm-current {
   position: fixed !important;

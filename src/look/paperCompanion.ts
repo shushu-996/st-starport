@@ -1,4 +1,6 @@
 import {watchPaperNotices} from './paperNotices';
+import {watchPaperKeyboard} from './paperKeyboard';
+import {compactLayout} from '../ui/views';
 import {paperLayout,paperProfile} from './paperLayout';
 import {decorateComposer,installReaction} from './paperMotion';
 import {computed,effect} from '@preact/signals';
@@ -42,6 +44,12 @@ export let pet:ReturnType<typeof petController>|undefined;
 export function installPaperCompanion(){
  const notices=computed(()=>paperProfile.value.notices.join(' '));
  effect(()=>{
+  if(!paperLayout.value || !compactLayout.value)return;
+  const editor=document.querySelector<HTMLTextAreaElement>('#sheld #send_textarea');
+  const chat=document.getElementById('chat');
+  if(editor && chat)return watchPaperKeyboard(editor,chat);
+ });
+ effect(()=>{
   const names=notices.value;
   if(names)return watchPaperNotices(document,names.split(' '));
  });
@@ -49,7 +57,10 @@ export function installPaperCompanion(){
   if(!paperLayout.value)return;
   const chat=document.getElementById('chat');
   if(!chat||typeof ResizeObserver==='undefined')return;
-  const observer=new ResizeObserver(()=>{
+  let width=-1;
+  const observer=new ResizeObserver(([entry])=>{
+   if(!entry || entry.contentRect.width===width)return;
+   width=entry.contentRect.width;
    const style=getComputedStyle(chat);
    const left=chat.clientLeft-parseFloat(style.borderLeftWidth);
    const right=chat.offsetWidth-chat.clientWidth-chat.clientLeft-parseFloat(style.borderRightWidth);

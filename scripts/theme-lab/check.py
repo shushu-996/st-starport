@@ -479,7 +479,6 @@ def run(args):
                             if page=='chat':
                                 if args.transitions and not args.mouse:
                                     check_reading_controls(tab,photo('-bold'))
-                                    check_keyboard(tab,w,h)
                             if page=='drawer':
                                 assert tab.locator('.stm-paper-module-art:visible').count()>15,'目录图标缺失'
                             if page=='personas':
@@ -489,6 +488,8 @@ def run(args):
                             if args.transitions and page=='memory':
                                 entry['palette']=check_palette(tab)
                         if args.transitions and page=='chat':
+                            if compact and paper and not args.mouse:
+                                check_keyboard(tab,w,h,fufu)
                             check_body_layout(tab)
                         if args.transitions and page in ('desktop','chat'):
                             check_composer(tab,photo)

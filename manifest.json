@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.395.js",
-  "css": "dist/style-3.6.0-test.395.css",
+  "js": "dist/entry-3.6.0-test.396.js",
+  "css": "dist/style-3.6.0-test.396.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.395",
+  "version": "3.6.0-test.396",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "角色书架滚动时平滑切换高清头像，减少长聊天连续出字时的卡顿。星海来信和芙芙的手账已瘦身，可在主题商店刷新目录后更新。芙芙轻量版使用星港或系统字体，清晰版保留离线手写字体。"
+  "stn_whats_new": "手机纸张主题适配键盘收放与候选栏高度变化，避免输入框和发送按钮被挡住。原本在最新消息时保持贴底，翻看旧楼或手动滑动时不抢滚动位置。星海和芙芙无需重新下载。"
 }
