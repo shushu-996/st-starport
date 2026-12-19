@@ -169,13 +169,18 @@ def studio_scene(tab,page):
     elif page=='regex-filter':
         tab.locator('.stm-rsp-grp-trigger').first.click()
     elif page=='persona-filter':
-        tab.locator('.st-pw-four-filters button').nth(1).click()
+        tab.locator('.st-pw-filter-trigger:visible').first.click()
+        tab.locator('.st-pw-filter-menu[open] .st-pw-filter-card').first.wait_for()
     elif page in ('theme-controls','theme-layout'):
         tab.get_by_role('tab',name='布局设置' if page=='theme-layout' else '样式调整',exact=True).click()
     elif page=='scripts-list':
         tab.locator('.stm-scope-tabs button:visible').nth(1).click()
+    elif page in ('paint-connect','paint-director'):
+        # Desktop and mobile order the first three studio tabs differently.
+        label='导演模型' if page=='paint-director' else '接口'
+        tab.get_by_role('tab').filter(has_text=label).first.click()
     else:
-        i={'voice-library':1,'voice-options':3,'paint-connect':1,'paint-director':2}[page]
+        i={'voice-library':1,'voice-options':3}[page]
         tab.locator('.stm-sheet-dock-host button:visible, .stn-sheet-body .stm-studio-segbar button:visible').nth(i).click()
 
 

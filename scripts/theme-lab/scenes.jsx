@@ -1,3 +1,4 @@
+import {version as labVersion} from '../../manifest.json';
 import showHostDialog from './host-dialog.js';
 import {importChatPreset} from '../../src/tools/importChatPreset';
 import showToastDeck from './toast-deck.js';
@@ -19,7 +20,10 @@ import {charFolderModalState} from '../../src/ui/views';
 import {pet,installPaperCompanion} from '../../src/look/paperCompanion';
 import BonusBoxDialog from '../../src/ui/BonusBoxDialog';
 import {bonusBoxDialogState} from '../../src/tools/illust/engine';
-import {gachaOpen,openStarWriter,sheetStandaloneOrbit} from '../../src/ui/views';
+import {
+  gachaOpen,openStarWriter,sheetStandaloneOrbit,sheetStandaloneWriter,
+  sheetStandaloneMemory,sheetStandaloneVoice,sheetStandaloneIllust,
+} from '../../src/ui/views';
 import {installDrawers} from '../../src/shell/drawers';
 import {installChatSaves} from '../../src/shell/chatSaves';
 import {PureReadingHost} from '../../src/ui/FloorCatalogDialog';
@@ -49,7 +53,7 @@ import {loaded,ctx,settings,confirmText} from '../../src/st/st';
 import {lookOn,stThemes} from '../../src/look/look';
 import {compactViewport} from '../../src/core/paperViewport';
 import {installMesActions} from '../../src/shell/mesActions';
-import {alignUsageRow,renderAll,watchUsageLayout,setFloorOn,setTimerOn,setTokensOn,setTimestampsOn} from '../../src/tools/flow/usage';
+import {alignUsageRow,renderAll,watchUsageLayout,setBirdOn,setFloorOn,setTimerOn,setTokensOn,setTimestampsOn} from '../../src/tools/flow/usage';
 import {unpackTheme} from '../../src/look/themePackages';
 
 const c=ctx(), sampleTheme=c.powerUserSettings.theme, root=document.querySelector('#stn-shell-root');
@@ -122,7 +126,7 @@ document.addEventListener('error',event=>{
   }
 },true);
 loaded.extensions={extension_settings:c.extensionSettings,extensionNames:['third-party/st-starport'],
-  getExtensionManifest:()=>({version:'3.6.0-test.348',generate_interceptor:'stmThinkInterceptor'})};
+  getExtensionManifest:()=>({version:labVersion,generate_interceptor:'stmThinkInterceptor'})};
 stThemes.value=c.themes.list();
 lookOn.value=false;
 settings().shellEnabled=shellOn.value=shellActive.value=true;
@@ -138,7 +142,8 @@ function DrawHost() {
 // The production root mounts the standalone sheets and the bonus workshop
 // outside the hub. Mount their real components in the offline fixture too.
 function LabHub(){
-  if(sheetStandaloneOrbit.value)return <SheetHost/>;
+  if(sheetStandaloneOrbit.value || sheetStandaloneWriter.value || sheetStandaloneMemory.value ||
+     sheetStandaloneVoice.value || sheetStandaloneIllust.value)return <SheetHost/>;
   return <>
     <section class="stn-sheet stn-scope" data-stn-part="panel" data-stn-frame="viewport" role="dialog" aria-label="星航台">
       <SheetBody phone={compact.value} title={<HubMastheadSwitcher current="hub" subLabel="星航台" compactLabel/>}/>
@@ -489,7 +494,7 @@ window.lab = {
     style.media=on?'all':'not all';
     policyTick.value++;
   },
-  alignUsageRow,pet:()=>pet, paper:()=>paperLayout.value, stats:()=>paperStats.value, shortcuts:()=>compact.value&&paperShortcuts.value,
+  alignUsageRow,setBirdOn,pet:()=>pet, paper:()=>paperLayout.value, stats:()=>paperStats.value, shortcuts:()=>compact.value&&paperShortcuts.value,
   ready:()=>paperProfile.value.companion, setPaper:id=>changePaperPalette(document.documentElement,id,quietPaper.value,false), refresh:renderAll, setFloorOn,setTimerOn,setTokensOn,setTimestampsOn,
   compass, sharpImage, openCurrent, openPanel, installPerfEngine, pauseAvatars, lookOn, allItems, resetStudioTypo, updateStudioTypo, installThoughtLook, installThemeStudioRuntime, updateStudioBigAvatar, studioTypo, currentTypography,
   // Compare against this theme's rendered tokens. A solid paper is valid
