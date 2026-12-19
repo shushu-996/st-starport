@@ -12,12 +12,13 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 2835581,
-        "installed": 5851159,
-        "sha256": "580c2ddc2e28420c27ec0be707e7aea1a082fb4604597073516519372877bfc6",
-        "cssSha256": "bc4313a141a02ad761c7bbc359ad3c6b3187d930469689b6ff1ac071aae27471",
-        "version": "0.1.10",
+        "bytes": 2933680,
+        "installed": 5947845,
+        "sha256": "fd1805d0a7e2dbafb25336cb5728952d2f06d7434444c558ec9be0f87ab4a99a",
+        "cssSha256": "aa405afbdc09ee626bcbed54f44bdf4cc5bb7a98a687c195dda65a944c12803e",
+        "version": "0.1.11",
         "previous": [
+          "bc4313a141a02ad761c7bbc359ad3c6b3187d930469689b6ff1ac071aae27471",
           "4a26fbe4127fa4f119612cc455d35df89bbaff0e87fef2cbecf9818bef421c8e",
           "f9859aff2d34c25210c97392c78ac639c8591321e4410b4f954cf285d9f9dbea",
           "113d6747a88359e70015ea42f835f054191d8f41fb7211a7ff17eb2073cbc987",
@@ -29,7 +30,7 @@
           "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
           "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc"
         ],
-        "changelog": "保留星港小罗盘外沿，换回星海原绘表盘。收窄书签快捷栏，细化水彩刻度、远山与帆影。"
+        "changelog": "换上透明水彩罗盘书签与楼底帆影，底栏小船改用原绘素材。"
       }
     ],
     "paper": true,
