@@ -54,7 +54,7 @@ import {
   sheetStandaloneMemory,
   sheetStandaloneVoice,
   sheetStandaloneWriter,
-  shellActive,
+  shellActive, compactLayout,
 } from '../ui/views';
 
 const loadHomeGallery = () => import('./Home');
@@ -111,7 +111,7 @@ export const apiOnline = signal(true);
 /** True on the home screen (no character or group open). */
 export const homeActive = signal(false);
 /** Phone / narrow window: the left column becomes a drawer opened from ☰. */
-export const compact = signal(false);
+export const compact = compactLayout;
 export const navOpen = signal(false);
 
 function readOnline(): void {

@@ -1580,7 +1580,7 @@ html[data-stm-surface="light"]:not(.stn-look) .stm-pquick-card {
 }
 
 /* 深色内置主题：阅读区保留各自的旁白、对白与斜体；工作区另用亮一档的字。 */
-html.stn-look:not(.stn-look-light, .stn-look-warm, .stn-look-twilight) {
+html.stn-look:not(.stn-look-light, .stn-look-warm, .stn-look-twilight, .stn-look-warmblack) {
   --stm-night-ui-primary: #eef5ff;
   --stm-night-ui-secondary: #c7d7ee;
   --stm-night-ui-hint: #9fb4d0;

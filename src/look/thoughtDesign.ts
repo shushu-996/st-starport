@@ -25,7 +25,7 @@ export interface ThoughtOptions {
 export function normalizeThought(raw: unknown, legacy?: string, theme='light'): ThoughtOptions {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ThoughtOptions>;
   const migrated: Record<string,Design> = {moon:'cat',echo:'audio',dawn:'star',press:'margin',memo:'whisper',index:'folder'};
-  const fallback = theme==='warm'?'wave':theme==='dark'||theme==='twilight'?'pill':'star';
+  const fallback = theme==='warm'?'wave':theme==='dark'||theme==='twilight'||theme==='warmblack'?'pill':'star';
   const design = data.design && Object.hasOwn(designs,data.design) ? data.design
     : legacy && Object.hasOwn(migrated,legacy) ? migrated[legacy] : fallback;
   const titles: ThoughtOptions['titles'] = {};

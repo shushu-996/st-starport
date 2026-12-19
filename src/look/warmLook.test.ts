@@ -1,9 +1,9 @@
-import { shellActive } from '../ui/views';
+import { compactLayout, shellActive } from '../ui/views';
 import { beforeEach } from 'vitest';
 beforeEach(()=>{shellActive.value=true;});
 import { afterEach, expect, it } from 'vitest';
 import { CANVAS, contrast } from '../core/quote';
-import { onAccent, ACCENTS, AUTO_ACCENT_ID, LOOKS, WARM_ACCENT_INK, quoteLookKind, accentColor, accentId, derivedAccent, lookId, lookOn, lookOverride, lookSuspended } from './look';
+import { builtInLooks, onAccent, ACCENTS, AUTO_ACCENT_ID, LOOKS, WARM_ACCENT_INK, quoteLookKind, accentColor, accentId, derivedAccent, lookId, lookOn, lookOverride, lookSuspended } from './look';
 
 afterEach(() => {
   accentId.value = AUTO_ACCENT_ID;
@@ -71,4 +71,25 @@ it('keeps text on all solid accent fills readable, including third-party accent 
   }
   expect(onAccent('rgb(61, 90, 128)')).toBe('#ffffff');
   expect(onAccent('rgb(219, 183, 224)')).toBe('#000000');
+});
+
+it('keeps mobile ink pairs and the third night independent of desktop and paper presets', () => {
+  compactLayout.value = true;
+  try {
+    const choices = builtInLooks();
+    expect(choices).toHaveLength(13);
+    expect(choices.slice(10).map(l => l.id)).toEqual(['dark','twilight','warmblack']);
+    for (const [id,canvas,body,quote] of [
+      ['warm','#faf1e5','#49372f','#855542'],
+      ['peach','#fcf8ef','#283345','#426585'],
+      ['warmblack','#181716','#f2e9db','#e5c28b'],
+    ]) {
+      const l = choices.find(l => l.id === id)!;
+      expect(l.preview.canvas).toBe(canvas);
+      expect(l.ink).toMatchObject({body,quote});
+      for (const ink of Object.values(l.ink!)) expect(contrast(ink,canvas)).toBeGreaterThanOrEqual(4.5);
+    }
+  } finally { compactLayout.value = false; }
+  expect(builtInLooks()).toBe(LOOKS);
+  expect(LOOKS).toHaveLength(12);
 });

@@ -116,7 +116,7 @@ export const FEATURE_SHORTCUTS: readonly FeatureShortcutDef[] = [
   { id: 'worlds:library', title: '全局世界书与书库', parent: '世界书', desc: '管理全局启用世界书、系列分类与批量清理', icon: 'fa-book-bookmark', keywords: '全局世界书 书库 批量删除世界书' },
 
   // 主题美化
-  { id: 'looks:library', title: '主题美化库', parent: '主题美化', desc: '切换十二套内置美化与第三方主题', icon: 'fa-palette', keywords: '主题库 切换主题 浅色 深色 护眼暖纸 第三方主题 换肤 纯净浅昼 燕麦拿铁 白桃乌龙 石榴冰萃 霜雾冷灰 月影青岚 豆沙浅绿 海盐浅蓝 樱雾淡粉 丁香紫雾 午夜深海 星海暮紫' },
+  { id: 'looks:library', title: '主题美化库', parent: '主题美化', desc: '切换内置美化与第三方主题', icon: 'fa-palette', keywords: '主题库 切换主题 浅色 深色 护眼暖纸 第三方主题 换肤 纯净浅昼 燕麦拿铁 白桃乌龙 石榴冰萃 霜雾冷灰 月影青岚 豆沙浅绿 海盐浅蓝 樱雾淡粉 丁香紫雾 午夜深海 星海暮紫 暖黑夜 象牙纸 杏仁纸' },
   { id: 'looks:palette', title: '配色与强调色工坊', parent: '主题美化', desc: '自定义强调色、对白染色与局部调色板', icon: 'fa-swatchbook', keywords: '配色 调色 强调色 主题色 对白颜色 改颜色' },
   { id: 'looks:fonts', title: '云端字体与排版', parent: '主题美化', desc: '更换阅读字体、字号、行距与字重', icon: 'fa-font', keywords: '字体 排版 字号 行距 云端字体 正文位置 满屏 居中 偏左 偏右 左留白 右留白 段落对齐 font' },
   { id: 'looks:lab', title: '材质与实验室', parent: '主题美化', desc: '调节毛玻璃、卡片质感与视觉实验室参数', icon: 'fa-flask', keywords: '材质 磨砂 玻璃 阴影 实验室' },

@@ -39,7 +39,7 @@ import { CompanionTakeoverBanner } from '../EmbeddedWorkbenches';
 import { switchUserAvatarSafely } from '../../st/personas';
 import { CardActionsMenu, withCardOpen, bindPersona, boundPersonas, CardHeader, CardInlineEditor, DiffList, ExtSection, personaTick, SourceSection, unbindPersona } from './parts';
 import { cardWorldCount, FoldSection, UseRow, MenuAct, MenuFoot, MenuOpt, PanelBtn, PickRow, Pill, PersonaSetupSection, PresetModelSection, RegexSetupSection, WorldSetupSection, type Opt } from './setupParts';
-import { currentStTheme, loadThemes, lookOn, LOOKS, stThemes, themesLoading } from '../../look/look';
+import { currentStTheme, loadThemes, lookOn, builtInLooks, stThemes, themesLoading } from '../../look/look';
 import { appliedCardTheme, cardLookTick, cardThemeOf, globalLookLabel, isBuiltInLookTag, lookLabel, STN_LOOK } from '../../look/cardLook';
 import { stripBuiltInLookTag } from '../../core/legacyCompat';
 import { charFoldersTick, foldersOfCard } from '../../tools/cards/charFolders';
@@ -438,7 +438,7 @@ function LookSetupRow({ info, primaryOnly }: { info: CardInfo; primaryOnly?: boo
   const gone = own && !isBuiltInLookTag(own) && names.length > 0 && !names.includes(own);
   const ownBuiltInId = own && isBuiltInLookTag(own) ? stripBuiltInLookTag(own) : '';
   const options: Opt[] = [
-    ...LOOKS.map((l) => ({ key: `${STN_LOOK}${l.id}`, title: `${LOOK_NAME} · ${l.label}`, sub: l.desc, selected: ownBuiltInId === l.id, onPick: () => pick(`${STN_LOOK}${l.id}`) })),
+    ...builtInLooks().map((l) => ({ key: `${STN_LOOK}${l.id}`, title: `${LOOK_NAME} · ${l.label}`, sub: l.desc, selected: ownBuiltInId === l.id, onPick: () => pick(`${STN_LOOK}${l.id}`) })),
     ...(gone ? [{ key: own!, title: own!, sub: '已经删掉了，现在用全局的', selected: true, onPick: () => setOpen(false) }] : []),
     ...names.map((n) => ({ key: n, title: n, selected: own === n, onPick: () => pick(n) })),
   ];

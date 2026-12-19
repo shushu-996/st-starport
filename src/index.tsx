@@ -110,7 +110,7 @@ import { LazyErrorFallback, useLazyComponent, useLazyState, ViewErrorBoundary } 
 import { dismissBlockingHostOverlays } from './ui/hostCompat';
 import { Panel, closePanel, openPanel, panelOpen } from './ui/Panel';
 import { PersonaQuickPopover, closePersonaPopover, personaPopoverOpen } from './ui/PersonaQuickPopover';
-import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarMemory, openStarOrbit, openStarPaint, openStarPortPersonaWeaver, openStarPortWardrobe, openStarWriter, openView, resolveView, sheetOpen, hubSheetOpen, shellActive, VIEW_ICONS, VIEW_LABELS } from './ui/views';
+import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarMemory, openStarOrbit, openStarPaint, openStarPortPersonaWeaver, openStarPortWardrobe, openStarWriter, openView, resolveView, sheetOpen, hubSheetOpen, shellActive, compactLayout, VIEW_ICONS, VIEW_LABELS } from './ui/views';
 import { installThemeScriptBindWatch } from './tools/studio/themeBind';
 import { applyActiveThemeModsToDom, applyMaterialLabToDom, applyFontsAndTypoToDom, installThemeStudioRuntime, reconcileThemeStudioFromServer } from './tools/studio/themeStudio';
 import { installPerfEngine } from './tools/perfEngine';
@@ -608,6 +608,12 @@ async function init(): Promise<void> {
 
   initNativeDrawerMode();
   initShellState();
+  let previousCompact = compactLayout.peek();
+  compactLayout.subscribe(next => {
+    if (next === previousCompact) return;
+    previousCompact = next;
+    if (shellActive.peek()) applyLook();
+  });
   shellActive.subscribe((enabled) => {
     syncShellTheme(enabled);
     applyLook();

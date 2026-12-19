@@ -17,7 +17,7 @@ import { openDrawers } from '../shell/drawers';
 import { archiveVersion, setCardTheme } from '../tools/cards/cards';
 import { LOOK_NAME } from '../ui/copy';
 import { isBuiltInLookTag, STN_LOOK, stripBuiltInLookTag } from '../core/legacyCompat';
-import { applyLook, loadThemes, LOOKS, lookOn, lookId, lookOverride, lookSuspended, refreshSurface, stThemes, currentStTheme, type StTheme } from './look';
+import { applyLook, loadThemes, builtInLooks, lookOn, lookId, lookOverride, lookSuspended, refreshSurface, stThemes, currentStTheme, type StTheme } from './look';
 
 export { STN_LOOK, isBuiltInLookTag };
 
@@ -33,7 +33,7 @@ const store = (): Store => settings() as unknown as Store;
 export function lookLabel(name: string): string {
   if (!isBuiltInLookTag(name)) return name;
   const id = stripBuiltInLookTag(name);
-  return `${LOOK_NAME} · ${LOOKS.find((l) => l.id === id)?.label ?? id}`;
+  return `${LOOK_NAME} · ${builtInLooks().find((l) => l.id === id)?.label ?? id}`;
 }
 /** 全局美化现在是什么（给「全局 · 和其他卡一样：X」）。 */
 export function globalLookLabel(): string {

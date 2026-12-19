@@ -12,12 +12,13 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 2933969,
-        "installed": 5948929,
-        "sha256": "02ddff5c86b3c69569ba1f97659941e51c99091da52ac8b94665598a233a2a09",
-        "cssSha256": "f8ca5e1f154e6b37ac6447ce3bc1f8415918de9aa308f6c742bd3347660e7587",
-        "version": "0.1.13",
+        "bytes": 2934094,
+        "installed": 5949168,
+        "sha256": "0939034c6cd2351b92809789719728b57c6343f9bdd7a909f4afcd79bd81c112",
+        "cssSha256": "c87d12ffa9273e18f33e1f112b8ddc6da65759d1a35052e3e7b7ccb944c1e1c5",
+        "version": "0.1.14",
         "previous": [
+          "f8ca5e1f154e6b37ac6447ce3bc1f8415918de9aa308f6c742bd3347660e7587",
           "afd24732a105d79881282ceae5511b08ece7e17f0ddb80ed58c8ebc1fc0ab0ae",
           "aa405afbdc09ee626bcbed54f44bdf4cc5bb7a98a687c195dda65a944c12803e",
           "bc4313a141a02ad761c7bbc359ad3c6b3187d930469689b6ff1ac071aae27471",
@@ -32,7 +33,7 @@
           "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
           "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc"
         ],
-        "changelog": "暖黑夜只给书签底画去蓝，快捷图标和收起的罗盘恢复主题原色。"
+        "changelog": "星海保留十二色。深海夜与暖黑夜的预览色球分别显示蓝色海面和暖金色水彩。"
       }
     ],
     "paper": true,

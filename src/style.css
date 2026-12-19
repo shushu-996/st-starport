@@ -1225,6 +1225,8 @@ input.stn-cb.stn-cb[type='checkbox']:focus-visible { outline: 2px solid var(--st
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.stn-look-orbs[data-night-row] { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.stn-look-orbs[data-night-row] > :nth-child(11) { grid-column-start: 2; }
 .stn-look-orbs {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -2366,7 +2368,7 @@ html.stn-look #chat .mes button.stn-mes-usage:focus-visible { outline: 1px solid
 }
 
 /* 开启内置适配美化 · 午夜深海时，启用精确冷调午夜灰阶 */
-html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost, :where(dialog.sp-im-sheet, .sp-illust-style-transfer), .stm-hub-switch-popover, .stm-pw-modal-card, .stm-nb-modal, .stn-menu-portal) {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight):not(.stn-look-warmblack) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stm-pquick-card, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost, :where(dialog.sp-im-sheet, .sp-illust-style-transfer), .stm-hub-switch-popover, .stm-pw-modal-card, .stm-nb-modal, .stn-menu-portal) {
   --stnd-bg1: #0b0f17;
   --stnd-bg2: #151c29;
   --stnd-bg2-hover: #1d2637;
@@ -2388,7 +2390,7 @@ html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) :
 }
 
 /* 浮动菜单与底部动作面板实底（深色内置美化下略抬亮一层） */
-html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) :is(.stn-float-menu, .stn-asheet, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-hub-switch-popover, .stm-pw-modal-card, .stm-nb-modal, .stn-menu-portal) {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight):not(.stn-look-warmblack) :is(.stn-float-menu, .stn-asheet, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-hub-switch-popover, .stm-pw-modal-card, .stm-nb-modal, .stn-menu-portal) {
   --stnd-bg1: #151b26;
   --stnd-bg2: #1c2433;
   --g2: #1c2433;
@@ -2410,7 +2412,7 @@ html.stn-look.stn-look-light :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-n
   --accent: var(--stnd-accent, #3b6de8);
 }
 
-html.stn-look:is(.stn-look-warm, .stn-look-twilight) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost, .stm-hub-switch-popover, .stm-pw-modal-card, .stm-nb-modal, .stn-menu-portal) {
+html.stn-look:is(.stn-look-warm, .stn-look-twilight, .stn-look-warmblack) :is(.stn-panel, .stn-sheet, .stm-modal-card, .stm-nai-sheet, .stm-para-sheet, .stn-float-menu, .stn-asheet, .st-ps-flat-popover, .stm-gtab-drawer, .stm-gtab-cust-dialog, .stm-drawer-sheet, .stm-fsp-overlay, .stm-org-drag-ghost, .stm-hub-switch-popover, .stm-pw-modal-card, .stm-nb-modal, .stn-menu-portal) {
   --stnd-bg1: inherit;
   --stnd-bg2: inherit;
   --stnd-bg2-hover: inherit;
@@ -8834,7 +8836,7 @@ html.stn-look.stn-look-light .stn-bgshade {
   --stn-bgshade-selected-bg: var(--stnd-bg2);
   --stn-bgshade-selected-ink: var(--accent);
 }
-html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) .stn-bgshade {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight):not(.stn-look-warmblack) .stn-bgshade {
   --stn-bgshade-track: #111825;
   --stn-bgshade-selected-bg: #28354a;
   --stn-bgshade-selected-ink: #c4d9ff;
@@ -14649,7 +14651,7 @@ html.stn-look .stn-theme-undo-bar {
   --accent: var(--stnd-accent, #5b8def);
 }
 
-html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) .stm-navb-search-drop {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight):not(.stn-look-warmblack) .stm-navb-search-drop {
   --stnd-bg1: #151b26;
   --stnd-bg2: #1c2433;
   --stnd-bg2-hover: #1d2637;
@@ -14682,7 +14684,7 @@ html.stn-look.stn-look-light .stm-navb-search-drop {
   --accent: var(--stnd-accent, #3b6de8);
 }
 
-html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-navb-search-drop {
+html.stn-look:is(.stn-look-warm, .stn-look-twilight, .stn-look-warmblack) .stm-navb-search-drop {
   --stnd-bg1: inherit;
   --stnd-bg2: inherit;
   --stnd-bg2-hover: inherit;
@@ -15078,7 +15080,7 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-navb-search-drop {
   --accent: var(--stnd-accent, #5b8def);
 }
 
-html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight) .stm-rsp-modal {
+html.stn-look:not(.stn-look-light):not(.stn-look-warm):not(.stn-look-twilight):not(.stn-look-warmblack) .stm-rsp-modal {
   --stnd-bg1: #151b26;
   --stnd-bg2: #1c2433;
   --stnd-bg2-hover: #1d2637;
@@ -15111,7 +15113,7 @@ html.stn-look.stn-look-light .stm-rsp-modal {
   --accent: var(--stnd-accent, #3b6de8);
 }
 
-html.stn-look:is(.stn-look-warm, .stn-look-twilight) .stm-rsp-modal {
+html.stn-look:is(.stn-look-warm, .stn-look-twilight, .stn-look-warmblack) .stm-rsp-modal {
   --stnd-bg1: inherit;
   --stnd-bg2: inherit;
   --stnd-bg2-hover: inherit;

@@ -1,4 +1,4 @@
-import { shellActive } from '../ui/views';
+import { shellActive, compactLayout } from '../ui/views';
 import { paperProfile, paperTone } from './paperLayout';
 import { paperColorKey } from './legacyPaper';
 /**
@@ -38,6 +38,7 @@ export const LOOKS: {
   short: string;
   desc: string;
   dark: boolean;
+  ink?: import('../core/readingPalette').ReadingInk;
   accent: string;
   preview: { canvas: string; panel: string; text: string; sub: string; accent: string };
 }[] = [
@@ -54,6 +55,22 @@ export const LOOKS: {
   { id: 'dark',        label: '午夜深海', short: '深海', desc: '冷调午夜深色，干净克制', dark: true,  accent: '#5b8def', preview: { canvas: '#111722', panel: '#161d2b', text: '#d6e3f7', sub: '#a9bbd7', accent: '#5b8def' } },
   { id: 'twilight',    label: '星海暮紫', short: '暮紫', desc: '深空靛紫配星芒薰衣草紫', dark: true,  accent: '#9b87f5', preview: { canvas: '#131422', panel: '#1a1c2e', text: '#e2dbf7', sub: '#bab0d7', accent: '#9b87f5' } },
 ];
+// Installed papers keep their own original tone IDs, including twilight.
+export const mobileLooks: typeof LOOKS = LOOKS.map(l => {
+  if (l.id === 'warm') return {...l, desc:'杏仁纸与茶褐色对白', accent:'#855542',
+    preview:{canvas:'#faf1e5',panel:'#fff8ef',text:'#49372f',sub:'#795e50',accent:'#855542'},
+    ink:{body:'#49372f',em:'#725441',quote:'#855542'}};
+  if (l.id === 'peach') return {...l, desc:'象牙纸与墨蓝色对白', accent:'#426585',
+    preview:{canvas:'#fcf8ef',panel:'#fffdf7',text:'#283345',sub:'#526681',accent:'#426585'},
+    ink:{body:'#283345',em:'#455471',quote:'#426585'}};
+  return l;
+});
+mobileLooks.push({id:'warmblack',label:'暖黑夜',short:'暖黑',desc:'暖黑底纸，象牙白字与淡金对白',dark:true,accent:'#e5c28b',
+  preview:{canvas:'#181716',panel:'#211f1e',text:'#f2e9db',sub:'#cbbdaa',accent:'#e5c28b'},
+  ink:{body:'#f2e9db',em:'#cbbdaa',quote:'#e5c28b'}});
+export function builtInLooks() {
+  return compactLayout.value ? mobileLooks : LOOKS;
+}
 export const lookId = signal('dark');
 
 export const lookOn = signal(false);
@@ -78,16 +95,16 @@ export const quoteId = signal<string | null>(null);
 
 export function effectiveLookId(): string {
   const ov = lookOverride.value;
-  return ov && LOOKS.some((l) => l.id === ov) ? ov : lookId.value;
+  return ov && builtInLooks().some((l) => l.id === ov) ? ov : lookId.value;
 }
 
 export function quoteLookKind(id = effectiveLookId()): LookKind {
   if (id === 'warm') return 'warm';
-  return LOOKS.find(l => l.id === id)?.dark === false ? 'light' : 'dark';
+  return builtInLooks().find(l => l.id === id)?.dark === false ? 'light' : 'dark';
 }
 
 export function builtInAutoAccent(look: string): string {
-  return LOOKS.find(l => l.id === look)?.accent ?? ACCENTS[0].color;
+  return builtInLooks().find(l => l.id === look)?.accent ?? ACCENTS[0].color;
 }
 
 // 燕麦拿铁的原色保留给图标和色块；较深的分栏背景上，小字另用深一档的墨色。
@@ -111,7 +128,7 @@ export function onAccent(accent: string): string {
 export function applyLook(): void {
   const s = settings();
   lookOn.value = !!s.look;
-  lookId.value = LOOKS.some((l) => l.id === s.lookId) ? s.lookId! : 'dark';
+  lookId.value = builtInLooks().some((l) => l.id === s.lookId) ? s.lookId! : 'dark';
   // 这张卡专用星航自带美化的某一套：页面上用它，设置里的 lookId 不动
   const eff = effectiveLookId();
   const root = document.documentElement;
@@ -119,7 +136,7 @@ export function applyLook(): void {
   root.classList.toggle('stn-look', shown);
   const kind = quoteLookKind(eff);
   // Keep shared light-mode selectors while letting each palette override the base tokens.
-  for (const l of LOOKS) {
+  for (const l of mobileLooks) {
     const enabled = l.id === 'light' ? kind === 'light' : l.id === eff && l.id !== 'dark';
     root.classList.toggle(`stn-look-${l.id}`, shown && enabled);
   }
@@ -308,7 +325,7 @@ function solidSurface(): void {
   // 开着自带美化时，底色是自带美化的实色（写在 CSS 里；行内样式会压过它，所以要拿掉）
   if (lookShown() || !document.body) {
     derivedAccent.value = null;
-    const eff = lookOverride.value && LOOKS.some((l) => l.id === lookOverride.value) ? lookOverride.value : lookId.value;
+    const eff = lookOverride.value && builtInLooks().some((l) => l.id === lookOverride.value) ? lookOverride.value : lookId.value;
     setVars(clearKeys, quoteLookKind(eff) === 'dark' ? 'dark' : 'light');
     ink('');
     return;

@@ -134,6 +134,7 @@ export const hubSheetOpen = computed(() =>
 export const requestedWriterAvatar = signal<string | null>(null);
 export const globalTab = signal<GlobalTab>('personas');
 /** True when the three-column shell is active (desktop and switched on). Kept in sync by Shell. */
+export const compactLayout = signal(false);
 export const shellActive = signal(false);
 /** 顶栏点人设头像时置 true，由「角色档案 › 用户人设」接住并展开人设选择框。 */
 export const pickPersona = signal(false);

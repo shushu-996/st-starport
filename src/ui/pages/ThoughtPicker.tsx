@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { choices, decorateFold, designs, normalizeThought, type Design, type ThoughtOptions } from '../../look/thoughtDesign';
 import { paperPalette, paperTone } from '../../look/paperLayout';
-import { LOOKS, lookId } from '../../look/look';
+import { builtInLooks, lookId } from '../../look/look';
 import { currentCharacter, saveSettings, settings } from '../../st/st';
 import { activeAvatarMode, normalizeBigAvatarConfig, type BigAvatarMode } from '../../core/themeCssScan';
 import { studioBigAvatar } from '../../tools/studio/themeStudio';
@@ -61,7 +61,7 @@ export function ThoughtPicker(){
   const view=useRef<HTMLDivElement>(null);
   const library=useRef<HTMLDivElement>(null);
   const host=useRef<HTMLDivElement>(null);
-  const look=LOOKS.find(l=>l.id===theme)??LOOKS[0];
+  const look=builtInLooks().find(l=>l.id===theme)??builtInLooks()[0];
   const {preview:p}=look;
   const key=draft.design;
   const [label,title]=designs[key];
@@ -89,7 +89,7 @@ export function ThoughtPicker(){
   return <div class="stm-ft">
     <div class="stm-ft-row"><strong>思维链样式</strong>
       <label>预览主题　<select aria-label="预览主题" class="text_pole" value={theme} onChange={e=>setTheme(e.currentTarget.value)}>
-        {LOOKS.map(l=><option key={l.id} value={l.id}>{l.label}</option>)}
+        {builtInLooks().map(l=><option key={l.id} value={l.id}>{l.label}</option>)}
       </select></label>
     </div>
     <div class="stm-ft-grid" style={{'--ft-paper':p.panel,'--ft-canvas':p.canvas,'--ft-ink':p.text,'--ft-a':p.accent}}>

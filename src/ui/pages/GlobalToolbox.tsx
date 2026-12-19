@@ -210,7 +210,7 @@ import { MoreMenu } from '../Menu';
 import { applyStoredLookProfile, allLookProfiles, deleteLookProfile, importLookProfileJson, lookProfilesTick, saveCurrentAsLookProfile } from '../../tools/lookProfiles';
 import { serializeLookProfile, type LookProfile } from '../../core/lookProfile';
 import {
-  currentStTheme, loadThemes, LOOKS, lookId, lookOn, READ_WIDTHS, readWidth, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
+  currentStTheme, loadThemes, LOOKS, builtInLooks, lookId, lookOn, READ_WIDTHS, readWidth, setReadWidth, setStChatWidth, stChatWidth, stThemes, themeHasCss, themesLoading,
   useBuiltInLook, useStTheme, type StTheme,
 } from '../../look/look';
 
@@ -1581,8 +1581,9 @@ function useThemes(): void {
 
 function BuiltInLooksPicker() {
   const palette = paperPalette.value;
+  const looks = palette ? LOOKS : builtInLooks();
   const selectedId = palette ? paperTone.value : lookId.value;
-  const active = LOOKS.find((l) => l.id === selectedId) ?? LOOKS[0];
+  const active = looks.find((l) => l.id === selectedId) ?? LOOKS[0];
   const p = active.preview;
   const isUsingBuiltIn = !palette && lookOn.value;
   // Keep one tab stop, including when the native theme is active.
@@ -1619,8 +1620,8 @@ function BuiltInLooksPicker() {
         </span>
       </button>}
 
-      <div class="stn-look-orbs" role="radiogroup" aria-label={`${LOOKS.length} 套主题配色`}>
-        {LOOKS.map((l, index) => {
+      <div class="stn-look-orbs" data-night-row={looks.length === 13 || undefined} role="radiogroup" aria-label={`${looks.length} 套主题配色`}>
+        {looks.map((l, index) => {
           const on = (!!palette || isUsingBuiltIn) && active.id === l.id;
           const swatch = paperProfile.value.colors[l.id];
           return (
@@ -1634,12 +1635,21 @@ function BuiltInLooksPicker() {
               tabIndex={l.id === focusId ? 0 : -1}
               onKeyDown={(event) => {
                 if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
-                const count = LOOKS.length;
+                const count = looks.length;
                 let target: number;
                 switch (event.key) {
                   case 'ArrowRight': target = (index + 1) % count; break;
                   case 'ArrowLeft': target = (index + count - 1) % count; break;
-                  case 'ArrowUp': case 'ArrowDown': target = (index + count / 2) % count; break;
+                  case 'ArrowUp': case 'ArrowDown': {
+                    if (count === 12) target = (index + 6) % count;
+                    else {
+                      // Follow the visual column. The two outer columns skip the empty cells.
+                      const column = index >= 10 ? [index-9,index-4,index] :
+                        [index%5,index%5+5,...(index%5>0 && index%5<4 ? [index%5+9] : [])];
+                      target = column[(column.indexOf(index) + (event.key === 'ArrowDown' ? 1 : column.length-1)) % column.length];
+                    }
+                    break;
+                  }
                   case 'Home': target = 0; break;
                   case 'End': target = count - 1; break;
                   default: return;
@@ -1821,7 +1831,7 @@ function LooksPage() {
   const cur = currentStTheme();
   const builtIn = lookOn.value;
   const back = GLOBAL_TAB_LABELS.looks;
-  const curLook = LOOKS.find((l) => l.id === lookId.value) ?? LOOKS[0];
+  const curLook = builtInLooks().find((l) => l.id === lookId.value) ?? LOOKS[0];
   const [exportOnly, setExportOnly] = useState(false);
   const orgCtrl = useOrganize('theme');
   const org = orgCtrl.on;

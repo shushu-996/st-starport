@@ -11,7 +11,7 @@ import { personaStatus } from '../../shell/StatusBar';
 import { searchKey } from '../../core/text';
 import { apiLabel, archiveVersion, presetApi, presetNames, setCardTheme, thumbnailUrl, worldNames, zhCompare } from '../../tools/cards/cards';
 import { globalRegex, globalValue, presetModel, profileOf, regexName, revertCard, setCardItem, setGlobal, setGlobalModel } from '../../tools/env/setup';
-import { currentStTheme, loadThemes, LOOKS, lookId, lookOn, stThemes, themesLoading, useBuiltInLook, useStTheme } from '../../look/look';
+import { currentStTheme, loadThemes, builtInLooks, lookId, lookOn, stThemes, themesLoading, useBuiltInLook, useStTheme } from '../../look/look';
 import { cardLookTick, globalLookLabel, isBuiltInLookTag, lookLabel, STN_LOOK } from '../../look/cardLook';
 import { getCompatStorage } from '../../core/legacyCompat';
 import { envReport } from '../../tools/env/env';
@@ -200,7 +200,7 @@ function pickOptions(k: PickKey, source: string, pick: (v: string | ModelChoice,
   if (k === 'model') return stModelList(source).map((o) => ({ key: o.id, title: o.label, onPick: () => pick({ source, model: o.id }, o.id) }));
   if (k === 'persona') return personaIds().map((id) => ({ key: id, title: personaName(id), sub: personaTitle(id) || undefined, lead: personaThumb(id), onPick: () => pick(id, personaName(id)) }));
   return [
-    ...LOOKS.map((l) => ({ key: `${STN_LOOK}${l.id}`, title: `${LOOK_NAME} · ${l.label}`, sub: l.desc, onPick: () => pick(`${STN_LOOK}${l.id}`, `${LOOK_NAME} · ${l.label}`) })),
+    ...builtInLooks().map((l) => ({ key: `${STN_LOOK}${l.id}`, title: `${LOOK_NAME} · ${l.label}`, sub: l.desc, onPick: () => pick(`${STN_LOOK}${l.id}`, `${LOOK_NAME} · ${l.label}`) })),
     ...stThemes.value.map((t) => ({ key: t.name, title: t.name, onPick: () => pick(t.name, t.name) })),
   ];
 }

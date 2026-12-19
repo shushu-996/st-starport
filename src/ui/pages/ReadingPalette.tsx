@@ -7,7 +7,7 @@ import { contrast, QUOTE_COLORS } from '../../core/quote';
 import { validInks, availableSchemes, bindingKey, paletteForTarget, readingInks, schemeInks, uniqueSchemeNames, type ColorScheme, type ReadingInk, type ReadingPatch } from '../../core/readingPalette';
 import { stThemes, themeDocument } from '../../look/themeCatalog';
 import { mountedPapers } from '../../look/paperLayout';
-import { ACCENTS, AUTO_ACCENT_ID, accentId, LOOKS, quoteId, quoteLookKind, rgba, setAccent, setQuoteColor, setThemeColors } from '../../look/look';
+import { ACCENTS, AUTO_ACCENT_ID, accentId, LOOKS, builtInLooks, quoteId, quoteLookKind, rgba, setAccent, setQuoteColor, setThemeColors } from '../../look/look';
 import { readingContext, readingOverrides, resolvedReading } from '../../look/readingColors';
 import { askText, confirmText, saveSettings, settings, toast } from '../../st/st';
 import { activeFontId, currentTypography, studioTypo, themeModsMap, updateStudioTypo, updateThemePalette } from '../../tools/studio/themeStudio';
@@ -22,11 +22,12 @@ function Sample({ ink, canvas, upright }: { ink: ReadingInk; canvas: string; upr
 }
 
 export function InkGallery({paper, library = false}: {paper: boolean; library?: boolean}) {
-  return <AppearanceFold id={library ? "libraryGallery" : "inkGallery"} className="stm-ink-fold" title="同段试读" summary="12 套默认配色">
+  const looks = paper ? LOOKS : builtInLooks();
+  return <AppearanceFold id={library ? "libraryGallery" : "inkGallery"} className="stm-ink-fold" title="同段试读" summary={looks.length + " 套默认配色"}>
     <div class="stn-ink-gallery">
-      <div>{LOOKS.map(l => <div key={l.id}>
+      <div>{looks.map(l => <div key={l.id}>
         <strong>{(paper && mountedPapers.value[l.id]?.label) || l.label}</strong>
-        <Sample ink={paper ? mountedPapers.value[l.id]?.reading ?? readingInks[l.id] : readingInks[l.id]} canvas={paper ? (mountedPapers.value[l.id]?.paper || l.preview.canvas) : l.preview.canvas} upright={studioTypo.value.uprightItalics}/>
+        <Sample ink={paper ? mountedPapers.value[l.id]?.reading ?? readingInks[l.id] : l.ink ?? readingInks[l.id]} canvas={paper ? (mountedPapers.value[l.id]?.paper || l.preview.canvas) : l.preview.canvas} upright={studioTypo.value.uprightItalics}/>
       </div>)}</div>
     </div>
   </AppearanceFold>;
@@ -157,7 +158,7 @@ export function ReadingPalette() {
       </div>
     </AppearanceFold>
     <AppearanceFold id="quote" className="stm-ink-fold" title="对白快捷色">
-        {hasSample && (c.id === 'dark' || c.id === 'twilight') && <div class="stn-ink-actions">
+        {hasSample && (c.id === 'dark' || c.id === 'twilight' || c.id === 'warmblack') && <div class="stn-ink-actions">
           {Object.entries({ '珍珠白': '#f3efe9', '月白': '#f2eff4', '柔白': '#e6e5e4', '冰川蓝': '#88caff', '浅海青': '#83dcd2', '月光紫': '#c0b2ff' }).map(([label, color]) =>
             <button key={label} type="button" class={'stm-ghost-pill' + (ink.quote === color ? ' primary' : '')}
               aria-pressed={ink.quote === color} onClick={() => edit('quote', color)}>

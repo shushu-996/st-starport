@@ -5,7 +5,7 @@ import { matchSearch } from '../../core/text';
 import { useVisibleTheme } from './useVisibleTheme';
 import type { StTheme } from '../../look/look';
 import { syncThemeCatalogue } from '../../look/themeCatalog';
-import { LOOKS, stThemes, themesLoading, useBuiltInLook, useStTheme } from '../../look/look';
+import { builtInLooks, stThemes, themesLoading, useBuiltInLook, useStTheme } from '../../look/look';
 import { cardThemeOf, globalLookLabel, lookLabel, STN_LOOK } from '../../look/cardLook';
 import { currentCharacter } from '../../st/st';
 import { personaIds, personaName, personaThumb, personaTitle } from '../../st/personas';
@@ -63,7 +63,7 @@ function LocalThemes({ info, selected, onOpen }: { info?: CardInfo; selected?: s
   useEffect(() => { void syncThemeCatalogue(); }, []);
   const own = info && cardThemeOf(info.avatar);
   const items = [
-    ...LOOKS.map(l => ({ name: STN_LOOK + l.id, desc: l.desc, colors: [l.preview.canvas, l.preview.panel, l.preview.text, l.preview.sub] })),
+    ...builtInLooks().map(l => ({ name: STN_LOOK + l.id, desc: l.desc, colors: [l.preview.canvas, l.preview.panel, l.preview.text, l.preview.sub] })),
     ...stThemes.value.map(row => ({ name: row.name, row })),
   ];
   const list = items.filter(item => selected ? selected === item.name : matchSearch(q, lookLabel(item.name)));
