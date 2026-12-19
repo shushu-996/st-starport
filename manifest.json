@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.394.js",
-  "css": "dist/style-3.6.0-test.394.css",
+  "js": "dist/entry-3.6.0-test.395.js",
+  "css": "dist/style-3.6.0-test.395.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.394",
+  "version": "3.6.0-test.395",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "纸张主题可单独增加暖黑夜。更新芙芙的手账后，可在原有深海、暮紫旁选择暖黑。今日选卡支持识别酒馆默认头像，更新星海来信后显示星图牌背。"
+  "stn_whats_new": "角色书架滚动时平滑切换高清头像，减少长聊天连续出字时的卡顿。星海来信和芙芙的手账已瘦身，可在主题商店刷新目录后更新。芙芙轻量版使用星港或系统字体，清晰版保留离线手写字体。"
 }

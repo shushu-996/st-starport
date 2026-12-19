@@ -291,7 +291,11 @@ function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; mana
         onClick={() => { if (managing) { if (selectable) onSelect?.(it); } else void openCharacter(it); }}
       >
         {!broken
-          ? <img ref={imgRef} class="stn-hcard-img" src={src} alt="" loading="lazy" decoding="async" onLoad={onLoad} onError={() => setBroken(true)} />
+          // Keep the thumbnail as a stable fallback. Updating [src] on each
+          // visible cover can invalidate the entire host via :has(...[src]).
+          ? <img ref={imgRef} class="stn-hcard-img"
+              srcSet={src !== it.thumb && src.startsWith('blob:') ? src : undefined}
+              src={it.thumb} alt="" loading="lazy" decoding="async" onLoad={onLoad} onError={() => setBroken(true)} />
           : <img class="stn-hcard-img" src={it.thumb} alt="" />}
         <span class="stn-hcard-shade" />
         <span class="stn-hcard-text">

@@ -35,7 +35,9 @@ body.stn-shell.stn-docked { --stn-R: var(--stn-dock-w, 440px); }
    卡的前端或别的插件也会挂出伸到屏幕外的东西。最外层能滚的话，聊天滚到头后滚轮 / 手指接着推整个页面：
    左栏顶部被切、底下一大段空白，固定在屏幕上的工具箱、顶栏也跟着错位。
    最外层横竖都不让滚（和原版酒馆一样）。用代码推动的（scrollIntoView）由 Shell.tsx 的 keepPageInPlace 拉回去。 */
-html:has(> body.stn-shell) {
+/* Mirror the two shell states on the root. Re-evaluating :has() here also
+   re-resolves every inherited paper asset when a message appends a node. */
+html[data-stn-shell] {
   overflow: hidden !important;
   overscroll-behavior: none !important;
   -webkit-perspective: none !important;
@@ -44,7 +46,7 @@ html:has(> body.stn-shell) {
   backface-visibility: visible !important;
 }
 /* 全屏工具箱或星忆打开期间彻底解除宿主 html 的 translateZ(0)，确保 fixed 面板直连浏览器视口且不触发 Android Blink 3D 合成层丢帧 */
-html:has(> body.stn-sheet-open) {
+html[data-stn-sheet-open] {
   -webkit-transform: none !important;
   transform: none !important;
   -webkit-perspective: none !important;

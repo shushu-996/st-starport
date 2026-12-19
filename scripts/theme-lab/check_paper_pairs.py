@@ -149,8 +149,16 @@ MEASURE = r"""() => {
             && r.bottom>=innerHeight-1 && r.width>=innerWidth-1;
         const free=bottomSheet ? values.slice(0,2) : values;
         corners[name]=values;
-        if(free.some(x=>!(x>=6))) issues.push(name+' sharp corner '+values.join('/'));
-        if(n.matches('.stm-fate-dialog') && values.some(x=>x!==10)) issues.push('Draw dialog radius');
+        const s=getComputedStyle(n), arch=s.getPropertyValue('--p20-picture').trim();
+        if(n.matches('.stm-fate-trio-card>img') && arch){
+            // The photo is clipped to the arch, not a rounded rectangular box.
+            if(!arch.startsWith('url("data:image/svg+xml,') || s.maskImage!==arch ||
+               s.maskSize!=='100% 100%' || s.maskRepeat!=='no-repeat') issues.push('Missing arch mask');
+        }else if(free.some(x=>!(x>=6))) issues.push(name+' sharp corner '+values.join('/'));
+        if(n.matches('.stm-fate-dialog')){
+            const radius=arch ? Math.min(28,Math.max(19,innerWidth*.068)) : 10;
+            if(values.some(x=>Math.abs(x-radius)>.1)) issues.push('Draw dialog radius');
+        }
         if(n.matches('.stm-ft-tile[aria-pressed=true]')){
             const mark=getComputedStyle(n,'::before');
             corners.selection=radii(mark);
@@ -177,6 +185,19 @@ MEASURE = r"""() => {
             }else if(art.backgroundImage==='none'||art.backgroundSize!=='100% auto'||
                      art.pointerEvents!=='none'||Math.abs(parseFloat(art.width)-n.clientWidth)>1)
                 issues.push('Incomplete panorama '+n.classList[0]);
+        }
+    }
+    if(shell.classList.contains('stn-paper-desktop') &&
+       ['dark','twilight'].includes(document.documentElement.dataset.stnTone)){
+        const header=document.querySelector('.stm-navb-head-wrap:has(.stm-masthead-btn[data-stn-hub=hub])');
+        if(header && visible(header)){
+            const bar=header.querySelector('.stn-sheet-bar');
+            for(const side of ['::before','::after']){
+                const art=getComputedStyle(header,side),join=getComputedStyle(bar,side);
+                if(art.borderImageSource!=='none'||art.backgroundImage==='none'||art.backgroundSize!=='auto 100%'||
+                   join.backgroundImage==='none'||join.maskImage==='none'||art.pointerEvents!=='none'||join.pointerEvents!=='none')
+                    issues.push('Distorted or missing night panorama '+side);
+            }
         }
     }
     return {compact:shell.classList.contains('stn-compact'),desktop:shell.classList.contains('stn-paper-desktop'),

@@ -72,7 +72,20 @@
  try {
    for(const [e,{info}] of entries){
      const source=getComputedStyle(e).borderImageSource;
-     const key=tokenNames.find((k,i)=>source.includes('rgb(3, '+(41+i)+', 88)'));
+     let key=tokenNames.find((k,i)=>source.includes('rgb(3, '+(41+i)+', 88)'));
+     // A deliberately open section may set the shared frame token to none
+     // locally. Verify its actual binding by probing at that scope as well.
+     if(!key && info.style==='open' && ['dialog','card','group'].includes(info.part) &&
+         getComputedStyle(e).getPropertyValue(property('card')).trim()==='none'){
+       const token=property('card'),saved=e.getAttribute('style');
+       try{
+         e.style.setProperty(token,'linear-gradient(rgb(7, 43, 89),#fff) 1 / 1px','important');
+         if(getComputedStyle(e).borderImageSource.includes('rgb(7, 43, 89)'))key='card';
+       }finally{
+         if(saved===null)e.removeAttribute('style');
+         else e.setAttribute('style',saved);
+       }
+     }
      if(key)info.channel=key;
      const {owner,part}=info;
      if(owner==='none'||part==='subsection'||info.embedded){

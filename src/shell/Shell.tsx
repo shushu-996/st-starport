@@ -126,6 +126,7 @@ let inTempChat = false;
 function applyBodyClasses(): void {
   const b = document.body.classList;
   b.toggle('stn-shell', shellOn.value);
+  document.documentElement.toggleAttribute('data-stn-shell', shellOn.value);
   compact.value = compactViewport();
   if (!compact.value) navOpen.value = false;
   b.toggle('stn-compact', compact.value);

@@ -480,6 +480,7 @@ window.lab = {
     const {listThemeBackups,readThemeBackup,restoreThemeBackup}=await import('../../src/tools/themeBackup');
     settings().shellEnabled=shellOn.value=false;
     document.body.classList.remove('stn-shell');
+    document.documentElement.removeAttribute('data-stn-shell');
     render(<ThemeShop/>,root);
     Object.assign(window.lab,{trash,trashOrganizedThemes,listThemeBackups,readThemeBackup,restoreThemeBackup});
   },
@@ -534,6 +535,7 @@ window.lab = {
     if(document.querySelector('#select_chat_div'))installChatSaves();
   },
   async start({variant,theme,ink}) {
+    document.documentElement.toggleAttribute('data-stn-shell',document.body.classList.contains('stn-shell'));
     const style=document.querySelector('#custom-style');
     const bytes=theme==='native'?new Uint8Array():new Uint8Array(await (await fetch('/candidate')).arrayBuffer());
     const css=variant?await unpackTheme(variant,bytes):new TextDecoder().decode(bytes);

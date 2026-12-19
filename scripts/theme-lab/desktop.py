@@ -16,16 +16,29 @@ def check_desktop(tab, transitions, photo):
             .filter(s=>q(s) && q(s).scrollWidth>q(s).clientWidth+2);
           const rows=[...document.querySelectorAll('#chat>.mes')];
           const slip=getComputedStyle(q('.stm-current-bottom nav'),'::before');
-          const stationery=slip.maskImage!=='none' && getComputedStyle(q('#send_form')).borderImageSource!=='none';
-          return {overflow,stationery,left:left.width,mid:mid.width,right:right.width,
+          const illustrated=getComputedStyle(document.documentElement).getPropertyValue('--stn-desktop-turns').trim()==='on';
+          const stationery=illustrated
+            ? slip.backgroundImage!=='none' && getComputedStyle(q('#nonQRFormItems'),'::after').backgroundImage!=='none'
+            : slip.maskImage!=='none' && getComputedStyle(q('#send_form')).borderImageSource!=='none';
+          // An overlay dock reserves space inside the scrollable panel. Measure the
+          // lowest control at the scroll limit without moving the current view.
+          const pane=q('.stn-dock>.stn-body');
+          const remaining=Math.max(0,pane.scrollHeight-pane.clientHeight-pane.scrollTop);
+          const controls=[...pane.querySelectorAll('button,input,select,textarea,a[href]')].filter(e=>e.offsetHeight);
+          const last=controls.length ? Math.max(...controls.map(e=>e.getBoundingClientRect().bottom))-remaining : null;
+          const dockClear=illustrated ? last!==null && last<=foot.top+1 &&
+            pane.getBoundingClientRect().bottom-parseFloat(getComputedStyle(pane).paddingBottom)<=foot.top+1
+            : pane.getBoundingClientRect().bottom<=foot.top+1;
+          return {overflow,stationery,illustrated,last,dockClear,left:left.width,mid:mid.width,right:right.width,
             clear:mid.left>=left.right-1 && mid.right<=right.left+1 && foot.bottom<=innerHeight+1 &&
-              box('.stn-dock>.stn-body').bottom<=foot.top+1 && box('#send_form').bottom<=innerHeight+1,
+              dockClear && box('#send_form').bottom<=innerHeight+1,
             fields:rows.map(row=>row.querySelectorAll('[data-paper-field]').length),
-            avatars:rows.every(row=>row.querySelector(':scope>.mesAvatarWrapper .avatar')),
+            avatars:rows.every(row=>row.querySelector(illustrated?':scope>.mes_block>.ch_name>.mesAvatarWrapper .avatar':':scope>.mesAvatarWrapper .avatar')),
             paper:['.stn-dock','.stn-nav'].every(s=>lab.paperSurface(q(s))) && (left.width?lab.paperSurface(q('.stn-left')):document.body.classList.contains('stn-shell-lcollapsed'))};
         }""")
         assert not state['overflow'] and state['clear'] and state['mid']>=235, repr(state)
-        assert state['avatars'] and state['paper'] and state['stationery'] and state['fields']==[3]*5, repr(state)
+        fields=[2,3,2,3,2] if state['illustrated'] else [3]*5
+        assert state['avatars'] and state['paper'] and state['stationery'] and state['fields']==fields, repr(state)
         return state
     result=measure()
     if not transitions:
@@ -268,7 +281,7 @@ def check_workspace(tab, page, paper, transitions, photo):
     """Measure the same desktop components under host and paper styles."""
     state=tab.evaluate("""()=>{
       const q=s=>document.querySelector(s), box=s=>q(s)?.getBoundingClientRect();
-      const out={};
+      const out={illustrated:getComputedStyle(document.documentElement).getPropertyValue('--stn-desktop-turns').trim()==='on'};
       if(q('.stn-left')){
         const brand=q('.stn-left-brand .stm-brand>span'),r=new Range();
         r.selectNodeContents(brand);
@@ -281,13 +294,15 @@ def check_workspace(tab, page, paper, transitions, photo):
         out.drawn=icons.filter(e=>e.offsetWidth && getComputedStyle(e).backgroundImage!=='none').length;
         if(document.body.classList.contains('stn-paper-desktop')){
           const strip=q('.stm-ext-pill-strip'), slip=getComputedStyle(strip,'::before');
-          const top=strip.getBoundingClientRect().top+parseFloat(slip.top);
-          const bottom=top+parseFloat(slip.height);
+          const top=strip.getBoundingClientRect().top+(out.illustrated?0:parseFloat(slip.top));
+          const bottom=top+(out.illustrated?strip.clientHeight:parseFloat(slip.height));
           out.insets=icons.map(i=>{
             const text=i.nextElementSibling.getBoundingClientRect(), icon=i.getBoundingClientRect();
             return [Math.round(Math.min(icon.top,text.top)-top),Math.round(bottom-Math.max(icon.bottom,text.bottom))];
           });
-          out.letter=slip.maskImage!=='none' && getComputedStyle(q('.stn-left-foot')).backgroundImage.includes('image/webp');
+          out.letter=out.illustrated
+            ? ['', '::before'].some(p=>getComputedStyle(q('.stm-left-head'),p).backgroundImage.includes('url('))
+            : slip.maskImage!=='none' && getComputedStyle(q('.stn-left-foot')).backgroundImage.includes('image/webp');
         }
       }
       if(q('.stm-home-head')){
@@ -301,9 +316,18 @@ def check_workspace(tab, page, paper, transitions, photo):
           [cat,bookmark].every(s=>s.backgroundImage.includes('image/webp')&&s.pointerEvents==='none');
         out.rows=box('.stm-home-quick-tabs').top>=box('.stm-home-title-row h1').bottom-1 &&
           box('.stm-home-toolbar').top>=box('.stm-home-quick-tabs').bottom-1 &&
-          box('.stn-home-actions').left>=box('.stm-home-title-row h1').right-1;
-        out.sticker=Math.max(0,...[...document.querySelectorAll('.stn-hcard-text')].slice(0,8)
-          .map(e=>parseFloat(getComputedStyle(e,'::after').width)||0));
+          (out.illustrated
+            ? box('.stn-home-actions').top>=box('.stm-home-title-row h1').bottom-1 &&
+              box('.stn-home-actions').bottom<=box('.stm-home-quick-tabs').top+1
+            : box('.stn-home-actions').left>=box('.stm-home-title-row h1').right-1);
+        if(out.illustrated){
+          out.art=[edge,bookmark].every(s=>s.backgroundImage!=='none'&&s.pointerEvents==='none');
+          out.binding=[...document.querySelectorAll('.stn-hcard')].slice(0,8)
+            .filter(e=>getComputedStyle(e,'::after').backgroundImage!=='none').length;
+        }else{
+          out.sticker=Math.max(0,...[...document.querySelectorAll('.stn-hcard-text')].slice(0,8)
+            .map(e=>parseFloat(getComputedStyle(e,'::after').width)||0));
+        }
       }
       if(q('.stm-atlas-rail')){
         out.sheet=box('.stn-sheet').width;
@@ -318,7 +342,10 @@ def check_workspace(tab, page, paper, transitions, photo):
         assert state['actionsInRow']==5 and not state['clipped'], state
         if paper:
             assert state['drawn']==5 and state['letter'], state
-            assert all(min(a,b)>=6 and abs(a-b)<=2 for a,b in state['insets']), state
+            if state['illustrated']:
+                assert all(min(a,b)>=-1 for a,b in state['insets']), state
+            else:
+                assert all(min(a,b)>=6 and abs(a-b)<=2 for a,b in state['insets']), state
         if tab.viewport_size['width']>=2400:
             assert state['left']>=360, state
     if page=='shelf':
@@ -327,7 +354,7 @@ def check_workspace(tab, page, paper, transitions, photo):
             assert state['actions']<40, state
         if paper:
             assert state['rows'], state
-            assert state['art'] and state['sticker']>=60, state
+            assert state['art'] and (state['binding']==8 if state['illustrated'] else state['sticker']>=60), state
     if 'sheet' in state and tab.viewport_size['width']>=1920:
         assert state['sheet']>1400 and state['railFont']>=14, state
     if 'scope' in state:

@@ -241,6 +241,18 @@ function layout(mes: Element, compactAvatar: boolean, messages?: any[]): void {
 let skyObserver: IntersectionObserver | undefined;
 let skyResize: ResizeObserver | undefined;
 const skyNodes = new Set<Element>();
+const topSkies = new Set<Element>();
+
+// A phone header can follow the visible turn without a body-wide :has()
+// scan on every streamed paragraph. A new observer may report several hits.
+function updateSkyHeader() {
+  if (!phoneOn.peek() || !paperProfile.peek().turnSky) {
+    document.body.removeAttribute('data-stn-turn-sky');
+    return;
+  }
+  const state = skyObserver && topSkies.size ? 'top' : 'away';
+  if (document.body.dataset.stnTurnSky !== state) document.body.dataset.stnTurnSky = state;
+}
 function syncTurnSky(chat: HTMLElement | null) {
   if (!chat || !(phoneOn.peek() || desktopTurns.peek()) || !paperStats.peek() || !paperProfile.peek().turnSky || chat.hasAttribute('data-stn-portrait')) {
     skyObserver?.disconnect();
@@ -248,13 +260,22 @@ function syncTurnSky(chat: HTMLElement | null) {
     skyObserver = skyResize = undefined;
     for (const node of skyNodes) node.remove();
     skyNodes.clear();
+    topSkies.clear();
+    updateSkyHeader();
     return;
   }
   if (!skyResize && typeof ResizeObserver !== 'undefined' && typeof IntersectionObserver !== 'undefined') {
     skyResize = new ResizeObserver(([entry]) => {
       skyObserver?.disconnect();
-      skyObserver = new IntersectionObserver((entries) => {
-        for (const hit of entries) hit.target.toggleAttribute('data-at-top', hit.isIntersecting);
+      skyObserver = new IntersectionObserver((entries, observer) => {
+        if (observer !== skyObserver) return;
+        for (const hit of entries) {
+          if (!skyNodes.has(hit.target)) continue;
+          hit.target.toggleAttribute('data-at-top', hit.isIntersecting);
+          if (hit.isIntersecting) topSkies.add(hit.target);
+          else topSkies.delete(hit.target);
+        }
+        updateSkyHeader();
       }, { root: chat, rootMargin: '0px 0px -' + Math.max(0, entry.contentRect.height - 4) + 'px 0px' });
       for (const node of skyNodes) skyObserver.observe(node);
     });
@@ -264,6 +285,7 @@ function syncTurnSky(chat: HTMLElement | null) {
     if (!chat.contains(node) || !node.closest('.mes[is_user=true]:not(.smallSysMes,[is_system=true])')) {
       skyObserver?.unobserve(node);
       skyNodes.delete(node);
+      topSkies.delete(node);
       node.remove();
     }
   }
@@ -279,6 +301,7 @@ function syncTurnSky(chat: HTMLElement | null) {
     skyNodes.add(node);
     skyObserver?.observe(node);
   }
+  updateSkyHeader();
 }
 
 function layoutAll(): void {
@@ -347,7 +370,12 @@ export function installMesActions(): void {
   setTimeout(themeTip, 3000);
   window.jQuery?.(document).on('change', '#themes', () => setTimeout(themeTip, 800));
   // CSS 只在打开时生效（body.stn-mes-layout）
-  mesLayoutActive.subscribe((v) => document.body.classList.toggle('stn-mes-layout', v));
+  mesLayoutActive.subscribe((v) => {
+    // Set the state before the header rule first matches. Even a single
+    // match of the legacy :has() fallback can keep the whole tree dirty.
+    updateSkyHeader();
+    document.body.classList.toggle('stn-mes-layout', v);
+  });
   // 开、关（三栏、手机布局、沉浸阅读、换美化、大头模式）：整段排一遍或放回去
   // A breakpoint change also switches the editor, even for the same paper.
   computed(() => {

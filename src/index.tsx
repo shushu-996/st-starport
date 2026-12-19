@@ -636,6 +636,7 @@ async function init(): Promise<void> {
         name="SheetHost"
         onFault={() => {
           document.body.classList.remove('stn-sheet-open');
+          document.documentElement.removeAttribute('data-stn-sheet-open');
           document.documentElement.classList.remove('stn-trt-sheet-open');
           closeSheet();
         }}

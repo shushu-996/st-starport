@@ -2549,7 +2549,12 @@ K4 | 删除 | 过时
     const panelBodyTsx = readRel('../ui/PanelBody.tsx');
 
     // 1) 全屏面板打开期间必须解除宿主 html 的 3D perspective / translateZ(0)，且不触发 #sheld content-visibility 锁死
-    expect(shellCss).toContain('html:has(> body.stn-sheet-open)');
+    expect(shellCss).toContain('html[data-stn-sheet-open]');
+    expect(sheetTsx).toContain("toggleAttribute('data-stn-sheet-open', open)");
+    expect(sheetTsx).toContain("removeAttribute('data-stn-sheet-open')");
+    expect(readRel('../index.tsx')).toContain("removeAttribute('data-stn-sheet-open')");
+    expect(shellCss).toContain('html[data-stn-shell]');
+    expect(readRel('../shell/Shell.tsx')).toContain("toggleAttribute('data-stn-shell', shellOn.value)");
     expect(shellCss).toContain('-webkit-perspective: none !important;');
     expect(shellCss).toContain('-webkit-transform: none !important;');
     expect(shellCss).not.toContain('body.stn-shell.stn-sheet-open #sheld {\n    content-visibility: hidden;');

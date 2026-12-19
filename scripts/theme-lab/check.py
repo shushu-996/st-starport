@@ -8,7 +8,7 @@ from gallery import write_gallery
 from desktop import check_desktop_menu, check_desktop, check_desktop_shelf, check_workspace
 from shop_test import install_store,show_store,exercise_store,exercise_native_store
 from controls import check_host_dialog, check_picker_gestures, check_large_menu, check_marks, check_fold, check_suggestions, check_layout_tabs, check_single_picker, check_font_cards, check_paper_checkboxes, check_reading_numbers
-from controls import check_composer, check_appearance_folds, check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
+from controls import fufu_default, check_composer, check_appearance_folds, check_css_editor, check_toast_cats, check_selects, check_inks, check_header, check_mvu, check_picker, check_segment, check_shortcuts
 from checks import (check_body_layout, check_avatar_quality, check_chat, check_child, check_draw, check_host_window,
                     check_icons, check_image_cache, check_keyboard, check_left, check_memory,
                     check_palette, check_pressed, check_reading_controls, check_shelf, shelf_photos,
@@ -140,7 +140,8 @@ def run(args):
                         entry['mode']='fufu-desktop' if desk else 'desktop' if not compact else 'fufu' if fufu else 'paper' if paper else 'base'
                         if args.require_paper and label!='native':
                             expected=w<=1000 or (not args.mouse and w<=1440)
-                            assert compact==expected and desk==(label=='fufu' and not expected), '桌面 / 紧凑断点异常'
+                            desktop_opt_in=tab.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--stn-paper-desktop').trim()==='on'")
+                            assert compact==expected and desk==(desktop_opt_in and not expected), '桌面 / 紧凑断点异常'
                             assert paper==(expected or desk), '主题未按约定启用'
                         if paper:
                             assert tab.evaluate("!!getComputedStyle(document.body).getPropertyValue('--page-paper').trim()"),'未加载纸张模板样式'
@@ -178,9 +179,9 @@ def run(args):
                         if page=='shelf' and paper:
                             tab.wait_for_function('''()=>[...document.querySelectorAll('.stn-hcard-img')].filter(e=>{
                               const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight
-                            }).every(e=>e.complete&&e.naturalWidth&&e.src.startsWith('blob:'))''')
+                            }).every(e=>e.complete&&e.naturalWidth&&e.currentSrc.startsWith('blob:')&&!e.src.startsWith('blob:'))''')
                             if fufu or desk:
-                                assert not tab.locator('.stn-home-grid:not(.list) .stn-hcard[style*="--tint"]').count(), '芙芙纸面书架不应逐卡取色'
+                                assert not tab.locator('.stn-home-grid:not(.list) .stn-hcard[style*="--tint"]').count(), '自绘封面的纸张书架不应逐卡取色'
                         tab.evaluate('document.fonts.ready')
                         # Use the control contract, even for themes that intentionally have no border.
                         check_frames=getattr(args,'check_frames',False) or (
@@ -468,7 +469,7 @@ def run(args):
                                 check_header(tab)
                             if page in ('chat','left','recent'):
                                 selector='.stm-save-pill>span' if page=='chat' else '.stn-recent-time,.stn-recent-preview'
-                                assert tab.locator(selector).evaluate_all("els=>els.length>0&&els.every(e=>getComputedStyle(e).fontFamily.includes('FufuCloudASoft'))"),'数字字体不统一'
+                                assert tab.locator(selector).evaluate_all("(els,f)=>els.length>0&&els.every(e=>getComputedStyle(e).fontFamily.split(',')[0]===f)",fufu_default(tab)),'数字字体不统一'
                             if page in ('rail','rail-edit'):
                                 check_icons(tab,page)
                             if page in ('chat','typing','waiting','reading'):

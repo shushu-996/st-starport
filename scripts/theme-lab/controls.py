@@ -1,5 +1,15 @@
 """Exercise real Starport controls in the disposable theme lab."""
 
+def fufu_default(tab):
+    # Compare to the package, independently of the computed font of the UI.
+    return tab.evaluate("""() => {
+      const css=document.getElementById('custom-style').textContent;
+      if(css.includes('font-family:FufuCloudASoft'))return 'FufuCloudInk';
+      if(css.includes('FufuCloud') || css.includes('data:font/') || !css.includes('var(--stn-ui-family,system-ui,sans-serif)'))
+        throw Error('不完整的字体配置');
+      return 'system-ui';
+    }""")
+
 def check_shortcuts(tab, left):
     dialog=tab.locator('dialog.ff-choices[open]')
     assert dialog.count()==1 and not dialog.locator('.ff-inks,.ff-header-options').count()
@@ -69,8 +79,13 @@ def check_header(tab):
     label=tab.locator('.stm-masthead-btn[data-stn-hub=chat]')
     assert label.evaluate("""e=>{
       const ico=getComputedStyle(e,'::before'),b=e.querySelector('b'),s=getComputedStyle(b);
+      const probe=document.createElement('span');
+      probe.style.cssText='position:absolute;visibility:hidden;font-size:var(--page-menu,16px)!important';
+      e.append(probe);
+      const menuSize=getComputedStyle(probe).fontSize;
+      probe.remove();
       return ico.display!=='none' && ico.backgroundImage!=='none' && parseFloat(ico.width)>=22 &&
-       s.fontSize==='16px' && b.scrollWidth<=b.clientWidth+1 &&
+       s.fontSize===menuSize && b.scrollWidth<=b.clientWidth+1 &&
        e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().right<=e.closest('h2').getBoundingClientRect().right+1;
     }"""),'当前对话标题图标、字号或可用宽度不正确'
 
@@ -81,7 +96,7 @@ def check_mvu(tab):
       const s=getComputedStyle(e);
       return s.backgroundImage!=='none' && s.backgroundColor==='rgba(0, 0, 0, 0)' && s.borderRadius==='0px';
     }"""),'MVU 插头仍为圆底'
-    assert tab.evaluate("""async()=>{
+    assert tab.evaluate("""async expected=>{
       await document.fonts.ready;
       const b=document.querySelector('.stm-api-v5-mvu-connection b');
       const f=getComputedStyle(b).fontFamily;
@@ -90,8 +105,9 @@ def check_mvu(tab):
         ctx.clearRect(0,0,60,60); ctx.font=weight+' 36px '+f; ctx.fillText('默',3,42);
         return ctx.getImageData(0,0,60,60).data.reduce((a,c,i)=>a+(i%4===3?c:0),0);
       }
-      return f.includes('FufuCloudInk') && ink(700)>ink(400)*1.3;
-    }"""),'默字加粗丢失填色'
+      return f.split(',')[0]===expected && ink(400)>0 &&
+        (expected==='system-ui' ? ink(700)>0 : ink(700)>ink(400)*1.3);
+    }""",fufu_default(tab)),'默字加粗丢失填色'
 
 
 def check_segment(tab):
@@ -742,8 +758,9 @@ def check_fold(tab,busy):
           return {aligned,chat:[...new Set(chat.map(family))],ui:family(document.querySelector('.stn-nav-name'))};
         }""")
         assert result['aligned']==[True,True],repr((size,result))
-        assert result['chat']==['Sample' if font else 'FufuCloudInk'],repr((size,result))
-        assert result['ui']==('Sample' if font and scope=='all' else 'FufuCloudInk'),repr((size,result))
+        default=fufu_default(tab)
+        assert result['chat']==['Sample' if font else default],repr((size,result))
+        assert result['ui']==('Sample' if font and scope=='all' else default),repr((size,result))
 
 
 def check_reading_numbers(tab,preview):

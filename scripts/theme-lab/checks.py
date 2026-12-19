@@ -1,4 +1,6 @@
 """Assertions over the live components in the disposable theme lab."""
+from controls import fufu_default
+
 def check_transitions(tab,w,h):
     """Test the existing chat, including a real resize rather than a clean reload."""
     row=tab.locator('.stn-mes-meta').first
@@ -31,7 +33,7 @@ def check_transitions(tab,w,h):
             return
         for layout in ('stack','row','center'):
             tab.evaluate('v=>document.documentElement.dataset.stnHeader=v',layout)
-            assert tab.locator('.stm-save-pill span').first.evaluate("e=>getComputedStyle(e).fontFamily.includes('FufuCloudASoft')&&getComputedStyle(e).fontStyle==='normal'")
+            assert tab.locator('.stm-save-pill span').first.evaluate("(e,f)=>getComputedStyle(e).fontFamily.split(',')[0]===f&&getComputedStyle(e).fontStyle==='normal'",fufu_default(tab))
     finally:
         tab.set_viewport_size({'width':w,'height':h})
 
@@ -375,7 +377,7 @@ def check_shelf(tab):
 
 def shelf_photos(tab):
     return tab.locator('.stn-hcard-img').evaluate_all("""es=>es.slice(0,4).map(e=>({
-      natural:e.naturalWidth,width:e.clientWidth,pixels:Math.ceil(e.clientWidth*devicePixelRatio),sharp:e.src.startsWith('blob:')
+      natural:e.naturalWidth,width:e.clientWidth,pixels:Math.ceil(e.clientWidth*devicePixelRatio),sharp:e.currentSrc.startsWith('blob:')
     }))""")
 
 def check_host_window(tab,page):
@@ -538,8 +540,16 @@ def check_draw(tab,page,transitions):
           const b=el.getBoundingClientRect();
           return b.x>=0&&b.right<=innerWidth+1&&b.y>=-1&&b.bottom<=innerHeight+1&&el.scrollWidth<=el.clientWidth+1&&
             [...controls].every(e=>{const r=e.getBoundingClientRect();
-              return r.width>0&&e.scrollWidth<=e.clientWidth+1&&r.x>=b.x&&r.right<=b.right&&
-              (!e.matches('b,.stm-count-pill')||r.height<31)})}"""),'选卡标题换行、按钮或卡池越界'
+              if(!r.width||r.x<b.x||r.right>b.right)return false;
+              if(!e.matches('b,.stm-count-pill'))return e.scrollWidth<=e.clientWidth+1;
+              if(r.height>=31)return false;
+              if(e.scrollWidth<=e.clientWidth+1)return true;
+              // For an overhanging underline, check the actual glyph bounds.
+              if(!e.matches('b')||getComputedStyle(e,'::after').backgroundImage==='none')return false;
+              const range=new Range();range.selectNodeContents(e);
+              const text=range.getBoundingClientRect();
+              return text.left>=r.left-1&&text.right<=r.right+1&&text.height<=r.height+1;
+            })}"""),'选卡标题换行、按钮或卡池越界'
         images=dialog.locator('.stm-fate-trio-card')
         if page=='solo':
             assert dialog.locator('.stm-fate-solo-card').is_visible()
@@ -606,9 +616,19 @@ def check_workbench(tab,page,w):
         assert tab.locator('.st-ps-flat-popover').last.evaluate("e=>lab.paperSurface(e)")
         return
     if page in ('presets','worlds'):
+        tab.mouse.move(0,0)
+        tab.wait_for_timeout(180)
+        before=row.evaluate("e=>getComputedStyle(e).backgroundColor")
         row.hover()
         tab.wait_for_timeout(180)
-        assert row.evaluate("e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'"),'指向分组或条目时整行亮起'
+        assert row.evaluate("""(e,before)=>{
+            const paper=document.createElement('i');
+            paper.style.cssText='display:none;background-color:var(--page-base)!important';
+            e.append(paper);
+            const base=getComputedStyle(paper).backgroundColor;
+            paper.remove();
+            return ['rgba(0, 0, 0, 0)',base].includes(before)&&getComputedStyle(e).backgroundColor===before;
+        }""",before),'指向分组或条目时整行亮起'
     if page=='world-select':
         assert managed.locator('.st-ps-row.is-checked').count()==1
     if page=='preset-group':
