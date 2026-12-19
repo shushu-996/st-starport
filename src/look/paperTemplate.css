@@ -533,3 +533,19 @@ html[data-stn-quiet][data-stn-template=paper] body.stn-shell #chat .stn-thought-
 html[data-stn-template="paper"] body.stn-shell.stn-compact #stn-root > .stn-panel.stn-dock.stm-current {
   position: fixed !important;
 }
+
+/* The host's universal text shadow also reaches extension portals outside
+   the shell root. Clear its inputs without overriding authored decorations. */
+html[data-stn-template=paper] body.stn-shell:is(.stn-compact,.stn-paper-desktop){
+ --shadowWidth:0!important;
+ --SmartThemeShadowColor:transparent!important;
+}
+@layer stn-commands {
+ html[data-stn-template=paper] body.stn-shell.stn-compact #sheld #send_form #nonQRFormItems #send_textarea{
+  --stn-field-focus:none;--stn-field-outline:none;
+  background-image:none!important;box-shadow:none!important;outline:none!important;
+  border-bottom:0!important;border-image:none!important;
+  /* Luker clips the top of the first line to make room for script progress. */
+  &:not(.isExecutingCommandsFromChatInput *){clip-path:none!important}
+ }
+}
