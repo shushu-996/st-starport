@@ -7,6 +7,7 @@ const state = { profiles: {}, globalModel: undefined as { model: string } | unde
 let live = { model: 'global', preset: 'global' };
 let waitForHost: Promise<void>;
 let started: () => void;
+let presetChangesModel = false;
 
 vi.mock('../../st/st', () => ({
   settings: () => state, ctx: () => room, currentCharacter: () => room.characters[room.characterId],
@@ -22,9 +23,9 @@ vi.mock('../model', () => ({
 }));
 vi.mock('../cards/cards', () => ({
   archiveVersion: { value: 0 }, currentPresetName: () => live.preset, presetApi: () => 'api',
-  presetNames: () => ['A', 'global'], cardInfo: () => ({ world: {} }),
+  presetNames: () => ['A', 'global', 'next'], cardInfo: () => ({ world: {} }),
   installedExtensions: () => [], requiredExtensions: () => [],
-  switchPreset: async (n: string) => { started(); await waitForHost; live.preset = n; return true; },
+  switchPreset: async (n: string) => { started(); await waitForHost; live.preset = n; if (presetChangesModel) live.model = 'native'; return true; },
 }));
 vi.mock('./env', () => ({ refreshEnv: vi.fn() }));
 vi.mock('../scripts/notice', () => ({}));
@@ -91,4 +92,36 @@ it('全局快切不创建绑定，已有专属配置在解绑后跟随最新全�
   await setCardItem('A', 'A', 'apiStation', null);
   await setCardItem('A', 'A', 'model', null);
   expect([live.model, station]).toEqual(['next', 'next']);
+});
+
+it('切换全局预设不写本卡，解绑后使用最新全局预设', async () => {
+  room.characterId = 0;
+  state.profiles = {};
+  started = vi.fn();
+  waitForHost = Promise.resolve();
+  await setGlobal('preset', 'global');
+  expect(live.preset).toBe('global');
+  expect(profileOf('A')?.preset).toBeUndefined();
+  await setCardItem('A', 'A', 'preset', 'A');
+  await setGlobal('preset', 'next');
+  expect(live.preset).toBe('A');
+  expect(profileOf('A')?.preset?.name).toBe('A');
+  expect(globalValue('preset')).toBe('next');
+  await setCardItem('A', 'A', 'preset', null);
+  expect(live.preset).toBe('next');
+  expect(profileOf('A')?.preset).toBeUndefined();
+});
+
+it('全局预设连带换模型时保留本卡专属模型和全局原值', async () => {
+  room.characterId = 0;
+  state.profiles = {};
+  started = vi.fn();
+  waitForHost = Promise.resolve();
+  live = { preset: 'global', model: 'original' };
+  await setCardItem('A', 'A', 'model', { source: 'custom', model: 'private' });
+  presetChangesModel = true;
+  try { await setGlobal('preset', 'next'); } finally { presetChangesModel = false; }
+  expect(live).toEqual({ preset: 'next', model: 'private' });
+  await setCardItem('A', 'A', 'model', null);
+  expect(live.model).toBe('original');
 });

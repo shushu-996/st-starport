@@ -394,7 +394,12 @@ async function applyGlobal(key: string, value: unknown): Promise<void> {
     return;
   }
   const modelWas = currentModel();
-  if (key === 'preset') await switchPreset(String(value));
+  // 酒馆套用预设时可能连带换模型。正在使用本卡专属模型时，保持它和原有的全局模型记录。
+  const keepCardModel = key === 'preset' && heldByCard('model') !== null && modelHolder() === 'card';
+  if (keepCardModel && modelWas) {
+    await applyLive({ preset: String(value), model: modelWas }, { quiet: true });
+    warnIfModelMissed(modelWas);
+  } else if (key === 'preset') await switchPreset(String(value));
   else await applyLive({ [key]: value });
   // 换成的值碰巧和那张卡换上的一样（还算收着）：原值记成它，不然离卡会换回旧的全局。换预设时酒馆顺带换了模型的，模型也一样
   if (b) {

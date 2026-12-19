@@ -303,7 +303,7 @@ export function PresetModelSection({ info, bare, primaryOnly }: { info: CardInfo
   // 每次打开都回到全局快切。编辑未打开的角色档案时仍只改那张卡。
   const [binding, setBinding] = useState(false);
   const cardOnly = !live || binding;
-  const openChoice = (key: 'model' | 'apiStation') => { setBinding(false); toggle(key); };
+  const openChoice = (key: 'preset' | 'model' | 'apiStation') => { setBinding(false); toggle(key); };
   const scopeTabs = (bound?: string, presetOnly = false) => live && <div class="stn-menu-scope">
     <div data-stn-part="segments" class="stn-tabs" role="tablist" aria-label="切换范围">
       <button type="button" role="tab" aria-selected={!binding} class={!binding ? 'active' : ''} onClick={() => setBinding(false)}>切换全局</button>
@@ -337,13 +337,14 @@ export function PresetModelSection({ info, bare, primaryOnly }: { info: CardInfo
 
   const inner = (
     <>
-      <PickRow k="对话预设" value={pending?.k === 'preset' ? pending.value : preset || '没有预设'} pill={<Pill kind={own ? 'card' : 'global'} img={cardImg} />} disabled={busy} busy={presetBusy} open={open === 'preset'} onToggle={() => toggle('preset')} onClose={close}
-        top={<>
-          <MenuOpt title="全局" sub={`和其他卡一样：${globalPreset || '—'}`} selected={!own} onPick={() => run({ k: 'preset', value: globalPreset }, () => setCardItem(info.avatar, info.name, 'preset', null))} />
+      <PickRow k="对话预设" value={pending?.k === 'preset' ? pending.value : preset || '没有预设'} pill={<Pill kind={own ? 'card' : 'global'} img={cardImg} />} disabled={busy} busy={presetBusy} open={open === 'preset'} onToggle={() => openChoice('preset')} onClose={close}
+        above={scopeTabs(own && names.includes(own) ? own : undefined)}
+        top={cardOnly && <>
+          <MenuOpt title={p?.preset ? '解除本卡绑定，跟随全局' : '跟随全局'} sub={`和其他卡一样：${globalPreset || '—'}`} selected={!own} onPick={() => run({ k: 'preset', value: globalPreset }, () => setCardItem(info.avatar, info.name, 'preset', null))} />
           {live && own && own === currentPresetName() && <MenuAll name={own} onPick={() => { close(); allCards(info, 'preset', own); }} />}
         </>}
-        head={`${info.name}专用`}
-        options={names.map((n) => ({ key: n, title: n, selected: own === n, onPick: () => run({ k: 'preset', value: n }, () => setCardItem(info.avatar, info.name, 'preset', n)) }))}
+        head={cardOnly ? info.name + '专用预设' : '全局预设'}
+        options={names.map((n) => ({ key: n, title: n, selected: (cardOnly ? own : globalPreset) === n, onPick: () => run({ k: 'preset', value: n }, () => cardOnly ? setCardItem(info.avatar, info.name, 'preset', n) : setGlobal('preset', n)) }))}
         bottom={<>
           {preset && names.includes(preset) && <MenuFoot inside label={nav ? '生成参数' : `「${preset}」的详情`} onClick={() => { close(); if (nav) nav.onOpen({ kind: 'preset', name: preset, tab: 'params' }); else { openGlobal('presets', { asSheet: true }); openDetail({ kind: 'preset', name: preset }, GLOBAL_TAB_LABELS.presets); } }} />}
           <MenuFoot inside label="预设工作台" onClick={() => { close(); openPreset(); }} />

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.392.js",
-  "css": "dist/style-3.6.0-test.392.css",
+  "js": "dist/entry-3.6.0-test.393.js",
+  "css": "dist/style-3.6.0-test.393.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.392",
+  "version": "3.6.0-test.393",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "右栏「预设与模型」中的模型和 API 站点默认切换全局。需要单独设置时，点「绑定本卡」再选择。已有绑定保留，可在同一处解除。"
+  "stn_whats_new": "右栏「预设与模型」中的对话预设、模型和 API 站点默认切换全局。需要单独设置时，点「绑定本卡」再选择。已有绑定保留，可在同一处解除。"
 }
