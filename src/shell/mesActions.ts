@@ -231,6 +231,51 @@ function layout(mes: Element, compactAvatar: boolean, messages?: any[]): void {
   avatarToHeader(mes, bigMode === 'off' ? phone : compactAvatar || bigMode === 'top-left');
 }
 
+// The header joins a turn only when that turn's decoration reaches the
+// top of the chat. No scroll listener or per-frame geometry reads.
+let skyObserver: IntersectionObserver | undefined;
+let skyResize: ResizeObserver | undefined;
+const skyNodes = new Set<Element>();
+function syncTurnSky(chat: HTMLElement | null) {
+  if (!chat || !phoneOn.peek() || !paperStats.peek() || !paperProfile.peek().turnSky || chat.hasAttribute('data-stn-portrait')) {
+    skyObserver?.disconnect();
+    skyResize?.disconnect();
+    skyObserver = skyResize = undefined;
+    for (const node of skyNodes) node.remove();
+    skyNodes.clear();
+    return;
+  }
+  if (!skyResize && typeof ResizeObserver !== 'undefined' && typeof IntersectionObserver !== 'undefined') {
+    skyResize = new ResizeObserver(([entry]) => {
+      skyObserver?.disconnect();
+      skyObserver = new IntersectionObserver((entries) => {
+        for (const hit of entries) hit.target.toggleAttribute('data-at-top', hit.isIntersecting);
+      }, { root: chat, rootMargin: '0px 0px -' + Math.max(0, entry.contentRect.height - 4) + 'px 0px' });
+      for (const node of skyNodes) skyObserver.observe(node);
+    });
+    skyResize.observe(chat);
+  }
+  for (const node of skyNodes) {
+    if (!chat.contains(node) || !node.closest('.mes[is_user=true]:not(.smallSysMes,[is_system=true])')) {
+      skyObserver?.unobserve(node);
+      skyNodes.delete(node);
+      node.remove();
+    }
+  }
+  for (const block of chat.querySelectorAll(':scope > .mes[is_user=true]:not(.smallSysMes,[is_system=true]) > .mes_block')) {
+    let node = block.querySelector(':scope > .stn-turn-sky');
+    if (!node) {
+      node = document.createElement('div');
+      node.className = 'stn-turn-sky';
+      node.setAttribute('aria-hidden', 'true');
+      block.prepend(node);
+    }
+    if (skyNodes.has(node)) continue;
+    skyNodes.add(node);
+    skyObserver?.observe(node);
+  }
+}
+
 function layoutAll(): void {
   const t0 = performance.now();
   const mode = bigAvatarLayoutMode.value;
@@ -248,6 +293,7 @@ function layoutAll(): void {
   for (const mes of document.querySelectorAll('#chat > .mes')) {
     layout(mes, !series && (small || (!!recent && !recent.has(mes))) && mes.matches(portraitSelector), messages);
   }
+  syncTurnSky(chat);
   syncEditBars();
   slow('排消息', t0);
 }
@@ -300,7 +346,7 @@ export function installMesActions(): void {
   // 开、关（三栏、手机布局、沉浸阅读、换美化、大头模式）：整段排一遍或放回去
   // Desktop keeps the host avatar and toolbar. Restore native metadata
   // nodes on theme exit even when phoneOn stays false.
-  computed(() => phoneOn.value ? (paperStats.value ? 'paper:' + paperProfile.value.replyFooter + ':' + paperProfile.value.replyTools : 'compact') : paperStats.value ? 'desk' : 'native').subscribe(layoutAll);
+  computed(() => phoneOn.value ? (paperStats.value ? 'paper:' + paperProfile.value.replyFooter + ':' + paperProfile.value.replyTools + ':' + paperProfile.value.turnSky : 'compact') : paperStats.value ? 'desk' : 'native').subscribe(layoutAll);
   bigAvatarLayoutMode.subscribe(layoutAll);
   alwaysSmallAvatars.subscribe(layoutAll);
   portraitDates.subscribe(layoutAll);
