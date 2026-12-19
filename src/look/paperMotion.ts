@@ -52,6 +52,15 @@ export function installReaction(form:HTMLElement,label:string){
  return {reset,dispose(){reset();for(const button of buttons)button.remove()}};
 }
 
+// Update only the characters. Replacing the text node looks like streamed
+// content replacement to subtree childList observers in the chat.
+export function updateStatusText(node:Element,label:string){
+ const text=node.firstChild;
+ if(text?.nodeType===3 && !text.nextSibling){
+  if(text.nodeValue!==label)text.nodeValue=label;
+ }else if(node.textContent!==label)node.textContent=label;
+}
+
 // Keep the clock across streamed DOM replacements of the same message.
 // Use the host's measured duration when available, never total generation time.
 export function thoughtClock(){
@@ -67,7 +76,7 @@ export function thoughtClock(){
   if(!row.node.isConnected){stop(key);return}
   const ms=performance.now()-row.started;
   const label='思考中 · '+Math.floor(ms/1000)+' 秒';
-  if(row.node.textContent!==label)row.node.textContent=label;
+  updateStatusText(row.node,label);
   row.timer=setTimeout(()=>tick(key,row),Math.max(20,1000-ms%1000));
  }
  function update(key:string,node:HTMLElement,state:string,elapsed=''){
@@ -85,7 +94,7 @@ export function thoughtClock(){
   if(row)durations.set(node,((performance.now()-row.started)/1000).toFixed(1)+'s');
   const value=elapsed||durations.get(node);
   const label=state==='stopped'?'已停止':value?'思考了 '+value.replace(/s$/,'')+' 秒' : '思考记录';
-  if(node.textContent!==label)node.textContent=label;
+  updateStatusText(node,label);
  }
  return {update,clear(){for(const key of running.keys())stop(key)}};
 }

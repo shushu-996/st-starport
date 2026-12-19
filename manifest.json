@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.379.js",
-  "css": "dist/style-3.6.0-test.379.css",
+  "js": "dist/entry-3.6.0-test.380.js",
+  "css": "dist/style-3.6.0-test.380.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.379",
+  "version": "3.6.0-test.380",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "主题商店更新星海来信至 0.1.2 后，日间沿用原版正文、旁白和对白配色。自选字体同步应用于流式回复、思考正文和输入框。"
+  "stn_whats_new": "请在主题商店更新星海来信至 0.1.17。等待回复时海鸥会持续滑翔，思考时星图指针会摆动。拿铁与白桃的界面插画随配色变化，聊天正文和楼层插画保留原样。"
 }

@@ -1,5 +1,6 @@
 import { isBackgroundRequest } from './requestKind';
 import { readingChat } from '../chatReading';
+import { updateStatusText } from '../../look/paperMotion';
 import { paperStats, paperProfile } from '../../look/paperLayout';
 import { renderPaperFloor } from './paperFloor';
 import { installPaperCompanion, pet } from '../../look/paperCompanion';
@@ -10,7 +11,7 @@ import { floorVisible, setFloorVisible, restoreFloorDisplay, installFloorDisplay
  * 只是给人看的，不能拖慢酒馆：
  * - 用量从接口回复的副本里读（res.clone），不改请求和回复；只解析带 "usage" 的那几行。
  * - 写进消息是在 MESSAGE_RECEIVED 里（酒馆等它跑完才存档），所以不用为它多存一次聊天。
- * - 收到每一段字时只比一下长度；页面每秒改一次字，只在生成时。星航状态栏不动，只有那一行字上扫一道光（CSS）。
+ * - 收到每一段字时只比一下长度；页面每秒改一次字，只在生成时。动效交由当前主题的 CSS 处理。
  */
 import { effect, signal, untracked } from '@preact/signals';
 import { lookShown } from '../../look/look';
@@ -614,8 +615,7 @@ function paintRow(): void {
   }
   alignUsageRow(row, lastMes);
   if (row.dataset.s !== state) row.dataset.s = state;
-  const span = row.lastElementChild!;
-  if (span.textContent !== text) span.textContent = text;
+  updateStatusText(row.lastElementChild!, text);
   setBottomFloor(owner);
   slow('星航状态栏那一行', t0);
 }

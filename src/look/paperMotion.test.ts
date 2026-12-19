@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {thoughtClock} from './paperMotion';
+import {thoughtClock,updateStatusText} from './paperMotion';
 
 afterEach(()=>vi.useRealTimers());
 const title=()=>({isConnected:true,textContent:''} as HTMLElement);
@@ -38,4 +38,15 @@ it('measures only live thoughts and releases timers on stop, removal and switch'
  clock.update('tag:1',a,'thinking');
  clock.clear();
  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('updates elapsed characters without replacing the status node or rewriting identical labels',()=>{
+ const write=vi.fn();
+ const text={nodeType:3,nextSibling:null,get nodeValue(){return '等待回复 · 1 秒'},set nodeValue(v:string){write(v)}};
+ const node={firstChild:text} as unknown as Element;
+ updateStatusText(node,'等待回复 · 1 秒');
+ expect(write).not.toHaveBeenCalled();
+ updateStatusText(node,'等待回复 · 2 秒');
+ expect(write).toHaveBeenCalledWith('等待回复 · 2 秒');
+ expect(node.textContent).toBeUndefined();
 });
