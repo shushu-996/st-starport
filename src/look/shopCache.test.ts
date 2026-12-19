@@ -30,3 +30,18 @@ it('ignores corrupt storage and keeps a working session cache after quota errors
  await shop.getShop();
  expect(shop.cachedShop()).toEqual([]);
 });
+it('prefers live revisions, keeps one listing and uses the bundled source offline',async()=>{
+ const shop=await import('./themePackages');
+ const make=(version:string)=>({...entry,previews:['demo/a.webp'],variants:[{...entry.variants[0],version}]});
+ const local=make('0.1.9'),live=make('0.1.10'),other={...entry,id:'other'};
+ shop.testPapers.push(local);
+ expect(shop.shopListings([other,live])).toEqual([live,other]);
+ expect(shop.shopListings([live])[0]).toBe(live);
+ const same=make('0.1.9');
+ expect(shop.shopListings([same])[0]).toBe(same);
+ expect(shop.shopListings([make('0.1.8')])[0]).toBe(local);
+ expect(shop.shopListings([])[0]).toBe(local);
+ expect(shop.shopListings([live,other],true)).toEqual([local,other]);
+ expect(shop.previewUrl('demo/a.webp',false,live)).toBe(shop.base+'demo/a.webp');
+ expect(shop.previewUrl('demo/a.webp',true,local)).toContain('/test-themes/demo/a.webp');
+});

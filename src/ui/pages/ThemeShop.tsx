@@ -20,11 +20,11 @@ const shellReminder='使用前请先开启星港三栏界面。';
 
 const loaded = (t: Listing) => !t.paper ||
  (paperLayout.value && (!t.paperId || t.paperId === paperProfile.value.id));
-function Preview({file,index,zoom}:{file:string;index:number;zoom:(url:string)=>void}){
+function Preview({listing,file,index,zoom}:{listing:Listing;file:string;index:number;zoom:(url:string)=>void}){
  const [attempt,retry]=useState(0);
  const [phase,setPhase]=useState<'loading'|'ready'|'failed'>('loading');
  const [backup,setBackup]=useState(false);
- const url=previewUrl(file,backup);
+ const url=previewUrl(file,backup,listing);
  return <button class="stm-shop-preview" aria-busy={phase==='loading'} disabled={phase==='loading'}
    onClick={()=>{
     if(phase==='ready'){zoom(url);return}
@@ -33,7 +33,7 @@ function Preview({file,index,zoom}:{file:string;index:number;zoom:(url:string)=>
    {phase!=='ready'&&<small>{phase==='failed'?'加载失败，点此重试':'预览图正在加载中…'}</small>}
    {phase!=='failed'&&<img key={attempt+url} src={url} referrerPolicy="no-referrer" alt={'预览 '+(index+1)}
      style={{visibility:phase==='ready'?'visible':'hidden'}}
-     onLoad={()=>setPhase('ready')} onError={()=>backup||url===previewUrl(file,true)?setPhase('failed'):setBackup(true)}/>}
+     onLoad={()=>setPhase('ready')} onError={()=>backup||url===previewUrl(file,true,listing)?setPhase('failed'):setBackup(true)}/>}
  </button>;
 }
 export function ThemeShop(){
@@ -42,7 +42,7 @@ export function ThemeShop(){
  const activeDoc=themeDocument(stThemes.value.find(x=>x.name===activeName&&x.source==='user'));
  const differentPage=useMemo(()=>shopSheetDiffers(activeName,activeDoc?.custom_css),
    [activeName,activeDoc,policyTick.value]);
- const [items,setItems]=useState<Listing[]>(()=>shopListings(cachedShop())),[open,setOpen]=useState(''),[busy,setBusy]=useState(false);
+ const [items,setItems]=useState<Listing[]>(()=>shopListings(cachedShop(),true)),[open,setOpen]=useState(''),[busy,setBusy]=useState(false);
  const [message,setMessage]=useState(''),[zoom,setZoom]=useState('');
  const alive=useRef(true);
  const [checking,setChecking]=useState(true);
@@ -108,11 +108,11 @@ export function ThemeShop(){
    let offline=false;
    const remote=await getShop().catch(()=>{offline=true;return cachedShop()});
    if(!current())return;
-   const data=shopListings(remote);
+   const data=shopListings(remote,offline);
    setItems(data);
    setOpen(id=>data.some(t=>t.id===id)?id:'');
    setOnline(!offline);
-   if(offline)setNotice(remote.length?'在线目录暂不可用，正在显示上次的目录。':testPapers.length?'在线目录暂不可用，显示随测试版提供的主题。':'无法读取主题目录，请检查网络后刷新。');
+   if(offline)setNotice(testPapers.length?'目录暂不可用，随附主题可离线安装，其他缓存条目仅供浏览。':remote.length?'在线目录暂不可用，正在显示上次的目录。':'无法读取主题目录，请检查网络后刷新。');
    await local;
    if(!current())return;
    await scan(data);
@@ -168,7 +168,7 @@ export function ThemeShop(){
     <span><b>{t.name}</b>{t.variants.some(v=>shopUpdates.value.get(label(t,v))?.state==='update')&&<strong> · 有更新</strong>}<small>{t.requiresThreeColumns?'仅适配三栏模式':'主题预览'} · {mb(Math.min(...t.variants.map(v=>v.bytes)))} 起</small></span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d={open===t.id?'M3 12 9 6 15 12':'M3 6 9 12 15 6'}/></svg>
    </button>
    {open===t.id&&<div>
-    <div class="stm-shop-images">{t.previews.map((file,i)=><Preview key={file} file={file} index={i} zoom={setZoom}/>)}</div>
+    <div class="stm-shop-images">{t.previews.map((file,i)=><Preview listing={t} key={previewUrl(file,false,t)} file={file} index={i} zoom={setZoom}/>)}</div>
     {t.description&&<small>{t.description}</small>}
     {t.requiresThreeColumns&&<small>{shellReminder}</small>}
     {t.paper&&migration&&t.variants.some(v=>label(t,v)===migration.name)&&<small role="status">「{migration.name}」缺少独立素材，更新后可恢复完整外观。</small>}

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.390.js",
-  "css": "dist/style-3.6.0-test.390.css",
+  "js": "dist/entry-3.6.0-test.391.js",
+  "css": "dist/style-3.6.0-test.391.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.390",
+  "version": "3.6.0-test.391",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "请在主题商店更新星海来信至 0.1.27。日间插画更新为暮霞月港、花园星航台和日出藏书室。桌面书架分区显示，保留花枝、书页和日轮的比例。"
+  "stn_whats_new": "星海来信已接入独立测试主题仓库。今后美化更新可在主题商店刷新目录后安装。断网时可使用随附版本，已装 0.1.27 无需重装。"
 }

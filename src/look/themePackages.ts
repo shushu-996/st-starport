@@ -50,8 +50,9 @@ const moduleUrl = import.meta.url;
 function localFile(file:string) {
  return new URL('../test-themes/'+file,moduleUrl).href;
 }
-export function previewUrl(file:string,backup:boolean){
- return testPapers.some(t=>t.previews.includes(file)) ? localFile(file) : (backup?mirror:base)+file;
+export function previewUrl(file:string,backup:boolean,listing?:Listing){
+ const local=listing ? testPapers.includes(listing) : testPapers.some(t=>t.previews.includes(file));
+ return local ? localFile(file) : (backup?mirror:base)+file;
 }
 // Public metadata only. The cache is for rendering, never the authority for a download.
 const cacheKey='st-starport.shop.v1.'+channel;
@@ -66,8 +67,18 @@ export function cachedShop():Listing[]{
  }catch{/* Disabled storage or a damaged entry must not block the shop. */}
  return latest??[];
 }
-export function shopListings(remote:Listing[]){
- return [...testPapers,...remote.filter(item=>!testPapers.some(t=>t.id===item.id))];
+export function shopListings(remote:Listing[],offline=false){
+ // Keep the original objects so previews and downloads use the same source.
+ const listings=new Map(testPapers.map(t=>[t.id,t]));
+ for(const item of remote){
+  const bundled=listings.get(item.id);
+  if(bundled && (offline || bundled.variants.some(local=>{
+   const version=item.variants.find(v=>v.variant===local.variant)?.version;
+   return local.version && (!version || version.localeCompare(local.version,'en',{numeric:true})<0);
+  })))continue;
+  listings.set(item.id,item);
+ }
+ return [...listings.values()];
 }
 async function fetchCatalogue(){
  const raw=new TextDecoder().decode(await read('catalog.json?refresh='+Date.now(),catalogueLimit));
