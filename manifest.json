@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.383.js",
-  "css": "dist/style-3.6.0-test.383.css",
+  "js": "dist/entry-3.6.0-test.384.js",
+  "css": "dist/style-3.6.0-test.384.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.383",
+  "version": "3.6.0-test.384",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "请在主题商店更新星海来信至 0.1.20。电脑星航台和书架改版，修复手机聊天输入横线和插件文字阴影。"
+  "stn_whats_new": "请在主题商店更新星海来信至 0.1.21。电脑书架改用手绘线装书，夜间星航台切换菜单去掉水彩底。"
 }
