@@ -96,8 +96,9 @@ export async function digest(bytes:Uint8Array){
 }
 // Font files only. No remote stylesheet, unversioned URL, query or arbitrary CDN path.
 const wenkaiFile = /url\(\s*(["']?)https:\/\/cdn\.jsdelivr\.net\/npm\/lxgw-wenkai-lite-webfont@1\.7\.0\/files\/lxgwwenkailite-regular-subset-(?:[456]|2[1-9]|[3-8]\d|9[01]|9[7-9]|1[01]\d)\.woff2\1\s*\)/g;
+const zhuqueFile = /url\(\s*(["']?)https:\/\/fontsapi\.zeoseven\.com\/7\/main\/[0-9a-f]{16}\.woff2\1\s*\)/g;
 export function hasExternalStyle(css:string){
- const checked=css.replace(/@font-face\s*\{[^{}]*\}/gi,face=>face.replace(wenkaiFile,''));
+ const checked=css.replace(/@font-face\s*\{[^{}]*\}/gi,face=>face.replace(wenkaiFile,'').replace(zhuqueFile,''));
  return /@import\b|url\(\s*["']?(?:https?:|\/\/)/i.test(checked);
 }
 export async function unpackTheme(v:Pack,bytes:Uint8Array){

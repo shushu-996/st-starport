@@ -36,3 +36,12 @@ it('permits only pinned WenKai Regular webfont fragments inside font declaration
   expect(hasExternalStyle(face(url))).toBe(true);
  }
 });
+
+it('accepts hashed Zhuque fragments only in font declarations at the fixed font path',()=>{
+ const file='https://fontsapi.zeoseven.com/7/main/e26b76dc59bf7fb5.woff2';
+ const face=(url:string)=>'@font-face{font-family:Zhuque;src:url("'+url+'") format("woff2")}';
+ expect(hasExternalStyle(face(file))).toBe(false);
+ expect(hasExternalStyle('a{background:url('+file+')}')).toBe(true);
+ for(const url of [file+'?v=1',file.replace('/7/','/8/'),file.replace('e26b',''),file.replace('fontsapi','other'),file.replace('woff2','css')])
+  expect(hasExternalStyle(face(url))).toBe(true);
+});
