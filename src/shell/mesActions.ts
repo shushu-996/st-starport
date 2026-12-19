@@ -46,6 +46,10 @@ const phoneOn = computed(() => shellOn.value && compact.value && mesLayoutActive
 export const bigAvatarLayoutMode = signal<BigAvatarMode>('off');
 export const portraitDates = signal(false);
 export const alwaysSmallAvatars = signal(false);
+// A paper may opt into illustrated turns on desktop without taking over
+// the native desktop editor or user-selected portrait modes.
+const desktopTurns = computed(() => shellOn.value && !compact.value && paperStats.value &&
+  paperProfile.value.desktopTurns && !alwaysSmallAvatars.value && bigAvatarLayoutMode.value === 'off');
 const needMesLayout = computed(() => phoneOn.value || paperStats.value || alwaysSmallAvatars.value || bigAvatarLayoutMode.value !== 'off');
 
 const ROW = 'stn-mes-actions';
@@ -210,9 +214,10 @@ function layout(mes: Element, compactAvatar: boolean, messages?: any[]): void {
   const bigMode = isSys ? 'off' : bigAvatarLayoutMode.value;
   const last = mes.classList.contains('last_mes');
   // 关的时候先放回按钮，再放回头像（头像原来在左箭头前面）
-  const footer = phone && !isSys && paperStats.peek() && paperProfile.peek().replyTools && mes.getAttribute('is_user') === 'false';
+  const illustrated = phone || (desktopTurns.value && !isSys);
+  const footer = illustrated && !isSys && paperStats.peek() && paperProfile.peek().replyTools && mes.getAttribute('is_user') === 'false';
   editInMenu(mes, phone && !last && !footer);
-  messageActions(mes, phone && last, footer);
+  messageActions(mes, illustrated && last, footer);
   metaLine(mes, phone || bigMode !== 'off' || (paperStats.peek() && !isSys));
   if (messages && bigMode !== 'off' && mes.hasAttribute('mesid')) {
     const m = messages[Number(mes.getAttribute('mesid'))];
@@ -228,7 +233,7 @@ function layout(mes: Element, compactAvatar: boolean, messages?: any[]): void {
     else delete meta.dataset.stmDay;
   }
   mes.toggleAttribute('data-stm-small-avatar', compactAvatar);
-  avatarToHeader(mes, bigMode === 'off' ? phone : compactAvatar || bigMode === 'top-left');
+  avatarToHeader(mes, bigMode === 'off' ? illustrated : compactAvatar || bigMode === 'top-left');
 }
 
 // The header joins a turn only when that turn's decoration reaches the
@@ -237,7 +242,7 @@ let skyObserver: IntersectionObserver | undefined;
 let skyResize: ResizeObserver | undefined;
 const skyNodes = new Set<Element>();
 function syncTurnSky(chat: HTMLElement | null) {
-  if (!chat || !phoneOn.peek() || !paperStats.peek() || !paperProfile.peek().turnSky || chat.hasAttribute('data-stn-portrait')) {
+  if (!chat || !(phoneOn.peek() || desktopTurns.peek()) || !paperStats.peek() || !paperProfile.peek().turnSky || chat.hasAttribute('data-stn-portrait')) {
     skyObserver?.disconnect();
     skyResize?.disconnect();
     skyObserver = skyResize = undefined;
@@ -344,9 +349,13 @@ export function installMesActions(): void {
   // CSS 只在打开时生效（body.stn-mes-layout）
   mesLayoutActive.subscribe((v) => document.body.classList.toggle('stn-mes-layout', v));
   // 开、关（三栏、手机布局、沉浸阅读、换美化、大头模式）：整段排一遍或放回去
-  // Desktop keeps the host avatar and toolbar. Restore native metadata
-  // nodes on theme exit even when phoneOn stays false.
-  computed(() => phoneOn.value ? (paperStats.value ? 'paper:' + paperProfile.value.replyFooter + ':' + paperProfile.value.replyTools + ':' + paperProfile.value.turnSky : 'compact') : paperStats.value ? 'desk' : 'native').subscribe(layoutAll);
+  // A breakpoint change also switches the editor, even for the same paper.
+  computed(() => {
+    const mode = phoneOn.value ? 'compact' : desktopTurns.value ? 'illustrated' : 'desk';
+    if (!paperStats.value) return mode === 'compact' ? mode : 'native';
+    const p = paperProfile.value;
+    return [mode,p.replyFooter,p.replyTools,p.turnSky].join(':');
+  }).subscribe(layoutAll);
   bigAvatarLayoutMode.subscribe(layoutAll);
   alwaysSmallAvatars.subscribe(layoutAll);
   portraitDates.subscribe(layoutAll);

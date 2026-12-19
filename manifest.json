@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.385.js",
-  "css": "dist/style-3.6.0-test.385.css",
+  "js": "dist/entry-3.6.0-test.386.js",
+  "css": "dist/style-3.6.0-test.386.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.385",
+  "version": "3.6.0-test.386",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "主题商店更新后立即应用当前主题。请在商店更新星海来信至 0.1.22，查看新版宽屏书架、星航台、左右栏和星忆。聊天顶栏已换回原稿指引星。"
+  "stn_whats_new": "请在主题商店更新星海来信至 0.1.23。电脑端补齐聊天头像、回复工具、输入栏和右栏插画，调整书架与星航台横幅，修正页签白底、开关白点和星撰对齐。"
 }

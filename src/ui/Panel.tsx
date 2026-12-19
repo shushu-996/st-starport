@@ -1,6 +1,6 @@
 import { compactViewport } from '../core/paperViewport';
 import { compact } from '../shell/Shell';
-import { paperLayout } from '../look/paperLayout';
+import { paperLayout, paperProfile } from '../look/paperLayout';
 import { SideChoices } from './SideChoices';
 import { ThemeUndoHeaderSlot } from './themeUndoNotice';
 import { batch, signal } from '@preact/signals';
@@ -96,6 +96,7 @@ export function Panel() {
   const page = overlay ? stack.findLast((p) => !isOverlay(p)) : top;
   const root = !page && !global;
   const journalRoot = root && paperLayout.value && compact.value;
+  const trackCover = journalRoot || (root && paperLayout.value && paperProfile.value.desktopTurns);
   const body = useRef<HTMLDivElement>(null);
   const mobile = useStudioMobile();
   const scroll = useRef(new Map<CurrentPage | TabId, number>());
@@ -116,7 +117,7 @@ export function Panel() {
   useLayoutEffect(() => {
     const el = body.current;
     const dock = dockRef.current;
-    if (!journalRoot || !open || !el || !dock) return;
+    if (!trackCover || !open || !el || !dock) return;
     const syncHeader = () => dock.toggleAttribute('data-body-scrolled', el.scrollTop > 2);
     syncHeader();
     el.addEventListener('scroll', syncHeader, { passive: true });
@@ -124,7 +125,7 @@ export function Panel() {
       el.removeEventListener('scroll', syncHeader);
       dock.removeAttribute('data-body-scrolled');
     };
-  }, [journalRoot, open, tab, Body]);
+  }, [trackCover, open, tab, Body]);
 
   // 和星航台胶囊一致。只监听右栏内容区，嵌套列表滚动也让位，不触发组件重绘。
   useEffect(() => {

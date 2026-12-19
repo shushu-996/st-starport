@@ -12,12 +12,13 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 3345563,
-        "installed": 6558969,
-        "sha256": "7c5417464381e6f18595c51372c9ed9ab9ed7a379a9d347fa6713c797e50c567",
-        "cssSha256": "999f9d8d02d1fd301d6953536c5daead57c41713d8958ae59940fea4f5de5ce4",
-        "version": "0.1.22",
+        "bytes": 3350279,
+        "installed": 6579368,
+        "sha256": "05c1eef46872852cf73a23eb2f13b5dd310a5c72549661614393d636e9f94c06",
+        "cssSha256": "1a150e9911f0ca7b18e78064489e13830bb7bbaecf1530872182f1b4022b65c2",
+        "version": "0.1.23",
         "previous": [
+          "999f9d8d02d1fd301d6953536c5daead57c41713d8958ae59940fea4f5de5ce4",
           "a9abe0f10121a8b388a6877143886ac1f7a14edf99b285f57e473d440bf66ada",
           "06c92d7c02c67fd95ccf2ad952b97968040f2fb853678e98e37be5d7f4ade8f3",
           "a5332b39028b7d31ff7da798bfa835a89e049353aa560dbb646c6acf2d60d133",
@@ -41,7 +42,7 @@
           "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
           "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc"
         ],
-        "changelog": "电脑宽屏插画等比显示，聊天背景与顶栏同色，统一左右栏、主题库、按钮和星忆，聊天顶栏和右栏使用原稿指引星。"
+        "changelog": "电脑聊天采用星月头像、楼底工具和信笺输入栏，调整宽屏横幅、页签、开关、手账、左栏及星撰选中标记。"
       }
     ],
     "paper": true,

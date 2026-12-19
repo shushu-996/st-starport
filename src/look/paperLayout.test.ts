@@ -68,3 +68,10 @@ it('opts into reply footers and palette labels without changing other papers',()
  expect(paper.colors.dark.label).toBe('深夜');
  expect(describePaper(null).replyFooter).toBe(false);
 });
+
+it('keeps desktop turns opt-in even when a theme uses mobile reply tools',()=>{
+ const flags={'--stn-reply-tools':'on','--stn-turn-sky':'on'};
+ expect(describePaper(sheet(flags)).desktopTurns).toBe(false);
+ expect(describePaper(sheet({...flags,'--stn-desktop-turns':'on'})).desktopTurns).toBe(true);
+ expect(describePaper(null).desktopTurns).toBe(false);
+});
