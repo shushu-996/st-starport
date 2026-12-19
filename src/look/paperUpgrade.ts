@@ -58,7 +58,7 @@ async function installedCss(name: string) {
   return doc.custom_css;
 }
 
-export type UpgradeResult = {modified: string} | {updated: true};
+export type UpgradeResult = {modified: string} | {updated: true; reloadRequired?:boolean};
 
 // Read nothing from the shop until the user chooses the upgrade. Unknown
 // edits require a second decision bound to the exact local and remote hashes.
@@ -78,6 +78,6 @@ export async function migratePaper(target: MigrationTarget, confirmed?: string):
   if (hash === variant.cssSha256) throw Error('已安装新版。请重新启用该主题或刷新页面。');
   const pair = hash + ':' + variant.cssSha256;
   if (!variant.previous?.includes(hash) && confirmed !== pair) return {modified:pair};
-  await updateInstalledTheme({theme,variant,expected,backup:false,guard});
-  return {updated:true};
+  const reloadRequired = await updateInstalledTheme({theme,variant,expected,backup:false,guard});
+  return {updated:true,reloadRequired};
 }

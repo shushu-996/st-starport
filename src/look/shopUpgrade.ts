@@ -41,10 +41,11 @@ export async function updateInstalledTheme(req: UpgradeRequest) {
   }
   guard();
   req.onDispatch?.();
-  await replaceShopCss(name,expected,css,guard,!rollbackHash && backup ? {key,target:variant.cssSha256} : undefined);
+  const reloadRequired = await replaceShopCss(name,expected,css,guard,!rollbackHash && backup ? {key,target:variant.cssSha256} : undefined);
   // A successful save can immediately deactivate the legacy skin. Only check
   // account ownership here, as the presentation has already changed.
   if (ctx().accountStorage !== owner) throw Error('账号已变化，请重新打开商店核对。');
   if (!rollbackHash) remember(theme,variant);
   await loadThemes(true);
+  return reloadRequired;
 }

@@ -11,6 +11,7 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
  backup?:{key:string;target:string}){
  const host=ctx(),store=host.accountStorage,active=host.powerUserSettings?.theme;
  const changed=()=>Error('主题或账号已变化，请刷新目录后再试。');
+ let reloadRequired=false;
  const locked=await withThemeDeleteLock(async()=>{
   const trt=isTrtHost()?begin():null;
   const classic=isClassicThemeHost();
@@ -52,7 +53,13 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
    return data;
   }
   let old=await read();
-  if(old.custom_css!==expected)throw changed();
+  // A previous request may have committed before its client-side sync failed.
+  // Do not overwrite the rollback copy or repeat the POST in that case.
+  if(old.custom_css===css && expected!==css){
+   reloadRequired=active===name;
+   return;
+  }
+  if(old.custom_css!==expected)throw Error('服务器上的主题已变化，请刷新目录后核对版本。');
   if(backup){
    if(!backup.key||backup.key!==await backupKey(name))throw changed();
    const saved=await shopSnapshot(backup.key,{css:expected,at:Date.now(),target:backup.target})
@@ -73,6 +80,13 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
   }catch{throw Error('无法核实保存结果，请刷新目录核对后再试。')}
   if(active===name){
    const power=ctx().powerUserSettings!;
+   // Luker treats the setter as an editor change and stores the entire CSS
+   // in account localStorage. Reload its cached base document instead of
+   // creating a draft (or leaving the editor and live sheet out of sync).
+   if(!classic&&!trt&&Object.getOwnPropertyDescriptor(power,'custom_css')?.set){
+    reloadRequired=true;
+    return;
+   }
    power.custom_css=css;
    const sheet=document.getElementById('custom-style');
    if(sheet)sheet.textContent=css;
@@ -82,4 +96,5 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
   }
  });
  if(!locked)throw Error('正在整理主题，请稍后重试。');
+ return reloadRequired;
 }

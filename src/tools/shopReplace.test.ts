@@ -63,3 +63,20 @@ it('updates classic ST without the Luker metadata endpoint and retains non-CSS f
  expect(f.data).toMatchObject({font_scale:1.25,custom_css:'new'});
  expect(f.sheet.textContent).toBe('new');
 });
+
+it('does not create a Luker editor draft after the server verifies the update',async()=>{
+ const f=fixture();
+ const set=vi.fn(()=>{throw new DOMException('luker_theme_css_draft exceeded the quota','QuotaExceededError')});
+ Object.defineProperty(f.host.powerUserSettings,'custom_css',{get:()=> 'old',set});
+ await expect(f.update()).resolves.toBe(true);
+ expect(set).not.toHaveBeenCalled();
+ expect(f.data.custom_css).toBe('new');
+ expect(f.sheet.textContent).toBe('old');
+ expect(f.writes).toHaveLength(1);
+});
+it('recognizes an already committed retry without saving twice',async()=>{
+ const f=fixture();
+ f.data.custom_css='new';
+ await expect(f.update()).resolves.toBe(true);
+ expect(f.writes).toHaveLength(0);
+});

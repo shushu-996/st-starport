@@ -68,12 +68,12 @@ export function ThemeShop(){
   check();
   setMessage(rollback?'正在恢复上一版…':'正在下载…');
   try{
-   await updateInstalledTheme({theme:t,variant:v,expected:doc.custom_css,backup,
+   const reloadRequired=await updateInstalledTheme({theme:t,variant:v,expected:doc.custom_css,backup,
     rollbackHash:rollback?info.hash:undefined,guard:check,onDispatch:()=>{dispatched=true}});
    check();
    setRetry('');
    await scan(items);
-   setMessage((rollback?'已回退':'已更新')+'「'+name+'」。');
+   setMessage((rollback?'已回退':'已更新')+'「'+name+'」。'+(reloadRequired?'请刷新酒馆页面以载入已保存的样式，无需重试。':''));
   }catch(e){setRetry(rollback?'':name);throw e}
  }
  async function run(fn:()=>Promise<void>){
@@ -132,7 +132,7 @@ export function ThemeShop(){
     {t.description&&<small>{t.description}</small>}
     {t.requiresThreeColumns&&<small>{shellReminder}</small>}
     {t.paper&&migration&&t.variants.some(v=>label(t,v)===migration.name)&&<small role="status">「{migration.name}」缺少独立素材，更新后可恢复完整外观。</small>}
-    <small role="status" style={{overflowWrap:'anywhere'}}>{message||(busy?'正在处理…':'')}</small>
+    {(!retry||busy||!t.variants.some(v=>label(t,v)===retry))&&<small role="status" style={{overflowWrap:'anywhere'}}>{message||(busy?'正在处理…':'')}</small>}
     {t.variants.map(v=>{
      const name=label(t,v),installed=stThemes.value.some(x=>x.name===name&&x.source!=='builtin'&&!x.builtin),selected=installed&&currentStTheme()===name&&!lookShown()&&!busy;
      const covered=selected&&!!(lookSuspended.value||lookOverride.value);

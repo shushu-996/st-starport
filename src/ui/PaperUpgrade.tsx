@@ -95,7 +95,7 @@ export function PaperUpgradeHost() {
     onUpdate={async confirmation => {
       const result = await migratePaper(request,confirmation);
       if ('updated' in result && request.owner === (ctx().accountStorage ?? ctx().extensionSettings)) {
-        toast('success','主题已更新。已保留个人设置和角色绑定。');
+        toast('success',result.reloadRequired?'主题已更新，请刷新酒馆页面载入新版。个人设置和角色绑定已保留。':'主题已更新。已保留个人设置和角色绑定。');
       }
       return result;
     }}/>;
