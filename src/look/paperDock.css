@@ -37,7 +37,7 @@ html[data-stn-template=paper][data-stn-dock=floating]:is(html,#stn-shell-root) b
      --rise:calc((var(--stn-dock-x) - .5) * (var(--stn-dock-x) - .5));
      inset:calc(14px + var(--stn-dock-curve,0px) * var(--rise)) auto auto calc(var(--stn-dock-x) * 100%)!important;
      width:44px!important;height:38px!important;background:var(--stn-dock-marker,none)!important;
-     transform:translateX(-50%)!important;
+     transform:translateX(-50%);
    }
    /* Container units resolve to the actual dock, even inside a narrow portal.
       Move the 44px marker on its own layer. Older engines snap to the inset above. */
@@ -45,7 +45,8 @@ html[data-stn-template=paper][data-stn-dock=floating]:is(html,#stn-shell-root) b
      container-type:inline-size;
      &::after {
        inset:14px auto auto 0!important;
-       transform:translate3d(calc(var(--stn-dock-x) * 100cqw - 50%),calc(var(--stn-dock-curve,0px) * var(--rise)),0)!important;
+       /* An !important transform forces Chromium to sample the trip on the main thread. */
+       transform:translate3d(calc(var(--stn-dock-x) * 100cqw - 50%),calc(var(--stn-dock-curve,0px) * var(--rise)),0);
        transition:transform var(--stn-dock-trip,420ms ease)!important;
      }
    }

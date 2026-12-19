@@ -12,12 +12,13 @@
         "name": "星海来信",
         "variant": "轻量版",
         "file": "starletters/mini.stheme",
-        "bytes": 2933680,
-        "installed": 5947845,
-        "sha256": "fd1805d0a7e2dbafb25336cb5728952d2f06d7434444c558ec9be0f87ab4a99a",
-        "cssSha256": "aa405afbdc09ee626bcbed54f44bdf4cc5bb7a98a687c195dda65a944c12803e",
-        "version": "0.1.11",
+        "bytes": 2934005,
+        "installed": 5949145,
+        "sha256": "add9714740fee9ae3b716517052407cc61d7664a41f485b1218b967e0de16b87",
+        "cssSha256": "afd24732a105d79881282ceae5511b08ece7e17f0ddb80ed58c8ebc1fc0ab0ae",
+        "version": "0.1.12",
         "previous": [
+          "aa405afbdc09ee626bcbed54f44bdf4cc5bb7a98a687c195dda65a944c12803e",
           "bc4313a141a02ad761c7bbc359ad3c6b3187d930469689b6ff1ac071aae27471",
           "4a26fbe4127fa4f119612cc455d35df89bbaff0e87fef2cbecf9818bef421c8e",
           "f9859aff2d34c25210c97392c78ac639c8591321e4410b4f954cf285d9f9dbea",
@@ -30,7 +31,7 @@
           "5f12572e1c6b406d9845978a2d222c1b671438eb72406377f48609225e413d45",
           "685f759323a12c0da00efc03c897b8392582e7385a4ad15b15685aedf0514abc"
         ],
-        "changelog": "换上透明水彩罗盘书签与楼底帆影，底栏小船改用原绘素材。"
+        "changelog": "暖黑罗盘去蓝。小船随页签航行，左栏与等待燕鸥只在出现时移动一次。"
       }
     ],
     "paper": true,
