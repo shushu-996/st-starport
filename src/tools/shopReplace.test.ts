@@ -71,7 +71,7 @@ it('does not create a Luker editor draft after the server verifies the update',a
  await expect(f.update()).resolves.toBe(true);
  expect(set).not.toHaveBeenCalled();
  expect(f.data.custom_css).toBe('new');
- expect(f.sheet.textContent).toBe('old');
+ expect(f.sheet.textContent).toBe('new');
  expect(f.writes).toHaveLength(1);
 });
 it('recognizes an already committed retry without saving twice',async()=>{
@@ -79,4 +79,12 @@ it('recognizes an already committed retry without saving twice',async()=>{
  f.data.custom_css='new';
  await expect(f.update()).resolves.toBe(true);
  expect(f.writes).toHaveLength(0);
+});
+
+it('does not overwrite a different live stylesheet on Luker',async()=>{
+ const f=fixture();
+ f.sheet.textContent='editor overlay';
+ Object.defineProperty(f.host.powerUserSettings,'custom_css',{get:()=> 'old',set:()=>{throw Error('unexpected draft')}});
+ await expect(f.update()).resolves.toBe(true);
+ expect(f.sheet.textContent).toBe('editor overlay');
 });

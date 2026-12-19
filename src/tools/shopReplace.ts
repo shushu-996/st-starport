@@ -81,9 +81,11 @@ export async function replaceShopCss(name:string,expected:string,css:string,guar
   if(active===name){
    const power=ctx().powerUserSettings!;
    // Luker treats the setter as an editor change and stores the entire CSS
-   // in account localStorage. Reload its cached base document instead of
-   // creating a draft (or leaving the editor and live sheet out of sync).
+   // in account localStorage. Paint the verified copy only if the active
+   // stylesheet still matches the old document. Reload for the host editor.
    if(!classic&&!trt&&Object.getOwnPropertyDescriptor(power,'custom_css')?.set){
+    const sheet=document.getElementById('custom-style');
+    if(sheet && sheet.textContent===expected)sheet.textContent=css;
     reloadRequired=true;
     return;
    }
