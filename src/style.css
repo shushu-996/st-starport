@@ -12829,6 +12829,7 @@ html.stn-look .stn-theme-undo-bar {
 
 .stm-detail-sym-left {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   flex: 1 1 auto;

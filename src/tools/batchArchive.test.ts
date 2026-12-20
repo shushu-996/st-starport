@@ -53,3 +53,16 @@ it('keeps all card categories attached to the PNG without duplicating the image'
   expect(groupsOf(files[0])).toEqual(['中文','我的收藏']);
   expect(await files[0].text()).toBe('abc');
 });
+
+it('exports a single bound world as a standalone named JSON', async () => {
+  const { loaded } = await import('../st/st');
+  const book = { entries: { 0: { uid: 0, content: '内容' } } };
+  const loadWorldInfo = vi.fn(async () => book);
+  Object.assign(loaded, { worldInfo: { loadWorldInfo } });
+  plain.mockClear();
+  await exportLibrary('world', ['当前世界书'], undefined, 'json');
+  expect(loadWorldInfo).toHaveBeenCalledWith('当前世界书');
+  const files: File[] = plain.mock.calls[0][0];
+  expect(files.map(f => f.name)).toEqual(['当前世界书.json']);
+  expect(JSON.parse(await files[0].text())).toEqual(book);
+});

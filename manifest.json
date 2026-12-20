@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.403.js",
-  "css": "dist/style-3.6.0-test.403.css",
+  "js": "dist/entry-3.6.0-test.404.js",
+  "css": "dist/style-3.6.0-test.404.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.403",
+  "version": "3.6.0-test.404",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "调整星绘、星声、番外盲盒等窗口的文字按钮，让宽度跟随文案。纸张主题下，画风库、相册、连接库、衣柜与工作台等窗口的筛选框回焦改用底线。"
+  "stn_whats_new": "预设和世界书可在排序管理、书库与详情中单独导出 JSON。修复桌面端点击详情没有反馈的问题，缩短换卡提示，避免更新提示遮挡刷新确认。"
 }

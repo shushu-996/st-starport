@@ -8,11 +8,12 @@
  *    - 别的卡绑定的世界书被开成了全局 → 关掉。
  * 换之前记下原值（baseline），离卡时换回去。插件（酒馆不能在运行中开关）提示一键启用并刷新。
  */
+import { timedNotice } from '../../st/timedNotice';
 import { afterSwitches, pendingSwitch } from './switchQueue';
 export { afterSwitches };
 import { signal } from '@preact/signals';
 import { presetScriptLine } from '../scripts/notice';
-import { ctx, currentCharacter, loaded, settings, toast, type Any } from '../../st/st';
+import { ctx, currentCharacter, loaded, settings, type Any } from '../../st/st';
 import { cardInfo, currentPresetName, extStatus, importCardWorld, installedExtensions, presetApi, presetNames, requiredExtensions } from '../cards/cards';
 import { refreshEnv } from './env';
 import { currentModel, modelLabel, modelsApply, sameModel, type ModelChoice } from '../model';
@@ -217,11 +218,16 @@ export async function enablePluginsAndReload(ids: string[]): Promise<void> {
 let lastAvatar: string | null = null;
 let switchSeq = 0;
 /** Called on chat change: leave the previous card (put back what we changed), then switch to this one. */
+const cardChange = timedNotice();
+const cardWarning = timedNotice();
+
 export function autoApplyOnSwitch(openStatus: () => void): Promise<void> {
   const c = ctx();
   const char = c.groupId ? null : c.characters?.[Number(c.characterId)];
   const avatar: string | null = char?.avatar ?? null;
   if (avatar && avatar === lastAvatar) return Promise.resolve();
+  cardChange.close();
+  cardWarning.close();
   lastAvatar = avatar;
   const my = ++switchSeq;
   return afterSwitches(async () => {
@@ -255,7 +261,7 @@ async function applyForCard(char: Any, openStatus: () => void): Promise<void> {
   if (planHasChanges(plan) || imported.length) {
     const tell = (changes: string[]) => {
       if (String(currentCharacter()?.avatar ?? '') !== char.avatar) return;
-      if (changes.length) toast('success', `进「${char.name}」时换了：${changes.join('；')}。点这里查看。`, '换卡', { onclick: openStatus, timeOut: 9000 });
+      if (changes.length) cardChange.show('success', `进「${char.name}」时换了：${changes.join('；')}。点这里查看。`, '换卡', 3500, openStatus);
     };
     if (!planHasChanges(plan)) tell(imported);
     else {
@@ -279,6 +285,6 @@ async function applyForCard(char: Any, openStatus: () => void): Promise<void> {
       disabled.length && `未启用：${disabled.map((p) => p.name).join('、')}`,
       missing.length && `未安装：${missing.map((p) => p.name).join('、')}`,
     ].filter(Boolean);
-    toast('warning', `「${char.name}」需要的插件${parts.join('；')}。点这里处理。`, '换卡', { onclick: openStatus, timeOut: 9000 });
+    cardWarning.show('warning', `「${char.name}」需要的插件${parts.join('；')}。点这里处理。`, '换卡', 6500, openStatus);
   }
 }

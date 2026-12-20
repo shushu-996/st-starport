@@ -6,11 +6,13 @@
  *    - 右下角主动弹出「星港有更新 · 点击一键更新」提示（按远端版本/提交 SHA 去重，同天多次发版也能每次准时提醒，同一提交不重复打扰）；
  *    - 点一下直接调用酒馆更新接口拉取最新代码，完成后询问是否立即刷新页面。
  */
+import { timedNotice } from '../st/timedNotice';
 import { signal } from '@preact/signals';
 import { extensionIdFromModuleUrl, manifestUrlForGitBranch, resolveRemoteUpdate, shouldPopUpdateToast, versionResult, type VersionResult, type GitRemoteCandidate, type ManifestRemoteCandidate, type ResolvedUpdate } from '../core/version';
 import { readCompatWhatsNew } from '../core/legacyCompat';
 import { APP_NAME, confirmText, ctx, flushSettingsNow, loaded, stModule, toast } from '../st/st';
 
+const updateNotice = timedNotice();
 const NOTIFIED_REF_KEY = 'stm-update-notified-ref';
 const SKIP_KEY = 'stm-update-skip';
 const ownModuleUrl = import.meta.url;
@@ -142,9 +144,10 @@ export async function updateNow(): Promise<void> {
   if (pluginStates.peek()[id] === 'updating' || pluginStates.peek()[id] === 'updated') return;
   updating = true;
   setPluginState(id, 'updating');
-  toast('info', `正在拉取最新${APP_NAME}版本…`, APP_NAME, { timeOut: 4500 });
+  updateNotice.show('info', `正在拉取最新${APP_NAME}版本…`, APP_NAME, 4500);
   try {
     const r = await updateExtension(id);
+    updateNotice.close();
     if (!r.ok) {
       setPluginState(id, 'new');
       toast('error', `没能自动更新${APP_NAME}，点此打开「管理扩展」手动更新。（${r.why}）`, APP_NAME, { onclick: openManager, timeOut: 12000 });
@@ -154,6 +157,7 @@ export async function updateNow(): Promise<void> {
     if (r.upToDate) { toast('success', '已经是最新版本。', APP_NAME); return; }
     await askReload();
   } finally {
+    updateNotice.close();
     updating = false;
   }
 }
@@ -281,6 +285,7 @@ export async function updatePlugins(list: { id: string; name: string }[]): Promi
   let done = 0;
   for (const { id, name } of list) {
     if (pluginStates.peek()[id] !== 'new') continue;
+    if (id === installedId()?.replace(/^third-party\//, '')) updateNotice.close();
     setPluginState(id, 'updating');
     const r = await updateExtension(id);
     if (r.ok) {
@@ -481,11 +486,7 @@ export async function checkForUpdate(force = false): Promise<UpdateInfo | null> 
 
     if (shouldToast) {
       const note = latest.whatsNew ? `${latest.whatsNew} ` : '';
-      toast('info', `发现 ${latest.version}（当前 v${current}）。${note}点此一键更新！`, `${APP_NAME}有新版本`, {
-        onclick: () => { void updateNow(); },
-        timeOut: 18000,
-        extendedTimeOut: 10000,
-      });
+      updateNotice.show('info', `发现 ${latest.version}（当前 v${current}）。${note}点此一键更新！`, `${APP_NAME}有新版本`, 18000, () => { void updateNow(); });
     }
     return info;
   } finally {

@@ -459,6 +459,16 @@ function AvatarStack({ cards }: { cards: { avatar: string; name: string }[] }) {
 
 let stitcherTargetSeq = 0;
 
+function ExportOne({ kind, name }: { kind: 'preset' | 'world'; name: string }) {
+  const [busy, setBusy] = useState(false);
+  return <button type="button" data-stn-intent="export" class="stn-btn stn-btn-small"
+    aria-label={`导出「${name}」为 JSON`} disabled={busy} onClick={async () => {
+      setBusy(true);
+      try { await exportLibrary(kind, [name], undefined, 'json'); }
+      finally { setBusy(false); }
+    }}>{busy ? '导出中…' : '导出'}</button>;
+}
+
 function PresetsPage() {
   void archiveVersion.value;
   void sourcesTick.value;
@@ -471,10 +481,10 @@ function PresetsPage() {
   const names = presetNames();
   const cur = currentPresetName();
   const [selectedPreset, setSelectedPreset] = useState<string | null>(() => cur || names[0] || null);
-  const [mobileDetailName, setMobileDetailName] = useState<string | null>(null);
+  const [detailName, setDetailName] = useState<string | null>(null);
   useLayoutEffect(() => {
     if (!presetRequest || requestedPreset.peek() !== presetRequest) return;
-    setMobileDetailName(null);
+    setDetailName(null);
     setTabMode(presetRequest.tab);
     setFocusParamField(presetRequest.paramField ?? null);
     setFocusReq(presetRequest.name ? { name: presetRequest.name, entryId: presetRequest.entryId, seq: ++stitcherTargetSeq } : null);
@@ -492,11 +502,22 @@ function PresetsPage() {
 
   const openPresetPick = (name: string) => {
     setSelectedPreset(name);
-    if (!desktopLibSplit) setMobileDetailName(name);
+    if (!desktopLibSplit) setDetailName(name);
+    else pageRef.current?.querySelector('.stm-lib-right')?.scrollIntoView({ block: 'start' });
   };
 
   // 紧凑单层「全局预设」条：移除 209 项 <select> 与 4 个重复跳转按钮
-  const globalStrip = !org && (
+  const globalStrip = !org && <>
+    {cur && cur !== global && (
+      <section data-stn-part="card" class="stm-flat-card stm-global-strip">
+        <div class="stm-global-strip-main">
+          <div class="stm-global-strip-meta">正在用的预设</div>
+          <div class="stm-global-strip-name">{cur}</div>
+        </div>
+        <ExportOne kind="preset" name={cur} />
+        <button type="button" class="stn-btn stn-btn-small" onClick={() => setDetailName(cur)}>详情</button>
+      </section>
+    )}
     <section data-stn-part="card" class="stm-flat-card stm-global-strip">
       <div class="stm-global-strip-main">
         <div class="stm-global-strip-meta">
@@ -505,13 +526,14 @@ function PresetsPage() {
         </div>
         <div class="stm-global-strip-name">{global || '未设置'}</div>
       </div>
+      {global && <ExportOne kind="preset" name={global} />}
       {global && (
-        <button type="button" class="stn-btn stn-btn-small" onClick={() => openPresetPick(global)}>
+        <button type="button" class="stn-btn stn-btn-small" onClick={() => setDetailName(global)}>
           详情
         </button>
       )}
     </section>
-  );
+  </>;
 
   // 列表行严禁调用 presetPromptGroupCount / presetRegexCount，仅展示轻量标签（零全量扫描）
   const presetFolderList = (
@@ -589,23 +611,25 @@ function PresetsPage() {
         <div class="stm-lib-mobile-stack">
           {globalStrip}
           {presetFolderList}
-          <BottomSheetDrawer
-            open={Boolean(mobileDetailName)}
-            title={mobileDetailName ?? '预设详情'}
-            onClose={() => setMobileDetailName(null)}
-          >
-            {mobileDetailName && (
-              <PresetDetail
-                key={mobileDetailName}
-                name={mobileDetailName}
-                onDeleted={() => {
-                  setMobileDetailName(null);
-                  setSelectedPreset(null);
-                }}
-              />
-            )}
-          </BottomSheetDrawer>
         </div>
+      )}
+      {tabMode === 'library' && !org && (
+        <BottomSheetDrawer
+          open={Boolean(detailName)}
+          title={detailName ?? '预设详情'}
+          onClose={() => setDetailName(null)}
+        >
+          {detailName && (
+            <PresetDetail
+              key={detailName}
+              name={detailName}
+              onDeleted={() => {
+                setDetailName(null);
+                setSelectedPreset(null);
+              }}
+            />
+          )}
+        </BottomSheetDrawer>
       )}
     </div>
   );
@@ -1004,8 +1028,9 @@ function PresetDetail({
             </button>
           ) : undefined
         }
-        secondaryAction={
-          toGlobal ? (
+        secondaryAction={<>
+          {exists && <ExportOne kind="preset" name={name} />}
+          {toGlobal ? (
             <button
               type="button"
               class="stn-btn stn-btn-small"
@@ -1017,8 +1042,8 @@ function PresetDetail({
             >
               设为全局
             </button>
-          ) : undefined
-        }
+          ) : undefined}
+        </>}
         overflowItems={overflowItems}
       />
       {!exists && <div data-stn-part="card" data-stn-frame="focus" class="stn-warn">找不到这个预设，可能被删除或改名了。</div>}
@@ -1060,10 +1085,10 @@ function WorldsPage() {
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState(settings().autoImportWorld);
   const [globalPickerOpen, setGlobalPickerOpen] = useState(false);
-  const [mobileDetailName, setMobileDetailName] = useState<string | null>(null);
+  const [detailName, setDetailName] = useState<string | null>(null);
   useLayoutEffect(() => {
     if (!worldRequest || requestedWorldBook.peek() !== worldRequest) return;
-    setMobileDetailName(null);
+    setDetailName(null);
     setTabMode(worldRequest.tab);
     setFocusReq(worldRequest.name ? { name: worldRequest.name, entryId: worldRequest.entryId, seq: ++stitcherTargetSeq } : null);
     requestedWorldBook.value = null;
@@ -1090,11 +1115,24 @@ function WorldsPage() {
 
   const openWorldPick = (name: string) => {
     setSelectedWorld(name);
-    if (!desktopLibSplit) setMobileDetailName(name);
+    if (!desktopLibSplit) setDetailName(name);
+    else pageRef.current?.querySelector('.stm-lib-right')?.scrollIntoView({ block: 'start' });
   };
 
   // 紧凑「全局世界书」卡：内联 + 添加（全屏大选择器）、已启用全局胶囊（带 × 快删）、底部收纳「自动导入卡里的世界书」开关（消灭独立设置卡）
-  const globalWorldCard = !org && (
+  const currentBooks = [...new Set([...scopes.character, ...scopes.chat, ...scopes.persona, ...scopes.global])]
+    .filter(name => names.includes(name) && !globalBooks.includes(name));
+  const globalWorldCard = !org && <>
+    {currentBooks.map(name => (
+      <section key={name} data-stn-part="card" class="stm-flat-card stm-global-strip">
+        <div class="stm-global-strip-main">
+          <div class="stm-global-strip-meta">当前关联世界书</div>
+          <div class="stm-global-strip-name">{name}</div>
+        </div>
+        <ExportOne kind="world" name={name} />
+        <button type="button" class="stn-btn stn-btn-small" onClick={() => setDetailName(name)}>详情</button>
+      </section>
+    ))}
     <section data-stn-part="card" class="stm-flat-card stm-gw-card">
       <div class="stm-lib-card-head">
         <div class="stm-lib-card-title-wrap">
@@ -1109,9 +1147,10 @@ function WorldsPage() {
         <div class="stm-bound-pills">
           {globalBooks.map((w) => (
             <span key={w} class="stm-bound-pill">
-              <button type="button" class="stm-bound-pill-name" onClick={() => openWorldPick(w)}>
+              <button type="button" class="stm-bound-pill-name" onClick={() => setDetailName(w)}>
                 {w}
               </button>
+              <ExportOne kind="world" name={w} />
               <button
                 type="button"
                 class="stm-bound-pill-x"
@@ -1148,7 +1187,7 @@ function WorldsPage() {
       </div>
       <FullScreenGlobalWorldPicker open={globalPickerOpen} onClose={() => setGlobalPickerOpen(false)} />
     </section>
-  );
+  </>;
 
   const worldFolderList = (
     <LazyFolderList
@@ -1231,23 +1270,25 @@ function WorldsPage() {
           <WorldScanEngineCard />
           {globalWorldCard}
           {worldFolderList}
-          <BottomSheetDrawer
-            open={Boolean(mobileDetailName)}
-            title={mobileDetailName ?? '世界书详情'}
-            onClose={() => setMobileDetailName(null)}
-          >
-            {mobileDetailName && (
-              <WorldDetail
-                key={mobileDetailName}
-                name={mobileDetailName}
-                onDeleted={() => {
-                  setMobileDetailName(null);
-                  setSelectedWorld(null);
-                }}
-              />
-            )}
-          </BottomSheetDrawer>
         </div>
+      )}
+      {tabMode === 'library' && !org && (
+        <BottomSheetDrawer
+          open={Boolean(detailName)}
+          title={detailName ?? '世界书详情'}
+          onClose={() => setDetailName(null)}
+        >
+          {detailName && (
+            <WorldDetail
+              key={detailName}
+              name={detailName}
+              onDeleted={() => {
+                setDetailName(null);
+                setSelectedWorld(null);
+              }}
+            />
+          )}
+        </BottomSheetDrawer>
       )}
     </div>
   );
@@ -1324,7 +1365,8 @@ function WorldDetail({
             去工作台编辑
           </button>
         }
-        secondaryAction={
+        secondaryAction={<>
+          <ExportOne kind="world" name={name} />
           <button
             type="button"
             class="stn-btn stn-btn-small"
@@ -1333,7 +1375,7 @@ function WorldDetail({
           >
             {on ? '取消全局' : '设为全局'}
           </button>
-        }
+        </>}
         overflowItems={overflowItems}
       />
       <BoundCards

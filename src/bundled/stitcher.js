@@ -4,6 +4,7 @@ import { splitWorldKeys } from '../core/worldbookKeys';
 import { bindSearchInput } from '../core/searchInput';
 import { applyPresetSwitches, capturePresetSwitches, presetSwitchProfileKey } from '../core/presetSwitchProfiles';
 import { activateChatPreset } from '../st/presetSwitch';
+import { saveSingleBlob } from '../st/saveFile';
 import { confirmText } from '../st/st';
 import { syncWorldInfoSelectElement } from '../st/worldInfoGlobal';
 import './stitcher.css';
@@ -912,6 +913,11 @@ async function uploadAutoBackupBeforeDelete(kind, name, dataObj) {
   } catch (_e) {}
   downloadJsonFile(`${sanitizeFileStem(name, kind)}_删除前自动备份.json`, dataObj);
   return '本地下载备份';
+}
+
+async function exportDraftJson(name, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  await saveSingleBlob(blob, `${sanitizeFileStem(name)}.json`, 'json');
 }
 
 function downloadJsonFile(fileName, dataObj) {
@@ -10170,6 +10176,7 @@ function renderManageResourceActions(domain, { isHost, dirty, historyCount, hasD
     <div data-stn-part="tools" class="st-ps-flat-actions">
       ${renderManageAction(`add-draft-${kind}-item`, 'plus', '新条目', '', 'is-accent')}
       ${renderManageAction('import-host-resource', 'file-import', '导入', `data-expect="${domain}"`)}
+      ${renderManageAction(`download-stitched-${kind}`, 'download', '导出', hasDraft ? '' : 'disabled')}
       ${showProfiles
         ? renderManageAction('preset-switch-profiles', 'sliders', '开关方案', state.isSavingPreset ? 'disabled' : '')
         : renderManageAction('refresh-host-lists', 'rotate', '刷新')}
@@ -10185,7 +10192,6 @@ function renderManageResourceActions(domain, { isHost, dirty, historyCount, hasD
       </button>
       ${renderManagePopover('resource', `${noun}操作`, 'ellipsis', [
         showProfiles ? renderManageAction('refresh-host-lists', 'rotate', '刷新') : '',
-        renderManageAction(`download-stitched-${kind}`, 'download', `导出${noun}`, hasDraft ? '' : 'disabled', 'st-ps-mobile-only-menu-item'),
         blank ? '' : renderManageAction(`execute-${kind}-stitch`, 'copy', `另存${noun}`, `data-save-mode="save_as" data-manage-save ${dirty ? '' : 'disabled'}`, 'st-ps-mobile-only-menu-item'),
         '<hr class="st-ps-mobile-only-menu-item">',
         renderManageAction(`rename-host-${kind}`, 'pen', `重命名${noun}`, isHost ? '' : 'disabled'),
@@ -13006,11 +13012,11 @@ async function commitPresetDraftSave({
       : prevBaseName;
 
   if (downloadOnly) {
-    const liveBase =
-      (await resolveFreshBasePresetBeforeSave(prevBaseName, state.presetDraft)) ||
-      state.presetDraft.baseSnapshot;
-    const exportPayload = mergeStitchedDraftOntoLatestBase(liveBase, state.presetDraft);
-    downloadJsonFile(`${desiredName}.json`, exportPayload);
+    const draft = state.presetDraft;
+    const liveBase = (await resolveFreshBasePresetBeforeSave(prevBaseName, draft)) || draft.baseSnapshot;
+    if (state.presetDraft !== draft || state.presetTargetName !== prevBaseName) return;
+    const { proxy_password, custom_include_headers, ...exportPayload } = mergeStitchedDraftOntoLatestBase(liveBase, draft);
+    await exportDraftJson(desiredName, exportPayload);
     renderWorkbenchModal();
     return;
   }
@@ -13164,7 +13170,7 @@ async function performWbDraftSave({
   const finalWorld = ensureValidWorldbookObject(deepClone(state.wbDraft.data));
 
   if (downloadOnly) {
-    downloadJsonFile(`${desiredName}.json`, finalWorld);
+    await exportDraftJson(desiredName, finalWorld);
     return;
   }
 
