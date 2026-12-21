@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.7.13-test.420.js",
-  "css": "dist/style-3.7.13-test.420.css",
+  "js": "dist/entry-3.7.13-test.421.js",
+  "css": "dist/style-3.7.13-test.421.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.7.13-test.420",
+  "version": "3.7.13-test.421",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "修复关闭三栏后快捷回复重复显示的问题。启用输入与快捷回复后，按「在输入框上方显示快捷回复」开关决定是否收纳，保留单独设置的符号栏。"
+  "stn_whats_new": "本地排查版。扩展设置和星港常规设置会显示本页最近开启三栏的来源。改过布局后，更新刷新前先等待酒馆保存。"
 }

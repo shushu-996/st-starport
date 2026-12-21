@@ -135,10 +135,31 @@ export async function updateExtension(id: string): Promise<{ ok: true; upToDate:
   }
 }
 
+// Only a layout changed in this page needs an extra save before reload.
+// Checking for updates and opening native drawers must never write settings.
+let layoutRevision = 0;
+export function noteLayoutChange(): void { layoutRevision++; }
+
 /** 刷新页面后新版本才生效：问一句要不要现在刷新。 */
 export async function askReload(): Promise<void> {
-  if (await confirmText(`${APP_NAME}更新已安装`, '刷新页面后即可启用最新版本。现在刷新吗？', '立即刷新', '稍后')) location.reload();
-  else toast('info', '下次刷新页面时将自动启用新版本。', APP_NAME);
+  if (!await confirmText(`${APP_NAME}更新已安装`, '刷新页面后即可启用最新版本。现在刷新吗？', '立即刷新', '稍后')) {
+    toast('info', '下次刷新页面时将自动启用新版本。', APP_NAME);
+    return;
+  }
+  const revision = layoutRevision;
+  if (revision) {
+    try {
+      await flushSettingsNow('confirmed');
+    } catch {
+      toast('warning', '更新已安装，酒馆未确认保存界面设置。请保存后再刷新。', APP_NAME);
+      return;
+    }
+    if (layoutRevision !== revision) {
+      toast('info', '界面设置刚刚发生变化，请待保存后手动刷新。', APP_NAME);
+      return;
+    }
+  }
+  location.reload();
 }
 
 let updating = false;

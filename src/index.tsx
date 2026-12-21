@@ -74,7 +74,7 @@ import { CompassHost } from './shell/CompassHost';
 import { compass, dismissCompass, initCompass } from './shell/compassSettings';
 import { installStorePolicy } from './look/installStorePolicy';
 import { backCurrent, currentStack } from './ui/current/navigation';
-import { Shell, preloadHomeGallery, leaveShelfForLoadedChat, homeActive, navOpen, setNavOpen, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
+import { Shell, preloadHomeGallery, leaveShelfForLoadedChat, homeActive, navOpen, setNavOpen, initShellState, leaveShell, setShellEnabled, shellOn, shellActivation } from './shell/Shell';
 import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from './shell/nativeMode';
 import { installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
 import { readGlobalWorldNames, syncWorldInfoSelectElement } from './st/worldInfoGlobal';
@@ -269,7 +269,7 @@ function addMenuButton(): boolean {
   shell.addEventListener('click', () => {
     dismissBlockingHostOverlays();
     if (shellOn.value) void leaveShell();
-    else setShellEnabled(true);
+    else setShellEnabled(true, '魔法棒菜单');
   });
   menu.append(item, paint, shell);
   return true;
@@ -392,7 +392,14 @@ function addSettingsDrawer(): boolean {
   };
   const lookCb = bind('stn_look_switch', () => lookOn.value, (v) => { if (v) void useBuiltInLook(); else setLook(false); });
   lookOn.subscribe((v) => { lookCb.checked = v; });
-  const shellCb = bind('stn_shell_switch', () => shellOn.value, (v) => setShellEnabled(v));
+  const shellCb = bind('stn_shell_switch', () => shellOn.value, (v) => setShellEnabled(v, '扩展设置'));
+  const lastActivation = document.createElement('small');
+  lastActivation.id = 'stn_shell_activation';
+  shellCb.closest('label')?.querySelector('.stn-check-text')?.append(lastActivation);
+  shellActivation.subscribe(source => {
+    lastActivation.hidden = !source;
+    lastActivation.textContent = source ? '本页最近开启三栏的来源 · ' + source : '';
+  });
   shellOn.subscribe((v) => { shellCb.checked = v; lookCb.closest('label')?.toggleAttribute('hidden', !v); });
   const nativeCb = bind('stn_native_drawers', () => nativeDrawersOn.value, (v) => setNativeDrawersEnabled(v));
   nativeDrawersOn.subscribe((v) => { nativeCb.checked = v; });
@@ -583,7 +590,7 @@ function addSlashCommand(): void {
   const c = ctx();
   const handle = (_args: unknown, tab: string) => {
     const arg = String(tab ?? '').trim();
-    if (arg === 'shell') { setShellEnabled(!shellOn.value); return ''; }
+    if (arg === 'shell') { setShellEnabled(!shellOn.value, '斜杠命令'); return ''; }
     if (arg === 'nai') { void openNaiInspector(); return ''; }
     if (arg === 'paint' || arg === 'draw' || arg === 'starpaint' || arg === 'xinghui') { openStarPaint(); return ''; }
     if (arg === 'memory' || arg === 'starmem' || arg === 'xingyi') { openStarMemory(); return ''; }
@@ -744,7 +751,7 @@ async function init(): Promise<void> {
   );
 
   // Debug handle & public gallery compatibility bridge (e.g. ST-Bai-Discord-Gallery & private edition slot)
-  const debugApi = { captures, openPanel, openView, openGlobal, openStarPaint, openStarMemory, openStarOrbit, openStarWriter, openFloorCatalog, setShellEnabled, reloadChatSafe };
+  const debugApi = { captures, openPanel, openView, openGlobal, openStarPaint, openStarMemory, openStarOrbit, openStarWriter, openFloorCatalog, setShellEnabled: (on: boolean) => setShellEnabled(on, '外部接口'), reloadChatSafe };
   const starMapBridge = {
     openConnections() {
       requestedModelsTab.value = 'connections';

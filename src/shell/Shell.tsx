@@ -16,7 +16,7 @@ import { installMobileViewportGuard, observeViewportWidth, scheduleAfterKeyboard
 import { matchSearch } from '../core/text';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Menu } from '../ui/Menu';
-import { askUpdate, checkForUpdate, checkingUpdate, installedVersion, newVersion } from '../tools/update';
+import { askUpdate, checkForUpdate, checkingUpdate, installedVersion, newVersion, noteLayoutChange } from '../tools/update';
 import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME, WRITER_NAME } from '../core/name';
 import { ctx, currentCharacter, peekSettings, saveSettings, settings, confirmText, toast } from '../st/st';
 import { openPanel, panelOpen } from '../ui/Panel';
@@ -86,7 +86,7 @@ const earlyGallery = signal<typeof import('./Home')['default'] | null>(null);
 // Begin alongside the host imports. If it arrives after the shell, show it
 // immediately. The regular lazy loader still handles failures and retries.
 export function preloadHomeGallery() {
-  if (!window.SillyTavern || !peekSettings().shellEnabled || inChat()) return;
+  if (!window.SillyTavern || peekSettings().shellEnabled !== true || inChat()) return;
   void loadHomeGallery().then(m => { earlyGallery.value = m.default; }, () => {});
 }
 
@@ -151,7 +151,16 @@ function applyBodyClasses(): void {
   shellActive.value = shellOn.value;
 }
 
-export function setShellEnabled(on: boolean): void {
+// Local test build: identify the activation path without logging chat data
+// or hooking any of the host's drawer events.
+type ShellSource = '扩展设置' | '星港常规设置' | '魔法棒菜单' | '斜杠命令' | '外部接口';
+export const shellActivation = signal('');
+export function setShellEnabled(on: boolean, source: ShellSource = '外部接口'): void {
+  if (typeof on !== 'boolean') return;
+  if (on !== shellOn.peek()) {
+    noteLayoutChange();
+    if (on) shellActivation.value = source;
+  }
   shellOn.value = on;
   settings().shellEnabled = on;
   saveSettings();
@@ -1050,7 +1059,9 @@ function keepPageInPlace(): void {
 
 export function initShellState(): void {
   installMobileViewportGuard();
-  shellOn.value = settings().shellEnabled;
+  const savedLayout = settings().shellEnabled === true;
+  shellActivation.value = savedLayout ? '启动时读取已保存的设置' : '';
+  shellOn.value = savedLayout;
   keepPageInPlace();
   leftCollapsed.value = getCompatStorage(COLLAPSE_KEY) === '1';
   applyBodyClasses();

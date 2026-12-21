@@ -9,7 +9,7 @@ import { hostWindow, virtualChat } from '../../tools/hostPerf';
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_THINK_TAGS, parseThinkTags, prefixTag } from '../../core/think';
-import { shellOn, setShellEnabled } from '../../shell/Shell';
+import { shellOn, shellActivation, setShellEnabled } from '../../shell/Shell';
 import { nativeDrawersOn, setNativeDrawersEnabled } from '../../shell/nativeMode';
 import { compass, setCompassEnabled } from '../../shell/compassSettings';
 import { ctx, scheduleReloadChatSafe, saveSettings, settings, toast, type Any } from '../../st/st';
@@ -210,9 +210,9 @@ export function GeneralSettingsPage({
             )}
             <CheckRow
               label="三栏界面"
-              detail="关闭后还原酒馆顶栏、输入栏和楼层布局。可从魔法棒继续打开星港工具。"
+              detail={<>关闭后还原酒馆顶栏、输入栏和楼层布局。可从魔法棒继续打开星港工具。{shellActivation.value && <><br/>本页最近开启三栏的来源 · {shellActivation.value}</>}</>}
               checked={shellOn.value}
-              onChange={setShellEnabled}
+              onChange={on => setShellEnabled(on, '星港常规设置')}
             />
             <label class="stn-field">
               <span class="stn-field-label">快捷入口打开方式</span>
