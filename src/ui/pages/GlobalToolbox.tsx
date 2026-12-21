@@ -3197,13 +3197,11 @@ function GlobalTabsAllDrawer({
 
 export function GlobalTabs({
   vertical,
-  trailing,
   hideAllTrigger = false,
   drawerOpen: controlledDrawerOpen,
   onDrawerOpenChange,
 }: {
   vertical?: boolean;
-  trailing?: ComponentChildren;
   hideAllTrigger?: boolean;
   drawerOpen?: boolean;
   onDrawerOpenChange?: (open: boolean) => void;
@@ -3238,8 +3236,10 @@ export function GlobalTabs({
   // 仅在切换页签或常驻列表内容真正变化时把当前项滚入视野；严禁依赖每次新建的 pinnedTabs 数组引用，否则滑动触发 setFade 重渲染后会瞬间弹回原点
   useEffect(() => {
     const activeEl = trackRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    activeEl?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: vertical ? 'instant' : 'smooth' });
-  }, [cur, vertical, pinnedKey]);
+    // In the narrow dock a visible tab should stay under the finger.
+    // The sheet has its own centered navigation and separate module picker.
+    activeEl?.scrollIntoView({ block: 'nearest', inline: vertical || hideAllTrigger ? 'center' : 'nearest', behavior: vertical ? 'instant' : 'smooth' });
+  }, [cur, vertical, hideAllTrigger, pinnedKey]);
 
   useEffect(() => {
     if (vertical) return;
@@ -3397,23 +3397,20 @@ export function GlobalTabs({
             ))}
           </div>
         </div>
-        {(!hideAllTrigger || trailing) && (
+        {!hideAllTrigger && (
           <div class="stm-gtabs-trail">
-            {!hideAllTrigger && (
-              <button
-                type="button"
-                class={`stm-gtab-all-btn ${drawerOpen || !isPinnedActive ? 'is-open' : ''}`}
-                aria-label={isPinnedActive ? '全部模块' : `全部模块，当前：${GLOBAL_TAB_LABELS[cur]}`}
-                aria-expanded={drawerOpen}
-                aria-haspopup="dialog"
-                title="查看全部模块、搜索或自定义顶栏页签"
-                onClick={() => setDrawerOpen((v) => !v)}
-              >
-                <GridFourIcon />
-                <span>{!isPinnedActive ? GLOBAL_TAB_LABELS[cur] : '全部'}</span>
-              </button>
-            )}
-            {trailing}
+            <button
+              type="button"
+              class={`stm-gtab-all-btn ${drawerOpen || !isPinnedActive ? 'is-open' : ''}`}
+              aria-label={isPinnedActive ? '全部模块' : `全部模块，当前：${GLOBAL_TAB_LABELS[cur]}`}
+              aria-expanded={drawerOpen}
+              aria-haspopup="dialog"
+              title="查看全部模块、搜索或自定义顶栏页签"
+              onClick={() => setDrawerOpen((v) => !v)}
+            >
+              <GridFourIcon />
+              <span>{!isPinnedActive ? GLOBAL_TAB_LABELS[cur] : '全部'}</span>
+            </button>
           </div>
         )}
       </div>

@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.7.15-test.423.js",
-  "css": "dist/style-3.7.15-test.423.css",
+  "js": "dist/entry-3.7.15-test.424.js",
+  "css": "dist/style-3.7.15-test.424.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.7.15-test.423",
+  "version": "3.7.15-test.424",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "同步正式版 3.7.15，保留测试主题和 .422 通过验证的独立功能修复。三栏开启来源仍在常规设置的「界面诊断」内，默认折叠。"
+  "stn_whats_new": "原版界面的星航台将导入文件移到标题旁，改用图标。页签栏留出更多空间，点击已完整显示的页签不再强制居中。"
 }

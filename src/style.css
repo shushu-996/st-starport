@@ -900,12 +900,13 @@ button.stn-navrow-main::after { content: ""; position: absolute; inset: 0; }
 .stn-avstack-more { display: grid; place-items: center; background: var(--g3); color: var(--t2); font-size: 10px; font-weight: 600; }
 
 /* 快速导入：标题栏的「导入」，以及把文件拖进来时的提示 */
-.stn-import-btn { flex: none; margin-right: 6px; }
-.stn-import-btn i { margin-right: 4px; font-size: 11px; }
+.stn-dock-titlebar .stn-titlebar-text:has(> .stn-import-btn) {
+  display: flex; align-items: center; gap: 4px; min-width: 0;
+}
+.stn-dock-titlebar .stn-import-btn { flex: none; }
 .stn-dock-global { position: relative; min-height: 100%; min-width: 0; max-width: 100%; overflow-x: hidden; }
 .stn-dock-subtabs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .stn-dock-subtabs .stn-sheet-tabs button { white-space: nowrap; }
-.stn-dock-subtabs .stn-import-btn { margin-left: auto; margin-right: 0; }
 .stn-drop-hint {
   position: absolute; inset: 8px; z-index: 20;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
@@ -3005,9 +3006,10 @@ html.stn-look:is(.stn-look-warm, .stn-look-twilight, .stn-look-warmblack) :is(.s
   gap: 6px;
 }
 
-.stm-gtabs-trail .stn-import-btn {
-  margin: 0;
-}
+/* Reserve the faded edge only when there are more tabs to the right. */
+.stn-dock-subtabs .stm-gtabs-scroll-wrap:not([data-fade-right])::after { content: none; }
+.stn-dock-subtabs .stm-gtabs-track { scroll-padding-inline-end: 18px; }
+.stn-dock-subtabs .stm-gtab-item { padding-inline: 6px; }
 
 .stm-gtab-all-btn {
   height: 28px;

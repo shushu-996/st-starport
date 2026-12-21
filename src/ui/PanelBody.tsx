@@ -7,7 +7,7 @@ import { VibeSection } from './pages/VibeSection';
 import { GreetingsView } from './pages/GreetingsView';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from './LazyMount';
 import { ActionFeedback } from './common';
-import { DropHint, ImportButton, useDropImport } from './quickImport';
+import { DropHint, useDropImport } from './quickImport';
 
 const loadStarMemoryPage = () => import('./pages/StarMemoryPage');
 
@@ -35,12 +35,12 @@ import { backCurrent, openCardLocal, openCurrent, type CurrentPage } from './cur
 import { CardLocalNav } from './pages/CardLocalNav';
 import { sheetOpen, voiceStudioTab, type ViewId } from './views';
 
-/** 全局工具箱 inside the dock (phones / no shell): sub-tabs + 导入, and drop-to-import. */
+/** 全局工具箱 inside the dock (phones / no shell): module tabs and drop-to-import. */
 function DockGlobal() {
   const drop = useDropImport();
   return (
     <div class="stn-dock-global" {...drop.handlers}>
-      <div class="stn-dock-subtabs"><GlobalTabs trailing={<ImportButton />} /></div>
+      <div class="stn-dock-subtabs"><GlobalTabs /></div>
       <GlobalToolbox />
       {drop.dragging !== null && <DropHint count={drop.dragging} />}
     </div>

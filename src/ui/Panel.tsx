@@ -14,6 +14,7 @@ import { HubMastheadSwitcher } from './HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from './LazyMount';
 import { ActionFeedback } from './common';
 import { TitleBar } from './TitleBar';
+import { ImportButton } from './quickImport';
 import { useStudioMobile } from './useStudioMobile';
 import { openFloorCatalog } from './FloorCatalogDialog';
 import { detailStack, globalTab, shellActive, type ViewId } from './views';
@@ -232,9 +233,11 @@ export function Panel() {
         class={page ? "stn-dock-titlebar" : "stn-dock-titlebar stm-workspace-head"}
         inkIcons={journalRoot}
         icon={page || journalRoot ? undefined : 'fa-compass'}
-        title={page ? currentTitle(page) :
+        title={page ? currentTitle(page) : <>
           <HubMastheadSwitcher current={global ? 'hub' : 'chat'} subLabel={global ? '星航台' : '当前对话'}
-            compactLabel showCharAvatar={!global && !journalRoot} onDiagnostics={global ? undefined : () => { void exportDiagnostics(); }} />}
+            compactLabel showCharAvatar={!global && !journalRoot} onDiagnostics={global ? undefined : () => { void exportDiagnostics(); }} />
+          {global && <ImportButton />}
+        </>}
         onBack={page ? backCurrent : journalRoot ? closePanel : undefined}
         onClose={page ? () => chooseTab('card') : closePanel}
         closeLabel={page ? '回到本卡' : '关闭右栏'}
