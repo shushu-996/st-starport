@@ -12,10 +12,8 @@ import { ctx } from '../st/st';
 import { currentPresetName } from '../tools/cards/cards';
 import { activeConnection } from '../tools/model';
 import { openGlobal, openStarPortWardrobe, openStarPortWorldbook, type GlobalTab } from '../ui/views';
-import { effect } from '@preact/signals';
 import { currentPersona } from '../st/personas';
-import { shellOn } from './Shell';
-import { drawerByKey, mountDrawerHeader, openDrawers, sheetNoteElement, type DrawerKey } from './drawers';
+import { drawerByKey, openDrawers, sheetNoteElement, type DrawerKey } from './drawers';
 
 interface JumpSpec {
   tab: GlobalTab;
@@ -69,24 +67,28 @@ const DRAWER_JUMPS: Partial<Record<DrawerKey, JumpSpec>> = {
   },
 };
 
-function injectJumpButtons(personaHead?: HTMLElement): void {
+function openCurrentWardrobe(panel: HTMLElement | null): void {
+  const id = currentPersona() || panel?.querySelector<HTMLElement>('#user_avatar_block .avatar-container.selected[data-avatar-id]')?.dataset.avatarId;
+  openStarPortWardrobe(id || undefined);
+}
+
+function injectJumpButtons(): void {
   for (const [key, spec] of Object.entries(DRAWER_JUMPS) as [DrawerKey, JumpSpec][]) {
     const d = drawerByKey[key];
     const panel = d ? document.getElementById(d.id) : null;
     const head = panel?.querySelector<HTMLElement>(':scope > .stn-sheet-head');
-    if (key === 'persona' && head !== personaHead) continue;
     if (!head || head.querySelector(':scope > .stm-drawer-jump')) continue;
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'stm-drawer-jump';
+    if (key === 'persona') btn.classList.add('stn-btn', 'stn-btn-small');
     btn.title = spec.title;
     btn.innerHTML = `<i class="fa-solid ${spec.icon} fa-fw" aria-hidden="true"></i><span>${spec.label}</span><i class="fa-solid fa-arrow-up-right-from-square stm-drawer-jump-arr" aria-hidden="true"></i>`;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (key === 'persona') {
-        const id = currentPersona() || panel?.querySelector<HTMLElement>('#user_avatar_block .avatar-container.selected[data-avatar-id]')?.dataset.avatarId;
-        openStarPortWardrobe(id || undefined);
+        openCurrentWardrobe(panel);
         return;
       }
       if (key === 'worldinfo') {
@@ -305,14 +307,6 @@ export function installDrawerPolish(): void {
   };
 
   setup();
-
-  effect(() => {
-    if (!shellOn.value) return;
-    const head = mountDrawerHeader(drawerByKey.persona);
-    if (!head) return;
-    injectJumpButtons(head);
-    return () => head.remove();
-  });
 
   let prevExtOpen = false;
   openDrawers.subscribe((open) => {

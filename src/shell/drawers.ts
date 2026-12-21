@@ -137,25 +137,18 @@ export function drawerButtonHandlers(key: DrawerKey): { onPointerDown: () => voi
 
 // ------------------------------------------------ title bar + close ---
 
-/** Give every managed drawer a sticky title bar with a × (hidden by CSS when the shell is off). */
+/** 人设抽屉在两种布局下共用一个标题栏，其他抽屉仅在三栏模式显示。 */
 function injectHeaders(): void {
   for (const d of DRAWERS) {
-    // 原生模式下连隐藏标题栏也不插入，以免影响主题的 :first-child 选择器。
-    if (d.key === 'persona') continue;
-    mountDrawerHeader(d);
+    const node = el(d);
+    if (!node || node.querySelector(':scope > .stn-sheet-head')) continue;
+    const { bar: head } = titleBarElement(d.icon, d.label, () => closeDrawer(d.key), 'stn-sheet-head');
+    // 标题栏里的一句说明（比如这张卡已经加载了哪些世界书），在标题和 ✕ 之间
+    const note = document.createElement('span');
+    note.className = 'stn-sheet-note';
+    head.insertBefore(note, head.querySelector('.stn-titlebar-x'));
+    node.prepend(head);
   }
-}
-
-export function mountDrawerHeader(d: DrawerDef): HTMLElement | undefined {
-  const node = el(d);
-  if (!node || node.querySelector(':scope > .stn-sheet-head')) return;
-  const { bar: head } = titleBarElement(d.icon, d.label, () => closeDrawer(d.key), 'stn-sheet-head');
-  // 标题栏里的一句说明（比如这张卡已经加载了哪些世界书），在标题和 ✕ 之间
-  const note = document.createElement('span');
-  note.className = 'stn-sheet-note';
-  head.insertBefore(note, head.querySelector('.stn-titlebar-x'));
-  node.prepend(head);
-  return head;
 }
 
 /**

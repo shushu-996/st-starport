@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.411.js",
-  "css": "dist/style-3.6.0-test.411.css",
+  "js": "dist/entry-3.6.0-test.413.js",
+  "css": "dist/style-3.6.0-test.413.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.411",
+  "version": "3.6.0-test.413",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "恢复酒馆原生人设列表、编辑区和分页。星港工具集中在人设衣柜，三栏模式可从标题栏直达当前人设。"
+  "stn_whats_new": "无论是否开启三栏，都能从星港标题栏的「人设衣柜」直达当前人设。原生工具栏、列表和编辑区保持不变。"
 }

@@ -14,6 +14,24 @@
 
 .stn-left, .stn-nav { display: none; }
 .stn-sheet-head { display: none; }
+/* 复用星港标题栏和公共按钮，只让人设入口在关闭三栏时继续显示。 */
+body:not(.stn-shell) #PersonaManagement > .stn-sheet-head {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  gap: var(--stnd-s-2, 8px);
+  padding-inline: 0;
+}
+body:not(.stn-shell) #PersonaManagement > .stn-sheet-head .stm-drawer-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 32px;
+  white-space: nowrap;
+  color: var(--SmartThemeBodyColor, inherit);
+}
 /* 魔法棒菜单：原版界面里显示「打开星航三栏界面」，三栏界面里显示「关闭星航三栏界面」 */
 body.stn-shell :is(#stm_shell_button, #stn_shell_button) .stn-wand-open,
 body:not(.stn-shell) :is(#stm_shell_button, #stn_shell_button) .stn-wand-close { display: none; }
