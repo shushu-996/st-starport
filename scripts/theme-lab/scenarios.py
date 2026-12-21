@@ -10,7 +10,7 @@ MEMORY = ('mem-empty mem-start mem-people mem-find mem-knowing mem-tree mem-jump
           'mem-manage mem-dream mem-exclude mem-config mem-model mem-advanced mem-prompts mem-filter '
           'mem-position mem-preview mem-inject mem-recall mem-guide mem-wizard mem-placement mem-dock '
           'mem-save-as mem-budget mem-clock mem-algorithm mem-repair mem-search').split()
-STUDIO={'plugin-workbench':'plugins','plugin-settings':'plugins','plugin-detail':'plugins','api-remember':'models','api-same':'models','api-current':'models','api-pick':'models','api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models','api-mvu':'models','thought':'looks','thought-library':'looks','thought-select':'looks',
+STUDIO={'plugin-translate':'plugins','plugin-workbench':'plugins','plugin-settings':'plugins','plugin-detail':'plugins','api-remember':'models','api-same':'models','api-current':'models','api-pick':'models','api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models','api-mvu':'models','thought':'looks','thought-library':'looks','thought-select':'looks',
         'voice-system':'voice','voice-model':'voice','paint-library':'illust','paint-model':'illust','voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
         'font-library':'looks','typography':'looks','custom-css':'looks','theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex','regex-presets':'regex','regex-cards':'regex'}
 WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'worlds','world-select':'worlds'}
@@ -153,6 +153,26 @@ def studio_scene(tab,page):
                 tab.locator('.stm-ft-library').evaluate("e=>e.scrollIntoView({block:'start'})")
         if page=='thought-select':
             tab.locator('select[aria-label=搭配头像]').click()
+    elif page=='plugin-translate':
+        tab.get_by_text('其他设置',exact=True).first.click()
+        tab.get_by_role('button',name='聊天翻译',exact=True).click()
+        slot=tab.locator('.stm-plugin-slot')
+        slot.locator('#translation_auto_mode').wait_for()
+        assert not slot.locator('.inline-drawer-header:visible').count()
+        assert slot.evaluate('''e=>{
+          const mode=e.querySelector('#translation_auto_mode'), label=e.querySelector('[for=translation_provider]');
+          return mode.getBoundingClientRect().bottom<=label.getBoundingClientRect().top && e.scrollWidth<=e.clientWidth+1;
+        }''')
+        slot.locator('#translation_provider').click()
+        picker=tab.locator('dialog.stn-choice-dialog[open]')
+        picker.get_by_text('DeepL',exact=True).click()
+        slot.locator('#translate_key_button').wait_for()
+        assert tab.evaluate('window.demoProviderChanges===1')
+        assert slot.locator('#deepl_api_endpoint').is_visible()
+        slot.locator('#translation_provider').click()
+        picker.get_by_text('Google',exact=True).click()
+        assert tab.evaluate('window.demoProviderChanges===2')
+        assert not slot.locator('#translate_key_button').is_visible()
     elif page in ('plugin-settings','plugin-detail','plugin-workbench'):
         assert not tab.get_by_role('tab', name='扩展功能设置').count()
         assert not tab.locator('.stm-ext-settings-host').count()
@@ -286,7 +306,7 @@ def show_scene(tab,page,host):
           // these two disposable drawers to test host event ownership.
           document.querySelectorAll('#top-settings-holder select:not([multiple])').forEach(e=>e.inert=false);
         }""")
-    if page in ('plugin-settings','plugin-detail','plugin-workbench'):
+    if page in ('plugin-translate','plugin-settings','plugin-detail','plugin-workbench'):
         tab.evaluate("""luker=>{
           const host=document.createElement('div'); host.id='demo-native'; host.hidden=true;
           const drawer=(name,body)=>`<div class="inline-drawer"><div class="inline-drawer-header inline-drawer-toggle"
@@ -295,6 +315,28 @@ def show_scene(tab,page,host):
             ${drawer('角色表情','<label><input type="checkbox" id="demo-expression">启用角色表情</label>')}</div>
             ${drawer('图像生成','选择生成方式')}</div><div id="extensions_settings2"><div id="stm_settings">
             ${drawer('星港','<label id="demo-self">星港设置</label>')}</div></div>`;
+          const tr=document.createElement('div');
+          tr.className='extension_container';tr.id='translation_container';
+          tr.innerHTML=`<div class="translation_settings">${drawer('聊天翻译',`
+            ${luker?'<div class="luker-bsum is-active" style="border:1px solid gray"><div class="luker-bsum-rows"><div class="luker-bsum-row"><span class="luker-bsum-role">自动模式</span><div class="luker-bsum-text">仅保留手动翻译按钮和 /translate。</div></div><div class="luker-bsum-row"><span class="luker-bsum-role">提供者</span><div class="luker-bsum-text">通过 <button class="luker-bsum-tok">Google</button> 进行翻译。</div></div></div></div>':''}
+            <label class="checkbox_label" for="translation_auto_mode">自动模式</label>
+            <select id="translation_auto_mode"><option>没有任何</option><option>翻译回复</option></select>
+            <label for="translation_provider">提供者</label>
+            <div class="flex-container flexnowrap gap5px">
+              <select id="translation_provider" class="text_pole flex2"><option>Google</option><option>DeepL</option></select>
+              <select id="deepl_api_endpoint" style="display:none"><option>Free</option></select>
+              <div class="menu_button" id="translate_key_button" style="display:none">密钥</div>
+            </div>
+            <label for="translation_target_language">目标语言</label>
+            <select id="translation_target_language"><option>Chinese (Simplified)</option><option>English</option></select>
+            <div id="translation_clear" class="menu_button"><i class="fa-solid fa-trash-can"></i>清空设置</div>
+          `)}</div>`;
+          tr.querySelector('.inline-drawer-header').insertAdjacentHTML('beforeend','<div class="inline-drawer-icon fa-solid fa-circle-chevron-down" role="button"></div>');
+          tr.querySelector('#translation_provider').onchange=e=>{
+            window.demoProviderChanges=(window.demoProviderChanges||0)+1;
+            for(const el of tr.querySelectorAll('#deepl_api_endpoint,#translate_key_button'))el.style.display=e.target.value==='DeepL'?'':'none';
+          };
+          host.querySelector('#extensions_settings2').append(tr);
           document.body.append(host);
           window.demoLuker=luker;
           window.demoInspector=window.demoWorkbench=window.demoDelegated=0;

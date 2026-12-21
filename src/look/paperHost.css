@@ -268,3 +268,96 @@
    & .stm-catalog-star.on{color:var(--page-accent)!important}
   }
  }
+
+/* Only the mounted extension borrows StarPort's tokens. The original DOM, event
+   handlers and host-controlled display/disabled states stay with the extension. */
+.stm-plugin-slot :is(#extensions_settings,#extensions_settings2) [data-stm-plugin-path="target"] {
+  --plugin-ink: var(--page-ui-ink,var(--page-ink,var(--t1)));
+  --plugin-muted: var(--page-ui-sub,var(--page-sub,var(--t2)));
+  --plugin-rule: var(--page-rule,var(--hair));
+  --plugin-accent: var(--page-accent,var(--stnd-accent));
+  --plugin-font: var(--page-type,var(--stnd-font,system-ui));
+  --plugin-field: var(--page-ui-field,var(--page-control,var(--g2)));
+  --plugin-radius: var(--page-ui-radius,var(--stnd-r-s,6px));
+  font-family: var(--plugin-font);
+  font-size: var(--page-menu,inherit);
+  color: var(--plugin-ink);
+  text-shadow: none;
+
+  & > .inline-drawer-content {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 8px 0 0;
+  }
+  & .inline-drawer-header:not([data-stn-native],[data-stn-native] *) {
+    background: transparent !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--plugin-rule) !important;
+    border-radius: 0 !important;
+    color: var(--plugin-ink) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    min-height: 36px;
+  }
+  & > .inline-drawer-header > :is(.inline-drawer-icon, b:first-child:not(.menu_button,[role=button],:has(input,select,button,a,textarea,.menu_button,[role=button],[role=switch]))) { display: none !important; }
+  & label:not([class*="fa-"],[data-stn-native],[data-stn-native] *) { font-family: var(--plugin-font); text-shadow: none; }
+  & select:not([multiple]) :is(option,optgroup) { color: var(--plugin-ink); background-color: var(--page-base,var(--g1)); }
+  & :is(input.text_pole,input[type=text],input[type=number],input[type=password],input[type=url],textarea,select):not(
+    [type=range],[type=color],[type=checkbox],[type=radio],[multiple],[size]:not([size="1"]),[hidden],[aria-hidden=true],
+    .select2-hidden-accessible,.luker-gpselect-native,[data-stn-native],[data-stn-native] *,[aria-invalid=true],
+    .CodeMirror *,.cm-editor *,.monaco-editor *,.select2-container *,.luker-bsum-field-linked,.luker-bsum-field-pulse) {
+    min-width: 0;
+    font-family: var(--plugin-font) !important;
+    font-size: var(--page-menu,inherit);
+    color: var(--plugin-ink) !important;
+    background: var(--plugin-field) !important;
+    border: var(--page-ui-field-edge,1px solid var(--plugin-rule)) !important;
+    border-radius: var(--plugin-radius) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    &:is(select) { appearance: auto !important; }
+    &:focus {
+      outline: var(--stn-field-outline,1px dashed var(--plugin-accent)) !important;
+      box-shadow: var(--stn-field-focus,none) !important;
+      outline-offset: 1px;
+    }
+  }
+  & :is(input[type=checkbox],input[type=radio],input[type=range]) { accent-color: var(--plugin-accent); }
+  & .menu_button:not(.redWarningBG,.danger,.success,.warning,.active,.disabled,.is-active,.fa,[class*="fa-"],
+    [aria-pressed],[role=switch],[role=tab],[data-stn-native],[data-stn-native] *) {
+    background: var(--page-ui-secondary,var(--page-control,var(--g2))) !important;
+    color: var(--plugin-ink) !important;
+    border: var(--stn-ui-border,0) !important;
+    border-radius: var(--plugin-radius) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    font-family: var(--plugin-font) !important;
+    &:hover:not(:disabled) { color: var(--plugin-accent) !important; }
+  }
+  & #translation_clear.menu_button {
+    background: var(--stn-ui-tool,none) !important;
+    color: var(--stn-danger-ink,var(--danger,var(--plugin-ink))) !important;
+    font-size: var(--page-compact,inherit);
+  }
+  & .luker-bsum {
+    margin: 0 0 12px;
+    padding: 4px 0 12px;
+    font: var(--page-compact,.9em)/1.55 var(--plugin-font);
+    &:not(.is-error,.is-warn) {
+      background: transparent !important;
+      border: 0 !important;
+      border-bottom: 1px dashed var(--plugin-rule) !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      color: var(--plugin-muted);
+    }
+    & .luker-bsum-row { display: flex; flex-wrap: wrap; gap: 2px 12px; padding-block: 3px; }
+    & .luker-bsum-role { color: var(--plugin-ink); font-weight: 600; }
+    & .luker-bsum-text { flex: 1 1 12em; min-width: 0; }
+    & .luker-bsum-tok:not(.is-hot,.is-warn,.is-error) {
+      color: var(--plugin-accent); font: inherit; background: transparent;
+      border: 0; border-bottom: 1px dashed currentColor; padding: 0;
+    }
+  }
+}

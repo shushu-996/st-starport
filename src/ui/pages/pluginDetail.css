@@ -11,7 +11,9 @@
 .stm-plugin-slot { min-width: 0; overflow-wrap: anywhere; }
 .stm-plugin-slot :is(#extensions_settings,#extensions_settings2) { margin: 0; padding: 0; min-width: 0; width: 100%; }
 .stm-plugin-slot :is(#extensions_settings,#extensions_settings2,[data-stm-plugin-path="branch"]) > :not([data-stm-plugin-path]),
-.stm-plugin-slot [data-stm-plugin-path="target"] > .inline-drawer-header:not(:has(input,select,button,a,textarea,[role="button"])) { display: none !important; }
+.stm-plugin-slot :is(#extensions_settings,#extensions_settings2) [data-stm-plugin-path="target"] > .inline-drawer-header:not(:has(
+  input,select,textarea,a,.menu_button,[role="switch"],[role="checkbox"],:is(button,[role="button"]):not(.inline-drawer-icon)
+)) { display: none !important; }
 .stm-plugin-slot [data-stm-plugin-path="target"] > .inline-drawer-content { display: block !important; min-width: 0; }
 .stm-plugin-slot [data-stm-plugin-path="target"] :is(input:not([type="checkbox"],[type="radio"]),select,textarea,img) { max-width: 100%; box-sizing: border-box; }
 .stm-plugin-slot #stm_settings .stn-set { display: flex !important; gap: 3px; padding: 0; }
@@ -33,3 +35,15 @@
 .stm-plugin-slot #stm_settings #stm_para_edit_mode { flex: 0 1 48%; }
 .stm-plugin-slot :where(.text_pole, select, textarea) { color: var(--t1); }
 .stm-rsp-modal:has(> .stm-plugin-header) .stm-rsp-modal-foot .stm-rsp-btn { min-height: 35px; padding-inline: 14px; }
+
+/* The translation provider owns a conditional endpoint and key actions.
+   Give the row its own line even when the other controls are hidden. */
+.stm-plugin-slot .translation_settings [data-stm-plugin-path="target"] > .inline-drawer-content {
+  & > label[for] { display: block; margin: 14px 0 4px; color: var(--page-sub,var(--t2)); font-size: var(--page-compact,.9em); }
+  & > select, & > .flex-container:has(#translation_provider) { width: 100%; min-width: 0; }
+  & > .flex-container:has(#translation_provider) { flex-wrap: wrap !important; align-items: center; gap: 8px; }
+  & select { min-height: 38px; margin: 0; padding: 5px 3px; }
+  & #translation_provider { flex: 2 1 9em; }
+  & #deepl_api_endpoint { flex: 1 1 5em; }
+  & #translation_clear { margin: 14px 0 4px auto; width: fit-content; min-height: 36px; gap: 6px; }
+}

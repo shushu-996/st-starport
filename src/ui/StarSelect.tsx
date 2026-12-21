@@ -22,7 +22,12 @@ function eligible(target: EventTarget | null): target is HTMLSelectElement {
   if (!(target instanceof HTMLSelectElement) || target.multiple || target.size > 1 ||
       target.matches(':disabled,[hidden],.select2-hidden-accessible,[data-stn-native],[aria-hidden=true]') ||
       !target.options.length || !target.isConnected) return false;
-  if (target.closest('.stm-plugin-slot, .mes_text, [data-stn-native], [data-stn-theme-preview]')) return false;
+  if (target.closest('.mes_text, [data-stn-native], [data-stn-theme-preview]')) return false;
+  // Arbitrary plugins may provide their own picker. Only opt in the native
+  // translation controls, which use the standard change event.
+  if (target.closest('.stm-plugin-slot')) {
+    return target.matches('.translation_settings [data-stm-plugin-path="target"] :is(#translation_auto_mode,#translation_provider,#translation_target_language,#deepl_api_endpoint):not(.luker-gpselect-native)');
+  }
   if (target.closest(owned)) return true;
   return document.documentElement.dataset.stnTemplate === 'paper' &&
     document.body.matches('.stn-shell:is(.stn-compact,.stn-paper-desktop)') && !!target.closest(tavern);

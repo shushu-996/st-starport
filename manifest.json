@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.409.js",
-  "css": "dist/style-3.6.0-test.409.css",
+  "js": "dist/entry-3.6.0-test.410.js",
+  "css": "dist/style-3.6.0-test.410.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.409",
+  "version": "3.6.0-test.410",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "扩展设置合并到同一列表。「其他设置」支持 Luker 请求查看器及工作台入口，移除折叠标题多余的星线。"
+  "stn_whats_new": "扩展详情中的常用表单跟随星港主题，移除重复折叠标题和灰色渐变。聊天翻译重新排版，普通下拉框使用星港选择菜单。"
 }
