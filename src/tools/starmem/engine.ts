@@ -1,4 +1,4 @@
-import { shellActive } from '../../ui/views';
+import { chatOption } from '../chatFeatures';
 import { fetchDirectApi } from '../../core/tavernProxyAuth';
 import { planMemoryLayout, type PlacedMemory } from '../../core/starmemPlacement';
 import { detectStarMemDetailTitles } from '../../core/starmemDetailFilter';
@@ -1058,14 +1058,21 @@ function removeFloorControls() {
   document.querySelectorAll('#chat .'+MES_OMIT_BTN_CLS+', #chat .'+MES_OMIT_BADGE_CLS).forEach(node => node.remove());
 }
 
+let floorControlsMounted = false;
 let floorControlsTimer: ReturnType<typeof setTimeout> | null = null;
 export function syncStarMemFloorControlsSoon(delay = 30): void {
   if (typeof document === 'undefined') return;
   if (floorControlsTimer) clearTimeout(floorControlsTimer);
-  if (!shellActive.peek()) { floorControlsTimer = null; return; }
+  const stored = peekSettings().starMem;
+  if (!stored?.enabled && !stored?.cardPolicies) {
+    floorControlsTimer = null;
+    if (floorControlsMounted) { removeFloorControls(); floorControlsMounted = false; }
+    return;
+  }
   floorControlsTimer = setTimeout(() => {
     floorControlsTimer = null;
-    if (!shellActive.peek() || !isStarMemActiveNow()) { removeFloorControls(); return; }
+    if (!isStarMemActiveNow()) { removeFloorControls(); floorControlsMounted = false; return; }
+    floorControlsMounted = true;
     document.querySelectorAll('#chat > .mes').forEach(ensureStarMemFloorControls);
   }, delay);
 }
@@ -5108,7 +5115,7 @@ export function installStarMemRuntime(): void {
         keepFullFloors: cfg.classicKeepFullFloors,
         isOmitted: isMessageOmittedForStarMem,
       } : undefined,
-      thinkTags: shellActive.peek() && (prefs.thinkFold ?? true) && typeof host.messageFormatter?.addHook === 'function'
+      thinkTags: chatOption('thinkFold') && typeof host.messageFormatter?.addHook === 'function'
         ? effectiveThinkTags(prefs.thinkTags, host.powerUserSettings?.reasoning?.prefix) : undefined,
     };
   });
@@ -5144,10 +5151,7 @@ export function installStarMemRuntime(): void {
   es.on(et.CHAT_COMPLETION_PROMPT_READY ?? 'chat_completion_prompt_ready', observeRecallPromptReady);
   if (et.GENERATE_AFTER_COMBINE_PROMPTS) es.on(et.GENERATE_AFTER_COMBINE_PROMPTS, observeRecallPromptReady);
   starMemTick.subscribe(() => syncStarMemFloorControlsSoon(20));
-  shellActive.subscribe(on => {
-    syncStarMemFloorControlsSoon(120);
-    if (!on) removeFloorControls();
-  });
+  syncStarMemFloorControlsSoon(120);
 
   for (const evKey of ['CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MORE_MESSAGES_LOADED']) {
     if (et[evKey]) es.on(et[evKey], () => syncStarMemFloorControlsSoon(40));

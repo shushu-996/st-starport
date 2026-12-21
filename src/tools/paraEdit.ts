@@ -1,3 +1,4 @@
+import { chatToolEnabled } from './chatFeatures';
 import { shellActive } from '../ui/views';
 /**
  * 聊天正文局部精修与 AI 单段重写运行时桥接（v2.0 精准防误触版）：
@@ -21,7 +22,7 @@ import {
   type LocatedParagraph,
   type SelectionBoxRect,
 } from '../core/paraEdit';
-import { APP_NAME, chatBusy, ctx, saveSettings, settings, toast } from '../st/st';
+import { APP_NAME, chatBusy, ctx, peekSettings, saveSettings, settings, toast } from '../st/st';
 import { callDirectorModel, generateIllustrationForMessage, getIllustConfig } from './illust/engine';
 import { getTtsConfig, speakSelectedPassage } from './tts/engine';
 import { addQuoteMarkFromChatFloor, openNotebook } from './notebook';
@@ -58,9 +59,9 @@ export function closeParaEditor(): void {
 }
 
 export function getParaEditTrigger(): ParaEditTrigger {
-  const v = settings().paraEditTrigger;
+  const v = peekSettings().paraEditTrigger;
   if (v === 'select' || v === 'dblclick' || v === 'triple' || v === 'off') return v;
-  return 'select';
+  return shellActive.peek() ? 'select' : 'off';
 }
 
 export function setParaEditTrigger(mode: ParaEditTrigger): void {
@@ -699,6 +700,7 @@ export function installParagraphQuickEdit(): void {
     }
     pendingSelection = null;
     if (pillEl && !pillEl.hidden) pillEl.hidden = true;
+    if (!shellActive.peek()) pillEl?.remove();
   };
 
   const consumeSnap = (): SelectionSnap | null => {
@@ -868,8 +870,12 @@ export function installParagraphQuickEdit(): void {
   };
 
   const updateSelectionPill = () => {
-    const illustCfg = getIllustConfig();
-    const canIllust = illustCfg.enabled !== false && illustCfg.selectionPillEnabled !== false;
+    const canIllust = chatToolEnabled('illust') && getIllustConfig().selectionPillEnabled !== false;
+    const canSpeak = chatToolEnabled('tts') && getTtsConfig().selectionPillEnabled;
+    if (!shellActive.peek() && getParaEditTrigger() === 'off' && !canIllust && !canSpeak) {
+      hidePill(0);
+      return;
+    }
     if (paraEditorOpen() || selectionIllustOpen() || chatBusy()) {
       hidePill(0);
       return;
@@ -917,8 +923,6 @@ export function installParagraphQuickEdit(): void {
     if (sepEl) sepEl.hidden = !(canEdit && canIllust);
     if (sep2El) sep2El.hidden = !(canEdit || canIllust);
     if (quoteBtnEl) quoteBtnEl.hidden = false;
-    const ttsCfg = getTtsConfig();
-    const canSpeak = ttsCfg.enabled && ttsCfg.selectionPillEnabled;
     if (ttsSepEl) ttsSepEl.hidden = !canSpeak;
     if (ttsBtnEl) ttsBtnEl.hidden = !canSpeak;
 
@@ -931,14 +935,21 @@ export function installParagraphQuickEdit(): void {
     scheduleObstacleFollowUps([85, 240], estW);
   };
 
+  const selectionEnabled = () => shellActive.peek() || getParaEditTrigger() !== 'off' ||
+    (chatToolEnabled('illust') && peekSettings().illust?.selectionPillEnabled !== false) ||
+    (chatToolEnabled('tts') && peekSettings().tts?.selectionPillEnabled !== false);
   document.addEventListener('selectionchange', () => {
-    if (!shellActive.peek()) return;
+    if (!pendingSelection) {
+      const node = window.getSelection()?.anchorNode;
+      if (!(node instanceof Element ? node : node?.parentElement)?.closest('#chat .mes_text')) return;
+    }
+    if (!selectionEnabled()) { hidePill(0); return; }
     clearTimeout(selTimer);
     selTimer = setTimeout(updateSelectionPill, 120);
   });
   // 许多插件在松手（mouseup / touchend / pointerup）时才弹出划词按钮，松手后立即补跑两次对齐实现零遮挡
   const recheckAfterPointerRelease = () => {
-    if (!shellActive.peek() || !captureLiveSelection()) return;
+    if (window.getSelection()?.isCollapsed || !selectionEnabled() || !captureLiveSelection()) return;
     if (!pillEl || pillEl.hidden) {
       clearTimeout(selTimer);
       selTimer = setTimeout(updateSelectionPill, 40);
@@ -963,8 +974,8 @@ export function installParagraphQuickEdit(): void {
   window.addEventListener('blur', resetGesture);
   document.addEventListener('pointerdown', (e) => {
     const target = e.target;
-    if (!shellActive.peek() || !e.isPrimary || e.button !== 0 || !(target instanceof HTMLElement)
-      || !target.closest('#chat .mes .mes_text') || target.closest(IGNORE_SELECTOR)) return resetGesture();
+    if (!e.isPrimary || e.button !== 0 || !(target instanceof HTMLElement)
+      || !target.closest('#chat .mes .mes_text') || getParaEditTrigger() === 'off' || target.closest(IGNORE_SELECTOR)) return resetGesture();
     down = e;
     initialSelection = captureLiveSelection();
     if (initialSelection) {
@@ -1013,12 +1024,12 @@ export function installParagraphQuickEdit(): void {
 
   // 3. 同楼多段划线待生图悬浮篮（自动高亮已选段落，支持一键单次 API 批量拆解全部生图词或直接批量出图）
   const syncMultiSelectionDom = () => {
-    if (!shellActive.value) {
+    const q = multiSelectionQueue.value;
+    if (!shellActive.value && !chatToolEnabled('illust')) {
       multiBarEl?.remove();
       document.querySelectorAll('#chat .stm-para-queued').forEach(el => el.classList.remove('stm-para-queued'));
       return;
     }
-    const q = multiSelectionQueue.value;
     const dialogOpen = selectionIllustState.value.open;
     document.querySelectorAll('.stm-para-queued').forEach((el) => el.classList.remove('stm-para-queued'));
 

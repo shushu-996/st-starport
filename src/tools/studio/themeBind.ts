@@ -88,7 +88,7 @@ export function toggleThemeScriptBinding(themeName: string, scriptId: string): v
   map[themeName] = [...cur];
   writeRawMap(map);
 
-  const activeTheme = !lookOn.value ? currentStTheme() : '';
+  const activeTheme = shellActive.peek() && lookOn.peek() ? '' : currentStTheme();
   if (activeTheme === themeName) {
     void syncBoundScriptsForTheme(activeTheme, true);
   }
@@ -169,13 +169,21 @@ export function installThemeScriptBindWatch(): void {
   watchInstalled = true;
 
   let previous: string | undefined;
-  const theme = computed(() => shellActive.value ? (lookOn.value ? '' : currentStTheme()) : undefined);
+  const theme = computed(() => shellActive.value && lookOn.value ? '' : currentStTheme());
+  let previousShell = shellActive.peek();
   effect(() => {
     const name = theme.value;
-    if (name === undefined || previous === undefined) { previous = name; return; }
+    const shell = shellActive.value;
+    // Changing layout alone must never toggle anyone's scripts.
+    if (shell !== previousShell || previous === undefined) {
+      previousShell = shell;
+      previous = name;
+      return;
+    }
+    if (name === previous) return;
     previous = name;
     const timer = window.setTimeout(() => {
-      if (shellActive.peek() && name === (lookOn.peek() ? '' : currentStTheme())) {
+      if (name === theme.peek() && Object.keys(readRawMap()).length) {
         void syncBoundScriptsForTheme(name, true);
       }
     }, 220);

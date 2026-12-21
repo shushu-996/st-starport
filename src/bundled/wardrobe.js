@@ -1569,6 +1569,24 @@ function normalizeChatPayloadLines(rawPayload) {
   return [];
 }
 
+// 同一次进卡会连续触发换卡、开场白和聊天加载完成，宿主可能在事件间等待其他插件。
+// 只在这段时间复用统计和人设选择的名单，衣柜界面始终实时读取。
+let chatRoster = null;
+function chatPersonas() {
+  const load = chatRoster;
+  if (!load) return getHostPersonas();
+  const c = getContext();
+  const active = getActiveAvatarId();
+  if (load.personas && load.active === active && load.characters === c.characters &&
+      load.characterId === c.characterId && load.groupId === c.groupId &&
+      load.chatId === c.chatId) return load.personas;
+  Object.assign(load, {
+    active, characters: c.characters, characterId: c.characterId, groupId: c.groupId,
+    chatId: c.chatId, personas: getHostPersonas(),
+  });
+  return load.personas;
+}
+
 /**
  * 实时记录当前打开聊天窗口（单人角色卡 & 群聊）的使用统计
  */
@@ -1617,7 +1635,7 @@ function recordCurrentOpenChatStats() {
 
     if (!chatId) return;
 
-    const allPersonas = getHostPersonas();
+    const allPersonas = chatPersonas();
     if (allPersonas.length === 0) return;
     const activeId = getActiveAvatarId();
     const pu = context.powerUserSettings || globalThis.power_user || {};
@@ -2791,9 +2809,12 @@ function extractLukerDedicatedPersonas(rawChar) {
   }
   const direct = rawChar?.data?.extensions?.luker?.dedicated_personas;
   if (Array.isArray(direct)) return direct;
-  if (typeof rawChar?.json_data === 'string' && rawChar.json_data.trim()) {
+  const json = rawChar.json_data;
+  // 普通角色卡常带很大的原始 JSON。没有专属人设字段时无需解析，
+  // 保留转义键名的兼容路径。
+  if (typeof json === 'string' && (json.includes('dedicated_personas') || json.includes('\\u'))) {
     try {
-      const parsed = JSON.parse(rawChar.json_data);
+      const parsed = JSON.parse(json);
       const fromJson = parsed?.data?.extensions?.luker?.dedicated_personas;
       if (Array.isArray(fromJson)) return fromJson;
     } catch (_e) {}
@@ -11641,8 +11662,13 @@ function observeHostPersonaPopups() {
 }
 
 function onChatChanged() {
+  chatRoster = null;
   document.getElementById('st_pw_chat_picker_modal')?.remove();
   if (!shellActive.peek() && !state.pendingNewChatPersonaChoice) return;
+  // 部分宿主只发 CHAT_CHANGED。超时仅释放缓存，不阻塞聊天。
+  const load = {};
+  chatRoster = load;
+  setTimeout(() => { if (chatRoster === load) chatRoster = null; }, 1000);
   recordCurrentOpenChatStats();
   refreshAllViews();
   const settings = getSettings();
@@ -11677,7 +11703,7 @@ function onChatChanged() {
     const currentChar = getCurrentCharacter();
     if (!currentChar?.name) return;
 
-    const personas = getHostPersonas();
+    const personas = chatPersonas();
     const matchedList = personas.filter((p) =>
       p.meta.boundCharacters.some((c) => c.toLowerCase() === currentChar.name.toLowerCase())
     );
@@ -12385,8 +12411,10 @@ async function initExtension() {
       subscribe(evtTypes.EXTENSION_SETTINGS_LOADED, onAppOrSettingsLoaded);
       subscribe(evtTypes.CHAT_LOADED, () => {
         if (shellActive.peek()) recordCurrentOpenChatStats();
+        chatRoster = null;
         refreshAllViews();
       });
+      subscribe(evtTypes.CHARACTER_EDITED, () => { chatRoster = null; });
       subscribe(evtTypes.CHAT_CHANGED, () => {
         if (state.lastUsageDirty) {
           state.lastUsageDirty = false;
@@ -12414,23 +12442,28 @@ async function initExtension() {
         refreshAllViews();
       });
       subscribe(evtTypes.PERSONA_CHANGED, () => {
+        chatRoster = null;
         if (shellActive.peek()) recordCurrentOpenChatStats();
         refreshAllViews();
       });
       subscribe(evtTypes.PERSONA_CREATED, async () => {
+        chatRoster = null;
         await refreshDiskAvatarSet();
         invalidateRenderedHtmlCache();
         refreshAllViews();
       });
       subscribe(evtTypes.PERSONA_UPDATED, () => {
+        chatRoster = null;
         invalidateRenderedHtmlCache();
         refreshAllViews();
       });
       subscribe(evtTypes.PERSONA_RENAMED, () => {
+        chatRoster = null;
         invalidateRenderedHtmlCache();
         refreshAllViews();
       });
       subscribe(evtTypes.PERSONA_DELETED, async () => {
+        chatRoster = null;
         await refreshDiskAvatarSet();
         invalidateRenderedHtmlCache();
         refreshAllViews();
@@ -12446,6 +12479,7 @@ export async function onActivate() {
 }
 
 export async function onDisable() {
+  chatRoster = null;
   if (state.updateCheckTimerId) {
     clearTimeout(state.updateCheckTimerId);
     state.updateCheckTimerId = null;

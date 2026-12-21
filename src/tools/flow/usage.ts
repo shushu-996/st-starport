@@ -775,12 +775,21 @@ export function installUsage(active = () => true, recallKeys: () => readonly str
   const c = ctx();
   const es = c.eventSource;
   const et = c.eventTypes;
+  // CHAT_CHANGED and the host's DOM changes often describe the same switch.
+  let rowFrame = 0;
+  const queueRow = () => {
+    if (!shellActive.peek() || rowFrame) return;
+    rowFrame = requestAnimationFrame(() => {
+      rowFrame = 0;
+      if (shellActive.peek()) paintRow();
+    });
+  };
   const syncRecall = () => {
     const keys = shellActive.value ? recallKeys() : null;
     const label = keys === null ? '' : keys ? `召回 ${new Set(keys).size} 条` : '召回';
     if (label === recallLabel) return;
     recallLabel = label;
-    untracked(paintRow);
+    untracked(queueRow);
   };
   effect(syncRecall);
   shellActive.subscribe(on => {
@@ -792,7 +801,7 @@ export function installUsage(active = () => true, recallKeys: () => readonly str
     cur = null;
     stopTicker();
     syncRecall();
-    paintRow();
+    queueRow();
   });
   es.on(et.GENERATION_STARTED, (type: string, params: Any, dry: boolean) => {
     if (active()) onStart(type, params, dry);
@@ -830,7 +839,6 @@ export function installUsage(active = () => true, recallKeys: () => readonly str
   // 消息放进聊天时画上那一行：换聊天、「显示更多」，还有别的插件或 TT 把滚出去的楼层拿掉又放回来（不发事件）
   const chatEl = document.getElementById('chat');
   if (chatEl) {
-    let rowFrame = 0;
     const messages = new MutationObserver(list => {
       const isMessage = (n: Node): n is Element => n instanceof Element && n.matches('.mes[mesid]');
       let needsRow = list.some(r => Array.from(r.removedNodes).some(isMessage));
@@ -842,10 +850,7 @@ export function installUsage(active = () => true, recallKeys: () => readonly str
         if (id === last) needsRow = true;
       }
       // Measure the bottom row once, after the host and extension observers finish writing.
-      if (needsRow && !rowFrame) rowFrame = requestAnimationFrame(() => {
-        rowFrame = 0;
-        paintRow();
-      });
+      if (needsRow) queueRow();
     });
     shellActive.subscribe(on => {
       if (on) messages.observe(chatEl, { childList: true });

@@ -1,3 +1,4 @@
+import { chatToolEnabled } from '../chatFeatures';
 import { shellActive } from '../../ui/views';
 /**
  * 星声聊天内入口：
@@ -26,11 +27,10 @@ function syncButton(btn: HTMLElement, mesId: number): void {
   btn.setAttribute('aria-label', btn.title);
 }
 
-function ensureFloorButton(mesEl: Element): void {
+function ensureFloorButton(mesEl: Element, cfg: ReturnType<typeof getTtsConfig>): void {
   const rawId = mesEl.getAttribute('mesid');
   const mesId = Number(rawId);
   const existing = mesEl.querySelector<HTMLElement>(`.${BTN_CLS}`);
-  const cfg = getTtsConfig();
   const msg: Any = rawId !== null ? ctx().chat?.[mesId] : null;
   const show = cfg.enabled && cfg.showFloorBtn && Number.isFinite(mesId) && mesId >= 0 && isStoryChatMessage(msg);
   if (!show) {
@@ -62,13 +62,22 @@ function ensureFloorButton(mesEl: Element): void {
   host.insertBefore(btn, host.firstChild);
 }
 
+let displaying = false;
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
 export function syncTtsFloorButtonsSoon(delay = 30): void {
-  if (!shellActive.peek()) return;
+  if (!chatToolEnabled('tts')) {
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = null;
+    if (displaying) document.querySelectorAll('#chat .' + BTN_CLS).forEach(btn => btn.remove());
+    displaying = false;
+    return;
+  }
   if (syncTimer) clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
     syncTimer = null;
-    document.querySelectorAll('#chat > .mes').forEach(ensureFloorButton);
+    const cfg = getTtsConfig();
+    displaying = cfg.showFloorBtn && cfg.enabled;
+    document.querySelectorAll('#chat > .mes').forEach(el => ensureFloorButton(el, cfg));
   }, delay);
 }
 
@@ -77,12 +86,8 @@ export function installTtsChatIntegration(): void {
   if (installed) return;
   installed = true;
 
-  shellActive.subscribe(on => {
-    if (on) { syncTtsFloorButtonsSoon(); return; }
-    if (syncTimer) clearTimeout(syncTimer);
-    syncTimer = null;
-    document.querySelectorAll('#chat .' + BTN_CLS).forEach(btn => btn.remove());
-  });
+  getTtsConfig();
+  shellActive.subscribe(() => syncTtsFloorButtonsSoon());
   ttsTick.subscribe(() => syncTtsFloorButtonsSoon(15));
   ttsPlaybackState.subscribe(() => syncTtsFloorButtonsSoon(0));
 

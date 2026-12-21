@@ -34,8 +34,8 @@ function ensureCardRecord(avatar: string, nameOf: (avatar: string) => string | u
   return s.cards[avatar];
 }
 
-export function foldersOfCard(avatar: string): string[] {
-  const raw = settings().cards?.[avatar]?.folders;
+export function foldersOfCard(avatar: string, cards = settings().cards): string[] {
+  const raw = cards?.[avatar]?.folders;
   if (!Array.isArray(raw)) return [];
   return raw.map(normalizeFolderName).filter(Boolean);
 }
@@ -59,7 +59,7 @@ export function listCharFolders(): {
   for (const ch of rawChars) {
     const av = String(ch?.avatar ?? '');
     if (!av) continue;
-    const fs = foldersOfCard(av);
+    const fs = foldersOfCard(av, s.cards);
     if (!fs.length) {
       uncategorizedCount++;
       continue;

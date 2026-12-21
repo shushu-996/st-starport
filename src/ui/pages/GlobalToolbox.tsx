@@ -1,3 +1,4 @@
+import { chatOption, chatOptionRevision, chooseChatOption } from '../../tools/chatFeatures';
 import { ModuleArt } from '../ModuleArt';
 import { chooseExport } from '../exportFormat';
 import { exportLibrary } from '../../tools/batchArchive';
@@ -1081,7 +1082,8 @@ function WorldsPage() {
   const [tabMode, setTabMode] = useState<WorldbookTab>(() => worldRequest?.tab ?? 'manage');
   const [focusReq, setFocusReq] = useState<{ name: string; seq: number; entryId?: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [auto, setAuto] = useState(settings().autoImportWorld);
+  void chatOptionRevision.value;
+  const auto = chatOption('autoImportWorld', shellOn.value);
   const [globalPickerOpen, setGlobalPickerOpen] = useState(false);
   const [detailName, setDetailName] = useState<string | null>(null);
   useLayoutEffect(() => {
@@ -1176,9 +1178,7 @@ function WorldsPage() {
         <Toggle
           checked={auto}
           onChange={(x) => {
-            settings().autoImportWorld = x;
-            saveSettings();
-            setAuto(x);
+            chooseChatOption('autoImportWorld', x);
           }}
           title="自动导入卡里的世界书"
         />

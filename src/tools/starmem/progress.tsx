@@ -1,4 +1,3 @@
-import { shellActive } from '../../ui/views';
 import { effect, signal } from '@preact/signals';
 import { render } from 'preact';
 import { ActionFeedback, TaskProgress } from '../../ui/common';
@@ -12,17 +11,19 @@ export function installMemoryProgress() {
   bar.setAttribute('role','status');
   const tick=signal(Date.now());
   effect(() => {
-    if (!shellActive.value) {
-      if (bar.isConnected) { render(null,bar); bar.remove(); }
+    const work = starMemWork.value;
+    const progress = work ?? starMemVectorProgress.value;
+    // While idle, subscribe only to task state. Do not touch the native form.
+    if (!progress) {
+      if (bar.parentNode) { render(null,bar); bar.remove(); }
       return;
     }
     void starMemTick.value;
-    const work = starMemWork.value;
-    const progress = work ?? starMemVectorProgress.value;
-    const form = document.getElementById('send_form');
-    if (!form || !progress || !getStarMemConfig().composerProgress ||
-        (work?.chatKey ?? starMemActiveArchive.value?.chatKey) !== currentStarMemChatKey()) {
-      if (bar.isConnected) { render(null,bar); bar.remove(); }
+    const key = work?.chatKey ?? starMemActiveArchive.value?.chatKey;
+    const form = key && key === currentStarMemChatKey() && getStarMemConfig().composerProgress
+      ? document.getElementById('send_form') : null;
+    if (!form) {
+      if (bar.parentNode) { render(null,bar); bar.remove(); }
       return;
     }
     if (bar.parentNode !== form) form.prepend(bar);

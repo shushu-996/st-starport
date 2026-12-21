@@ -1,3 +1,4 @@
+import { chatOption } from '../chatFeatures';
 /**
  * 换卡时换上这张卡的本卡专用（规则见 dev/角色档案重做-spec.md 和 setup.ts）。
  *
@@ -93,11 +94,11 @@ export function planFor(char: Any, options = { checkStrayBooks: true, checkPlugi
   if (wantModel && modelsApply()) plan.model = wantModel;
 
   // --- global lorebooks: 本卡专用的照它；其余只关掉别的卡的书
-  const now = globalWorlds();
-  const existing = new Set<string>(loaded.worldInfo?.world_names ?? []);
   const set = profile?.worlds ?? {};
+  const now = options.checkStrayBooks || profile?.worlds ? globalWorlds() : [];
+  const existing = profile?.worlds ? new Set<string>(loaded.worldInfo?.world_names ?? []) : undefined;
   for (const [w, on] of Object.entries(set)) {
-    if (on && !now.includes(w) && existing.has(w)) plan.worldsOn.push(w);
+    if (on && !now.includes(w) && existing?.has(w)) plan.worldsOn.push(w);
     if (!on && now.includes(w)) plan.worldsOff.push(w);
   }
   // Flag unrelated books for review only. Automatic switches should never
@@ -120,6 +121,9 @@ export function planFor(char: Any, options = { checkStrayBooks: true, checkPlugi
 
   // --- plugins (reported; enabling needs a page reload)
   if (!options.checkPlugins) return plan;
+  const ext = char.data?.extensions;
+  if (!char.shallow && !ext?.tavern_helper && !ext?.TavernHelper_scripts &&
+      !settings().cards?.[avatar]?.extensions?.length) return plan;
   const installed = installedExtensions();
   for (const r of requiredExtensions(cardInfo(char))) {
     const st = extStatus(r.req, installed);
@@ -240,7 +244,7 @@ export function autoApplyOnSwitch(openStatus: () => void, shell = () => false): 
     const b = settings().baseline;
     if (b && b.avatar !== avatar) await leaveCard({ inChatLoad: true });
     if (!char || my !== switchSeq) return;
-    if (!shell() && !profileOf(char.avatar) && !modelFor(char.avatar, currentPresetName())) return;
+    if (!shell() && !chatOption('autoImportWorld', false) && !profileOf(char.avatar) && !modelFor(char.avatar, currentPresetName())) return;
     applyingCard.value = char.name;
     // 先结束的那次不能把后来那张卡的进度条清掉
     try { await applyForCard(char, openStatus, shell); } finally { if (my === switchSeq) applyingCard.value = null; }
@@ -250,7 +254,8 @@ export function autoApplyOnSwitch(openStatus: () => void, shell = () => false): 
 async function applyForCard(char: Any, openStatus: () => void, shell: () => boolean): Promise<void> {
   // The card's own lorebook first (same rule as 角色档案: only creates, never overwrites).
   const imported: string[] = [];
-  const w = shell() && settings().autoImportWorld ? cardInfo(char).world : undefined;
+  const w = chatOption('autoImportWorld', shell()) && (char.shallow || char.data?.character_book?.entries?.length)
+    ? cardInfo(char).world : undefined;
   if (w?.embedded && (w.state === 'missing' || w.state === 'unbound')) {
     if ((await importCardWorld(char.avatar, { quiet: true })) === 'imported') imported.push(`从卡里导入并绑定了世界书「${w.importName}」`);
   }

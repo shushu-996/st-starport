@@ -27,9 +27,8 @@ let textOnlyWarnedModel = '';
 let busyCompressing = false;
 
 export function setChatVisionEnabled(on: boolean): void {
-  chatVisionOn.value = on;
-  if (!on) resetAttachments();
   settings().chatVisionEnabled = on;
+  chatVisionOn.value = on;
   saveSettings();
 }
 
@@ -122,7 +121,7 @@ function guardMediaInliningForCurrentModel(): void {
 }
 
 function isCancelled(epoch: number, input: HTMLInputElement | null, chat: string): boolean {
-  return epoch !== attachmentEpoch || !shellActive.peek() || !chatVisionOn.peek() ||
+  return epoch !== attachmentEpoch || !chatVisionOn.peek() ||
     input !== document.getElementById('file_form_input') || attachmentChat() !== chat;
 }
 
@@ -174,7 +173,7 @@ function writeFilesToHostInput(files: File[]): void {
 }
 
 async function processAndAttachImages(incoming: File[], mode: 'append' | 'replace'): Promise<void> {
-  if (!incoming.length || !shellActive.peek() || !chatVisionOn.peek()) return;
+  if (!incoming.length || !chatVisionOn.peek()) return;
   if (busyCompressing) { toast('info', '正在处理上一批图片，请稍候'); return; }
   const epoch = ++attachmentEpoch;
   const chat = attachmentChat();
@@ -230,7 +229,7 @@ async function processAndAttachImages(incoming: File[], mode: 'append' | 'replac
 
 export function openImagePicker(): void {
   if (!chatVisionOn.value) {
-    document.getElementById('file_form_input')!.click();
+    document.getElementById('file_form_input')?.click();
     return;
   }
   if (busyCompressing) return toast('info', '正在处理上一批图片，请稍候');
@@ -258,10 +257,8 @@ export function openImagePicker(): void {
 }
 
 export function installChatVision(): void {
-  const s = settings();
-  chatVisionOn.value = s.chatVisionEnabled !== false;
-
-  shellActive.subscribe(on => {
+  shellActive.subscribe(on => { chatVisionOn.value = settings().chatVisionEnabled ?? on; });
+  chatVisionOn.subscribe(on => {
     if (on) ensureVisionCss();
     else { resetAttachments(); document.getElementById(VISION_STYLE_ID)?.remove(); }
   });
@@ -270,7 +267,7 @@ export function installChatVision(): void {
   document.addEventListener(
     'paste',
     (ev: ClipboardEvent) => {
-      if (!shellActive.peek() || !chatVisionOn.value) return;
+      if (!chatVisionOn.value) return;
       const target = ev.target as HTMLElement | null;
       if (!target || target.id !== 'send_textarea') return;
       const files = ev.clipboardData?.files ? Array.from(ev.clipboardData.files) : [];
@@ -290,7 +287,7 @@ export function installChatVision(): void {
   document.addEventListener(
     'change',
     (ev: Event) => {
-      if (!shellActive.peek() || !chatVisionOn.value) return;
+      if (!chatVisionOn.value) return;
       const target = ev.target as HTMLInputElement | null;
       if (!target || target.id !== 'file_form_input') return;
       if (busyCompressing) resetAttachments();

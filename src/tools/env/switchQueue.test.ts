@@ -10,7 +10,7 @@ let started: () => void;
 let presetChangesModel = false;
 
 vi.mock('../../st/st', () => ({
-  settings: () => state, ctx: () => room, currentCharacter: () => room.characters[room.characterId],
+  settings: () => state, peekSettings: () => state, ctx: () => room, currentCharacter: () => room.characters[room.characterId],
   loaded: {}, saveSettings: vi.fn(), charaFileName: (name: string) => name,
 }));
 vi.mock('../../st/store', () => ({ markDeleted: vi.fn() }));

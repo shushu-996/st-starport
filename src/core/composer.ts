@@ -1,5 +1,6 @@
 export type KeyItem = { label: string; before: string; after: string; newline?: boolean; hidden?: boolean; shortcut?: string; custom?: boolean };
 export type ComposerPrefs = {
+  configured?: boolean;
   side?: 'left' | 'right';
   showReplyBar?: boolean;
   enabled: boolean; doubleCtrl: boolean; closeAfter: boolean; favorites: string[];

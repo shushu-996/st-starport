@@ -52,6 +52,7 @@ export function profileOf(avatar: string): EnvProfile | undefined {
   const s = settings();
   const p = s.profiles[avatar];
   if (!p) return undefined;
+  if (p.v === 2 && !p.globalWorlds && !p.globalRegexEnabled && p.savedAt === undefined) return p;
   // 酒馆的世界书 / 正则模块、角色列表没读到时不转：转的时候要知道现在开着哪些、哪本书是哪张卡的，读不到会转错
   if (!loaded.worldInfo || !loaded.regexEngine || !(ctx().characters ?? []).length) return p;
   let next = migrateProfile(p, { worldsOn: globalWorlds(), regex: globalRegex().map((r: Any) => ({ id: String(r.id), name: r.scriptName, on: !r.disabled })) });

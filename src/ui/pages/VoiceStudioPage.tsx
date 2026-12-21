@@ -1,3 +1,5 @@
+import { shellActive } from '../views';
+import { chatToolEnabled } from '../../tools/chatFeatures';
 import { SuggestedInput } from '../StarSelect';
 import { SheetDock } from '../SheetDock';
 import { AuditionButton, MobileVoiceConnection, MobileVoiceControls, READ_MODE_OPTIONS } from './VoiceStudioMobile';
@@ -630,7 +632,7 @@ function CastTab() {
 
 function ReadTab({ mobile }: { mobile: boolean }) {
   void ttsTick.value;
-  const cfg = getTtsConfig();
+  const cfg = { ...getTtsConfig(), enabled: chatToolEnabled('tts', shellActive.value) };
   const switchRow = (label: string, desc: string, checked: boolean, onChange: (v: boolean) => void) => (
     <div class="stn-switch-row">
       <div class="stn-switch-text">
@@ -695,7 +697,7 @@ export function VoiceStudioPage({ compact = false }: { compact?: boolean } = {})
   // 右栏有独立宽度。各页及编辑器共用同一个判断，不跟随外层桌面切回宽版。
   const mobile = useTouchStudio() || compact;
   const tab = voiceStudioTab.value;
-  const cfg = getTtsConfig();
+  const cfg = { ...getTtsConfig(), enabled: chatToolEnabled('tts', shellActive.value) };
   const ready = cfg.provider === 'browser' || Boolean(cfg.apiUrl.trim());
 
   return (

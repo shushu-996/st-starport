@@ -15,7 +15,18 @@ const tabs = [['快捷回复','快捷回复'],['输入助手','输入助手'],['
 type Tab = typeof tabs[number][0];
 const root = document.createElement('div');
 const narrow = matchMedia('(max-width: 1000px)');
-const prefs = () => settings().composer ??= defaultComposer();
+// Do not persist the shell default simply by rendering or opening settings.
+function prefs() {
+  const s = settings();
+  const saved = s.composer;
+  if (saved) {
+    // Older builds also saved an untouched default on startup.
+    if (!shellActive.peek() && !saved.configured && !s.floatingQr?.length &&
+        JSON.stringify(saved) === JSON.stringify(defaultComposer())) return { ...saved, enabled: false };
+    return saved;
+  }
+  return { ...defaultComposer(), enabled: shellActive.peek() || !!s.floatingQr?.length };
+}
 const input = () => document.querySelector<HTMLTextAreaElement>('#send_textarea, #prompt_textarea');
 const oldInput = () => document.getElementById('input_helper_toolbar');
 let selection: { el: HTMLTextAreaElement; text: string; start: number; end: number } | undefined;
@@ -40,10 +51,12 @@ function insert(item: KeyItem) {
 function chord(e: KeyboardEvent) {
   return [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Meta', e.code].filter(Boolean).join('+');
 }
+const defaultKeys = defaultComposer();
 let ctrlTime = -Infinity;
 function onKey(e: KeyboardEvent) {
   if (e.isComposing || e.repeat || e.defaultPrevented || document.querySelector('dialog[open]')) return;
-  const p = prefs();
+  if (e.target !== input() && e.key !== 'Control') return;
+  const p = settings().composer ?? defaultKeys;
   if (e.key === 'Control' && p.doubleCtrl && !document.querySelector('#quick-reply-rocket-button, #qr-assistant-settings')) {
     if (e.timeStamp - ctrlTime < 350) { openComposer(); ctrlTime = -Infinity; }
     else ctrlTime = e.timeStamp;
@@ -61,7 +74,6 @@ function sync() {
   if (bar) { render(null, bar); bar.remove(); }
   document.removeEventListener('keydown', onKey);
   narrow.removeEventListener('change', sync);
-  if (!shellActive.peek()) { syncFloatingBalls(); return; }
   const p = prefs();
   if (!p.enabled) { syncFloatingBalls(); return; }
   document.addEventListener('keydown', onKey);
@@ -72,7 +84,7 @@ function sync() {
     const button = document.createElement('div');
     button.id = 'stn-composer-entry';
     button.className = 'fa-solid fa-keyboard interactable';
-    button.classList.toggle('stn-collapse-replies', !p.showReplyBar);
+    button.classList.toggle('stn-collapse-replies', p.showReplyBar === false || (shellActive.peek() && !p.showReplyBar));
     button.title = '输入与快捷回复';
     button.setAttribute('role', 'button');
     button.setAttribute('aria-label', button.title);
@@ -118,7 +130,7 @@ function Composer({ initial }: { initial: Tab }) {
   const [draft, setDraft] = useState<KeyItem>({ label: '', before: '', after: '' });
   const [error, setError] = useState('');
   const [, refresh] = useState(0);
-  function save() { saveSettings(); sync(); refresh(n => n + 1); }
+  function save() { settings().composer = { ...p, configured: true }; saveSettings(); sync(); refresh(n => n + 1); }
   const c = ctx();
   const replies = tab === '输入助手' ? [] : collectReplies(window as Parameters<typeof collectReplies>[0],
     id => c.eventSource.emit(id), c.extensionSettings.LittleWhiteBox);

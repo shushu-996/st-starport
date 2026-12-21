@@ -1,3 +1,4 @@
+import { chatOption, chatOptionRevision, chooseChatOption } from './tools/chatFeatures';
 import { detectLukerNai } from './core/naiTransport';
 import { installFloatingQr } from './tools/floatingQr';
 /**
@@ -73,7 +74,7 @@ import { CompassHost } from './shell/CompassHost';
 import { compass, dismissCompass, initCompass } from './shell/compassSettings';
 import { installStorePolicy } from './look/installStorePolicy';
 import { backCurrent, currentStack } from './ui/current/navigation';
-import { Shell, homeActive, navOpen, setNavOpen, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
+import { Shell, leaveShelfForLoadedChat, homeActive, navOpen, setNavOpen, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
 import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from './shell/nativeMode';
 import { archiveVersion, installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
 import { readGlobalWorldNames, syncWorldInfoSelectElement } from './st/worldInfoGlobal';
@@ -106,6 +107,7 @@ import { installBundledCompanionsIdleBoot } from './tools/ecosystem';
 import { installChatPersonaMismatchGuard } from './st/personas';
 import { installAvatarRotation } from './st/avatarRotation';
 import { IllustLightbox, installIllustChatIntegration, lightboxIllust } from './tools/illust/inlineMount';
+import { bumpTts } from './tools/tts/engine';
 import { installTtsChatIntegration } from './tools/tts/chatIntegration';
 import { TtsMiniPlayer } from './ui/TtsMiniPlayer';
 import { closeNaiInspector, naiInspectorOpen, naiInspectorState, openNaiInspector } from './tools/illust/naiInspect';
@@ -342,7 +344,7 @@ function addSettingsDrawer(): boolean {
             </select>
           </div>
           <div id="stm_think_block">
-            ${row('stn_think_fold', '收起回复开头的思考过程', '三栏内折叠显示，历史思考不再重复发给 AI。原版界面沿用酒馆设置。')}
+            ${row('stn_think_fold', '收起回复开头的思考过程', '折叠显示思考过程，历史思考不再重复发给 AI。')}
             <div class="stn-set-item" id="stn_think_tags_row">
               <span class="stn-set-text"><span>当作思考的标签</span><small class="stn-set-wrap" id="stn_think_tags_val"></small><small class="stn-set-wrap" id="stn_think_prefix" hidden></small></span>
               <button type="button" class="stn-set-link" id="stn_think_tags_edit">修改</button>
@@ -359,7 +361,7 @@ function addSettingsDrawer(): boolean {
         </div>
         <div class="stn-set-group">
           <div class="stn-set-title">换卡时</div>
-          ${row('stn_auto_world', '自动导入卡里自带的世界书', '三栏内换卡时自动导入并绑定。手动导卡时也可用。')}
+          ${row('stn_auto_world', '自动导入卡里自带的世界书', '换卡时自动导入并绑定，不覆盖同名书。')}
         </div>
         <div class="stn-set-foot">
           <span>版本 <span id="stn_version"></span></span>
@@ -398,7 +400,10 @@ function addSettingsDrawer(): boolean {
   const mesCb = bind('stn_mes_layout', () => mesLayoutOn.value, (v) => setMesLayout(v));
   mesLayoutOn.subscribe((v) => { mesCb.checked = v; });
   shellOn.subscribe((v) => { mesCb.closest('label')?.toggleAttribute('hidden', !v); });
-  bind('stn_auto_world', () => settings().autoImportWorld, (v) => { settings().autoImportWorld = v; saveSettings(); });
+  const worldCb = bind('stn_auto_world', () => chatOption('autoImportWorld'), v => chooseChatOption('autoImportWorld', v));
+  const syncWorldCb = () => { worldCb.checked = chatOption('autoImportWorld'); };
+  shellActive.subscribe(syncWorldCb);
+  chatOptionRevision.subscribe(syncWorldCb);
   const perfNative = bind('stn_perf_native', () => nativePerfOn.peek(), setNativePerfEnabled);
   nativePerfOn.subscribe(on => { perfNative.checked = on; });
   const perfEngine = bind('stn_perf_engine', () => perfEngineOn.peek(), setPerfEngineEnabled);
@@ -465,7 +470,7 @@ function safeInstall(name: string, fn: () => void): void {
 function bindThinkFold(wrap: HTMLElement, bind: (id: string, get: () => boolean, set: (v: boolean) => void) => HTMLInputElement): void {
   const $ = <T extends HTMLElement>(id: string) => wrap.querySelector<T>(`#${id}`)!;
   const paraSel = $<HTMLSelectElement>('stm_para_edit_mode');
-  paraSel.value = getParaEditTrigger();
+  shellActive.subscribe(() => { paraSel.value = getParaEditTrigger(); });
   paraSel.addEventListener('change', () => setParaEditTrigger(paraSel.value as ParaEditTrigger));
   wrap.addEventListener('focusin', () => { paraSel.value = getParaEditTrigger(); });
 
@@ -474,7 +479,8 @@ function bindThinkFold(wrap: HTMLElement, bind: (id: string, get: () => boolean,
   const form = $('stn_think_tags_form');
   const input = $<HTMLInputElement>('stn_think_tags_input');
   const show = () => {
-    const on = settings().thinkFold;
+    const on = chatOption('thinkFold');
+    $<HTMLInputElement>('stn_think_fold').checked = on;
     row.hidden = !on;
     if (!on) form.hidden = true;
     const list = settings().thinkTags ?? DEFAULT_THINK_TAGS;
@@ -493,7 +499,9 @@ function bindThinkFold(wrap: HTMLElement, bind: (id: string, get: () => boolean,
     form.hidden = true;
     show();
   };
-  bind('stn_think_fold', () => settings().thinkFold, (v) => { settings().thinkFold = v; saveSettings(); refreshThinkFold(); show(); });
+  bind('stn_think_fold', () => chatOption('thinkFold'), v => { chooseChatOption('thinkFold', v); refreshThinkFold(); });
+  shellActive.subscribe(show);
+  chatOptionRevision.subscribe(show);
   $('stn_think_tags_edit').addEventListener('click', () => {
     form.hidden = !form.hidden;
     if (!form.hidden) { input.value = (settings().thinkTags ?? DEFAULT_THINK_TAGS).join(', '); input.focus(); }
@@ -636,6 +644,7 @@ async function init(): Promise<void> {
       if (shellActive.peek() || panelOpen.peek() || sheetOpen.peek()) refreshEnv();
       refreshStatus();
       bumpIllust();
+      bumpTts();
       void reconcileThemeStudioFromServer();
     }
   });
@@ -665,6 +674,9 @@ async function init(): Promise<void> {
   installKeep(() => shellActive.value || panelOpen.value || sheetOpen.value || settings().recordNativeUsage === true);
   installVarsWatch();
   installEnvWatch(() => shellActive.peek() || panelOpen.peek() || sheetOpen.peek());
+  // Keep the archive invalidation ahead of mounting the shelf on the way back.
+  const es = ctx().eventSource;
+  if (typeof es.makeFirst !== 'function') es.on(ctx().eventTypes.CHAT_CHANGED, leaveShelfForLoadedChat);
   installCardsWatch();
 
   const root = document.createElement('div');
@@ -799,13 +811,16 @@ async function init(): Promise<void> {
   // 但最多等 4 秒：导入世界书、换预设要发请求，网慢（手机远程）时一个请求卡住，酒馆就一直不显示聊天，看起来像卡死。
   // 超时就先放行，没做完的接着在后台做完。
   const onSwitch = async () => {
+    leaveShelfForLoadedChat();
     const t0 = performance.now();
     const work = autoApplyOnSwitch(() => openView('card'), () => shellActive.peek()).catch((e) => console.error('[StarMap] auto apply failed', e));
-    const late = await Promise.race([work.then(() => false), new Promise<boolean>((r) => setTimeout(() => r(true), SWITCH_WAIT_MS))]);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<boolean>(resolve => { timeout = setTimeout(() => resolve(true), SWITCH_WAIT_MS); });
+    const late = await Promise.race([work.then(() => false), limit]);
+    clearTimeout(timeout);
     if (late) console.warn(`[StarMap] 换卡的自动切换超过 ${SWITCH_WAIT_MS}ms，先让酒馆显示聊天，剩下的在后台继续`);
     slow('换卡自动切换', t0);
   };
-  const es = ctx().eventSource;
   installOrbit();
   if (typeof es.makeFirst === 'function') es.makeFirst(ctx().eventTypes.CHAT_CHANGED, onSwitch);
   else es.on(ctx().eventTypes.CHAT_CHANGED, onSwitch);

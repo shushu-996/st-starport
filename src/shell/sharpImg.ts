@@ -58,7 +58,7 @@ function rememberReadyUrl(avatar: string, image: Ready): void {
     forget(oldest);
   }
 }
-const inflight = new Map<string, { target: number; task: Promise<string | null> }>();
+const inflight = new Map<string, { target: number; signal?: AbortSignal; task: Promise<string | null> }>();
 const queue: (() => void)[] = [];
 let running = 0;
 
@@ -103,17 +103,19 @@ async function store<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDB
   });
 }
 
-async function version(thumb: string): Promise<string> {
+async function version(thumb: string, signal?: AbortSignal): Promise<string> {
   try {
-    const r = await fetch(thumb, { method: 'HEAD' });
+    const r = await fetch(thumb, { method: 'HEAD', signal });
     return r.headers.get('last-modified') ?? r.headers.get('etag') ?? '';
   } catch {
     return '';
   }
 }
 
-async function shrink(blob: Blob, maxW: number): Promise<Blob | null> {
+async function shrink(blob: Blob, maxW: number, signal?: AbortSignal): Promise<Blob | null> {
+  if (signal?.aborted) return null;
   const bmp = await createImageBitmap(blob);
+  if (signal?.aborted) { bmp.close(); return null; }
   const w = Math.min(maxW, bmp.width);
   const h = Math.round((bmp.height * w) / bmp.width);
   const canvas = document.createElement('canvas');
@@ -134,11 +136,14 @@ async function shrink(blob: Blob, maxW: number): Promise<Blob | null> {
   return out;
 }
 
-async function make(avatar: string, thumb: string, target: number): Promise<string | null> {
+async function make(avatar: string, thumb: string, target: number, signal?: AbortSignal): Promise<string | null> {
   // Keep the cache read and decoding inside the existing two-request limit.
   return slot(async () => {
-    const v = await version(thumb);
+    if (signal?.aborted) return null;
+    const v = await version(thumb, signal);
+    if (signal?.aborted) return null;
     const saved = await store<Saved | undefined>('readonly', (s) => s.get(avatar)).catch(() => undefined);
+    if (signal?.aborted) return null;
     let blob = saved && (!v || saved.v === v) ? saved.blob : null;
     let resolved = saved?.target ?? MOBILE_WIDTH;
     if (blob && !saved?.target && target > MOBILE_WIDTH) {
@@ -148,9 +153,9 @@ async function make(avatar: string, thumb: string, target: number): Promise<stri
     }
     if (!blob || resolved < target) {
       try {
-        const r = await fetch(`/characters/${encodeURIComponent(avatar)}`);
-        const made = r.ok ? await shrink(await r.blob(), target) : null;
-        if (made) {
+        const r = await fetch(`/characters/${encodeURIComponent(avatar)}`, { signal });
+        const made = r.ok ? await shrink(await r.blob(), target, signal) : null;
+        if (made && !signal?.aborted) {
           blob = made;
           resolved = target;
           await store('readwrite', (s) => s.put({ v, blob: made, target } satisfies Saved, avatar))
@@ -160,7 +165,7 @@ async function make(avatar: string, thumb: string, target: number): Promise<stri
         if (!blob) throw err; // Offline upgrades retain the available preview.
       }
     }
-    if (!blob) return null;
+    if (!blob || signal?.aborted) return null;
     const url = URL.createObjectURL(blob);
     rememberReadyUrl(avatar, { url, target: resolved });
     return url;
@@ -175,20 +180,24 @@ export function sharpNow(avatar: string): string | undefined {
 }
 
 /** 拿这张卡的清晰图；做不了就返回 null，继续用缩略图。 */
-export function sharpImage(avatar: string, thumb: string, target = targetThumbWidth()): Promise<string | null> {
-  if (!supported()) return Promise.resolve(null);
+export function sharpImage(avatar: string, thumb: string, target = targetThumbWidth(), signal?: AbortSignal): Promise<string | null> {
+  if (signal?.aborted || !supported()) return Promise.resolve(null);
   const done = ready.get(avatar);
   if (done && done.target >= target) return Promise.resolve(sharpNow(avatar)!);
   const pending = inflight.get(avatar);
   if (pending) {
-    if (pending.target >= target) return pending.task;
+    if (pending.target >= target) {
+      if (!pending.signal || signal === pending.signal) return pending.task;
+      // A different shelf (or the picker) may still need this image after unmount.
+      return pending.task.then(url => !url && pending.signal?.aborted ? sharpImage(avatar, thumb, target, signal) : url);
+    }
     // A list-to-grid switch can request a larger copy before the first one
     // finishes. Never let the earlier write replace the more detailed one.
-    return pending.task.then(() => sharpImage(avatar, thumb, target));
+    return pending.task.then(() => sharpImage(avatar, thumb, target, signal));
   }
-  const task = make(avatar, thumb, target)
-    .catch((e) => { console.warn('[StarMap] 首页清晰图没做成', avatar, e); return null; })
+  const task = make(avatar, thumb, target, signal)
+    .catch((e) => { if (!signal?.aborted) console.warn('[StarMap] 首页清晰图没做成', avatar, e); return null; })
     .finally(() => inflight.delete(avatar));
-  inflight.set(avatar, { target, task });
+  inflight.set(avatar, { target, task, signal });
   return task;
 }

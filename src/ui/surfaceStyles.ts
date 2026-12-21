@@ -1,6 +1,7 @@
 import { setViewportSurfaceActive } from '../core/mobileViewportGuard';
 import { effect } from '@preact/signals';
 import { shellActive, sheetOpen } from './views';
+import { inlineArtVisible } from '../tools/chatFeatures';
 import { panelOpen } from './Panel';
 
 declare const __STN_NATIVE_CSS__: string;
@@ -28,7 +29,7 @@ export function installSurfaceStyles(panel: HTMLElement, shell: HTMLElement, ver
   const update = () => {
     const main = link.sheet;
     if (!main || !entry.sheet) return;
-    const active = shellActive.peek() || panelOpen.peek() || sheetOpen.peek() ||
+    const active = shellActive.peek() || inlineArtVisible.peek() || panelOpen.peek() || sheetOpen.peek() ||
       !!panel.childElementCount || !!shell.childElementCount || portals.size > 0;
     setViewportSurfaceActive(active);
     const idle = !active;
@@ -51,6 +52,7 @@ export function installSurfaceStyles(panel: HTMLElement, shell: HTMLElement, ver
   for (const root of [panel, shell, document.body]) observer.observe(root, { childList: true });
   link.addEventListener('load', update);
   effect(() => {
+    void inlineArtVisible.value;
     void shellActive.value;
     void panelOpen.value;
     void sheetOpen.value;

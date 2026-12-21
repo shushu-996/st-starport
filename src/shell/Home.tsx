@@ -23,7 +23,7 @@ import {
 } from '../tools/cards/charFolders';
 import { CompanionTakeoverBanner } from '../ui/EmbeddedWorkbenches';
 import { Menu } from '../ui/Menu';
-import { ctx } from '../st/st';
+import { ctx, settings } from '../st/st';
 import { compact } from './Shell';
 import { Popup } from '../ui/pages/setupParts';
 import {
@@ -122,6 +122,7 @@ function useCardImage(it: CharItem, paperGrid: boolean): { src: string; ref: (el
     setSrc(cached || it.thumb);
     if (!avatar || !el || (cached && !paperGrid)) return;
     let alive = true;
+    let controller: AbortController | undefined;
     let dwellTimer: ReturnType<typeof setTimeout> | undefined;
     const isMobile = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse), (max-width: 1000px)')?.matches);
     // 手机端快速猛滑一掠而过的卡片不触发大图解码（防 iOS Safari / 手机 WebView 瞬间显存冲顶触发整页重载重启），停留 >= 150ms 才升清！
@@ -138,12 +139,13 @@ function useCardImage(it: CharItem, paperGrid: boolean): { src: string; ref: (el
       if (dwellTimer !== undefined) return;
       dwellTimer = setTimeout(() => {
         dwellTimer = undefined;
-        if (!alive) return;
+        if (!alive || !el.isConnected) return;
         io.disconnect();
         // Measure only after the dwell threshold. Never size or decode the
         // entire library on an orientation change.
         const target = paperGrid ? paperCardWidth(el.clientWidth, window.devicePixelRatio) : undefined;
-        void sharpImage(avatar, it.thumb, target).then((url) => {
+        controller = new AbortController();
+        void sharpImage(avatar, it.thumb, target, controller.signal).then((url) => {
           if (!url || !alive) return;
           if (isMobile) {
             setSrc(url);
@@ -158,6 +160,7 @@ function useCardImage(it: CharItem, paperGrid: boolean): { src: string; ref: (el
     io.observe(el);
     return () => {
       alive = false;
+      controller?.abort();
       if (dwellTimer !== undefined) clearTimeout(dwellTimer);
       io.disconnect();
     };
@@ -290,7 +293,16 @@ const Card = memo(function Card({ it, managing, selected, onSelect, isList }: { 
         type="button" class="stn-hcard-hit"
         title={managing ? (selectable ? (selected ? '取消选择' : '选择') : '群组不能在这里管理') : `和「${it.name}」聊天`}
         aria-pressed={managing ? !!selected : undefined}
-        onClick={() => { if (managing) { if (selectable) onSelect?.(it); } else void openCharacter(it); }}
+        onClick={async e => {
+          if (managing) { if (selectable) onSelect?.(it); return; }
+          const button = e.currentTarget;
+          const shelf = button.closest('main');
+          if (!shelf || shelf.hasAttribute('aria-busy')) return;
+          shelf.setAttribute('aria-busy', 'true');
+          button.setAttribute('aria-busy', 'true');
+          try { await openCharacter(it); }
+          finally { shelf.removeAttribute('aria-busy'); button.removeAttribute('aria-busy'); }
+        }}
       >
         {!broken
           // Keep the thumbnail as a stable fallback. Updating [src] on each
@@ -615,21 +627,22 @@ export function HomeGallery() {
   const tags = useMemo(() => allTags(all), [all]);
   const folderInfo = useMemo(() => listCharFolders(), [all, charFoldersTick.value, archiveVersion.value]);
   const query = q.trim().toLowerCase();
+  const records = settings().cards;
   const shown = useMemo(() => sortCharacters(all.filter((it) => {
     const av = it.kind === 'character' ? it.key.slice(2) : '';
     if (filter === 'fav' && !it.fav) return false;
     if (filter === 'unplayed' && (it.kind !== 'character' || it.lastChat > 0)) return false;
-    if (filter === 'uncat' && (it.kind !== 'character' || foldersOfCard(av).length > 0)) return false;
+    if (filter === 'uncat' && (it.kind !== 'character' || foldersOfCard(av, records).length > 0)) return false;
     if (filter === 'group' && it.kind !== 'group') return false;
     if (filter === 'problem' && !it.problems.length) return false;
     if (filter.startsWith('folder:')) {
       const wantF = filter.slice(7);
-      if (it.kind !== 'character' || !foldersOfCard(av).includes(wantF)) return false;
+      if (it.kind !== 'character' || !foldersOfCard(av, records).includes(wantF)) return false;
     }
     if (filter.startsWith('tag:') && !it.tags.some((t) => t.id === filter.slice(4))) return false;
-    if (query && !matchSearch(q, it.name, it.note, ...foldersOfCard(av), ...it.tags.map((t) => t.name))) return false;
+    if (query && !matchSearch(q, it.name, it.note, ...foldersOfCard(av, records), ...it.tags.map((t) => t.name))) return false;
     return true;
-  }), sort), [all, filter, q, sort, charFoldersTick.value]);
+  }), sort), [all, records, filter, q, sort, charFoldersTick.value]);
 
   // Limit DOM work only. Bulk actions below still use the full filtered set.
   const visible = shown.slice(0, limit);

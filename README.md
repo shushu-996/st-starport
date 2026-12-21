@@ -1,5 +1,9 @@
 # StarPort
 
+[星港 3.7.9-test.415 更新说明](docs/release-3.7.9.md)
+
+[星港 3.7.8 更新说明](docs/release-3.7.8.md)
+
 [星港 3.7.7-test.414 更新说明](docs/release-3.7.7.md)
 
 Personal UI & workflow utility bundle.

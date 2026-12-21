@@ -6617,7 +6617,7 @@ function InjectionLimits({ showDynamic = false }: { showDynamic?: boolean }) {
     </div>
     <small>总上限含长期档案、近况和往事，不含聊天正文。按本地估算，0 不限，非零最低 400 Token。</small>
     <div class="stm-mem-set-row"><div class="stm-mem-set-text"><b>聊天输入框上方显示进度</b>
-      <small>记录、整理和索引时显示，完成后自动收起。</small>
+      <small>原版和三栏界面都可显示。记录、整理或同步索引时可点「停止」，完成后自动收起。</small>
     </div><Toggle title="聊天进度" checked={cfg.composerProgress} onChange={v=>updateStarMemConfig(p=>({...p,composerProgress:v}),{flush:true})}/></div>
     <div class="stm-mem-set-row"><div class="stm-mem-set-text"><b>严格视角（POV）</b>
       <small>仅发送共同知情和见证的事件。单人保留本人的画像与亲历。排除无视角摘要和伏笔。查原话时只发经原楼验证的公开对白。</small>

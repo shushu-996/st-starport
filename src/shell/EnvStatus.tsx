@@ -2,6 +2,7 @@
  * 这张卡配套环境的"需要注意"检查：世界书 / 预设 / 正则 / 脚本 / 插件里哪些没到位，以及一键修复。
  * 导航条上的「环境」按钮显示问题数；完整内容在「这张卡」页面里。
  */
+import { useEffect, useState } from 'preact/hooks';
 import { computed, signal } from '@preact/signals';
 import { currentCharacter, loaded, reloadChatSafe, saveSettings, toast, type Any } from '../st/st';
 import { archiveVersion, cardInfo, currentPresetName, importCardWorld } from '../tools/cards/cards';
@@ -189,10 +190,28 @@ export function cardIssues(char: Any): { section: string; line: Line }[] {
 /** The nav-bar chip; only for single characters (not groups / home). */
 /** 顶栏右侧纯图标侧栏开关（管当前对话配套、剧情生图、花费与变量；不再重复挂星航品牌字）。 */
 export function ToolboxButton() {
-  void statusTick.value;
-  void chatTick.value;
-  const char = currentCharacter();
-  const issues = char ? buildSections(char).issues : 0;
+  const generation = envGen.value;
+  const avatar = currentCharacter()?.avatar;
+  const [badge, setBadge] = useState<{ avatar: string; issues: number } | null>(null);
+  // The badge can wait until the first chat paint. Opening the panel still
+  // requests the complete, current report synchronously.
+  useEffect(() => {
+    if (!avatar) return;
+    const read = () => {
+      if (generation !== envGen.peek()) return;
+      const char = currentCharacter();
+      if (char?.avatar !== avatar) return;
+      const issues = buildSections(char).issues;
+      if (generation === envGen.peek()) setBadge({ avatar, issues });
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const job = window.requestIdleCallback(read, { timeout: 600 });
+      return () => window.cancelIdleCallback?.(job);
+    }
+    const timer = setTimeout(read, 60);
+    return () => clearTimeout(timer);
+  }, [generation, avatar]);
+  const issues = badge && badge.avatar === avatar ? badge.issues : 0;
   return (
     <button data-stn-part="icon"
       type="button"

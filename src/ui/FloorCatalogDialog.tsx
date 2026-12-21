@@ -394,7 +394,7 @@ export function installReadingExperience(): void {
     if (pureReadingActive.peek()) exitPureReading();
   });
   document.addEventListener('pointerdown', (e) => {
-    if (!shellActive.peek() || !tapPureReadingOn.peek()) return;
+    if (!tapPureReadingOn.peek()) return;
     handledTouch = false;
     hadSelection = tapPureReadingOn.value && !!window.getSelection()?.toString().trim();
     multiTap = pendingRead !== undefined;
@@ -405,7 +405,7 @@ export function installReadingExperience(): void {
   }, { capture: true, passive: true });
 
   const onTap = (e: MouseEvent) => {
-    if (!shellActive.peek() || !tapPureReadingOn.value || floorCatalogOpen.value || hadSelection || paraEditorOpen()) { downState = null; return; }
+    if (!tapPureReadingOn.value || floorCatalogOpen.value || hadSelection || paraEditorOpen()) { downState = null; return; }
     if (document.body.classList.contains('stn-home')) { downState = null; return; }
     const c = ctx();
     if ((c.characterId === undefined || c.characterId === null) && !c.groupId) { downState = null; return; }

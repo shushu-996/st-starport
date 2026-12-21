@@ -1,3 +1,4 @@
+import { chatToolEnabled, inlineArtVisible } from '../chatFeatures';
 import { shellActive } from '../../ui/views';
 import { naiUnconfirmedHint } from '../../core/naiTransport';
 import { VersionCompare } from '../../ui/VersionCompare';
@@ -1549,8 +1550,9 @@ let syncTimer: ReturnType<typeof setTimeout> | null = null;
 let syncAll = false;
 let syncDeadline = 0;
 const dirtyFloors = new Set<number>();
+let chatArtEnabled = false;
 function syncFloorsSoon(delay: number, id?: number): void {
-  if (!shellActive.peek()) return;
+  if (!chatArtEnabled) return;
   if (id === undefined || !Number.isSafeInteger(id) || id < 0) syncAll = true;
   else dirtyFloors.add(id);
   const deadline = Date.now() + delay;
@@ -1568,6 +1570,8 @@ function syncFloorsSoon(delay: number, id?: number): void {
     const c = ctx();
     const cfg = getIllustConfig();
     document.querySelectorAll(selector).forEach(el => syncSingleMessageDom(el, c, cfg));
+    inlineArtVisible.value = !shellActive.peek() && !!document.getElementById('chat')?.querySelector?.(
+      '.' + MOUNT_CLS + ', .' + STATUS_MOUNT_CLS);
   }, delay);
 }
 
@@ -1592,8 +1596,12 @@ export function installIllustChatIntegration(): void {
   if (installed) return;
   installed = true;
 
-  shellActive.subscribe(on => {
-    if (on) { syncAllChatIllustrationsSoon(); return; }
+  function updateAvailability() {
+    const enabled = chatToolEnabled('illust');
+    if (chatArtEnabled === enabled) return;
+    chatArtEnabled = enabled;
+    if (enabled) { syncAllChatIllustrationsSoon(); return; }
+    inlineArtVisible.value = false;
     if (syncTimer) clearTimeout(syncTimer);
     syncTimer = null;
     dirtyFloors.clear();
@@ -1604,9 +1612,15 @@ export function installIllustChatIntegration(): void {
       el.querySelectorAll(`.${STATUS_MOUNT_CLS}`).forEach(n => { render(null, n); n.remove(); });
       el.querySelectorAll(`.${BTN_CLS}, .${BONUS_BTN_CLS}`).forEach(n => n.remove());
     }
+  }
+  getIllustConfig(); // Restore saved device preferences before checking availability.
+  shellActive.subscribe(() => {
+    updateAvailability();
+    if (chatArtEnabled) syncAllChatIllustrationsSoon();
   });
   let lastTick = illustTick.peek();
   illustTick.subscribe(tick => {
+    updateAvailability();
     const curCtx = lightboxContext.value;
     if (curCtx) {
       const msg = ctx().chat?.[curCtx.messageId];

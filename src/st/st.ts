@@ -698,6 +698,8 @@ export interface StnSettings {
   regexOwners: Record<string, RegexOwner>;
   /** Import a card's embedded lorebook automatically when its bound world file is missing. */
   autoImportWorld: boolean;
+  /** Older builds materialized both defaults even if nobody touched the controls. */
+  chosenChatOptions?: Partial<Record<'autoImportWorld' | 'thinkFold', true>>;
   /** Author + links per preset name. */
   presetInfo: Record<string, SourceRecord>;
   /** Author + links per plugin folder name (on top of what its manifest says). */

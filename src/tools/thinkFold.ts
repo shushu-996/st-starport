@@ -1,3 +1,4 @@
+import { chatOption } from './chatFeatures';
 /**
  * 收起回复开头的思考过程。只改两处「副本」，消息原文和酒馆设置都不动，关掉就和没开过一样：
  * - 画消息时：酒馆的消息格式化钩子（正则之后）把开头的思考块切走，Markdown 之后拼成一个收起的框。
@@ -14,7 +15,7 @@ import {
   normalizeStarMemConfig,
   parseSjcTimeMarkers,
 } from '../core/starmem';
-import { ctx, escHtml, settings, type Any } from '../st/st';
+import { ctx, escHtml, peekSettings, settings, type Any } from '../st/st';
 import { thoughtHeader } from '../look/thoughtHeader';
 import { TaggedThoughtClock } from '../look/thoughtTiming';
 import { openDrawer } from '../shell/drawers';
@@ -68,7 +69,7 @@ function foldHtml(think: string, closed: boolean, id: number): string {
   const state = closed ? '' : stopped ? 'stopped' : 'thinking';
   const legacy = closed ? '思考过程' : stopped ? '思考到一半停了' : thinkingLabel(think);
   return `<details class="stn-think"${open} data-stn-mesid="${id}"><summary><span class="stn-think-legacy">${legacy}</span>`
-    + thoughtHeader(state, state === 'thinking' ? think.replace(/\s/g, '').length : 0) + '</summary>'
+    + (shellActive.peek() ? thoughtHeader(state, state === 'thinking' ? think.replace(/\s/g, '').length : 0) : '') + '</summary>'
     + `<div class="stn-think-body">${escHtml(think.trim())}</div>`
     + '<div class="stn-think-foot"><span class="stn-think-set">在设置里修改 ›</span></div></details>'
     + (stopped && last ? '<div class="stn-think-stop"><span class="stn-think-go">继续生成</span></div>' : '');
@@ -117,7 +118,7 @@ function classicSummaryFoldHtml(summaryText: string, id: number, idx: number): s
 
 /** 故事时间戳（SJC / SDC / QQJ）气泡显示开关变更时：仅局部重绘含故事时间戳注释的消息。 */
 export function refreshStoryClockDisplay(): void {
-  if (!shellActive.peek() || !thinkFoldSupported()) return;
+  if (!thinkFoldSupported()) return;
   const c = ctx();
   (c.chat as Any[] ?? []).forEach((m, id) => {
     if (m?.is_user || m?.is_system) return;
@@ -130,7 +131,7 @@ export function refreshStoryClockDisplay(): void {
 
 /** 古法 <summary> 折叠开关或标签名变更时：仅局部重绘含该独立摘要标签的消息。 */
 export function refreshClassicSummaryFold(prevTag?: string): void {
-  if (!shellActive.peek() || !thinkFoldSupported()) return;
+  if (!thinkFoldSupported()) return;
   const c = ctx();
   const curTag = normalizeClassicSummaryTag(normalizeStarMemConfig(settings().starMem).classicSummaryTag);
   const oldTag = prevTag ? normalizeClassicSummaryTag(prevTag) : curTag;
@@ -147,7 +148,7 @@ export function refreshClassicSummaryFold(prevTag?: string): void {
 }
 /** 设置改了：重画开头是思考块的消息（只重画这些，别的消息里有前端界面，重画会重新加载）。 */
 export function refreshThinkFold(oldTags: readonly string[] = thinkTags()): void {
-  if (!shellActive.peek() || !thinkFoldSupported()) return;
+  if (!thinkFoldSupported()) return;
   const c = ctx();
   const tags = thinkTags();
   (c.chat as Any[] ?? []).forEach((m, id) => {
@@ -186,7 +187,7 @@ export function installThinkFold(): void {
     } catch (e) {
       console.warn('[StarNav] StarOrbit interceptor failed:', e);
     }
-    if (!shellActive.peek() || !thinkFoldSupported() || !settings().thinkFold) return;
+    if (!thinkFoldSupported() || !chatOption('thinkFold')) return;
     foldOutgoingThoughts(chat, thinkTags(), type === 'continue');
   };
   (globalThis as Any).stmThinkInterceptor = interceptor;
@@ -201,11 +202,14 @@ export function installThinkFold(): void {
     pending = null;
     pendingClassicSummaries = null;
     pendingSjcClock = null;
-    if (!shellActive.peek() || f.isUser || f.isSystem || f.isReasoning) return mes;
-
-    let working = mes;
-    const smCfg = normalizeStarMemConfig(settings().starMem);
+    if (f.isUser || f.isSystem || f.isReasoning) return mes;
+    const stored = peekSettings().starMem;
+    const fold = chatOption('thinkFold');
+    if (!fold && !shellActive.peek() && !stored?.enabled && !stored?.cardPolicies) return mes;
     const activeStarMem = isStarMemActiveNow();
+    if (!fold && !shellActive.peek() && !activeStarMem) return mes;
+    let working = mes;
+    const smCfg = normalizeStarMemConfig(stored);
     if (smCfg.recordEngine === 'classic-summary' && smCfg.classicFoldInChat && activeStarMem) {
       const spans = extractClassicSummaryBlocks(working, smCfg.classicSummaryTag).filter((s) => Boolean(s.content));
       if (spans.length > 0) {
@@ -220,7 +224,7 @@ export function installThinkFold(): void {
     }
 
     const injectVisibleSjc = (bodyPart: string): string => {
-      if (!smCfg.storyClockShowInChat) return bodyPart;
+      if (!smCfg.storyClockShowInChat || (!shellActive.peek() && !activeStarMem)) return bodyPart;
       const vis = extractVisibleStoryClockSpans(mes, bodyPart);
       if (!vis) return bodyPart;
       let nextBody = bodyPart;
@@ -239,7 +243,7 @@ export function installThinkFold(): void {
       return nextBody;
     };
 
-    if (!settings().thinkFold) return injectVisibleSjc(working);
+    if (!fold) return injectVisibleSjc(working);
     const tags = thinkTags();
     const s = splitThink(working, tags);
     if (!s) return partialThinkOpen(working, tags) ? '' : injectVisibleSjc(working);
@@ -293,8 +297,8 @@ export function installThinkFold(): void {
 
   // 酒馆会给消息里的 class 加上 custom- 前缀（见 CSS）
   document.addEventListener('click', (e) => {
-    if (!shellActive.peek()) return;
     const t = e.target as HTMLElement | null;
+    if (!t?.closest?.('details, .custom-stn-think-stop')) return;
     if (t?.closest('.custom-stn-think-set')) { e.preventDefault(); openThinkSettings(); return; }
     if (t?.closest('.custom-stn-think-go')) { e.preventDefault(); void ctx().executeSlashCommandsWithOptions?.('/continue'); return; }
     const classicSum = t?.closest(':is(.stn-classic-summary, .custom-stn-classic-summary) > summary');
@@ -319,7 +323,7 @@ export function installThinkFold(): void {
 
   // 生成停了（点停止、出错）：酒馆不一定重画最后一条，「思考中…」会一直留着。停了以后重画一次。
   const redrawLast = () => setTimeout(() => {
-    if (!shellActive.peek()) return;
+    if (!chatOption('thinkFold')) return;
     const live = ctx();
     const id = (live.chat?.length ?? 0) - 1;
     const m = live.chat?.[id];
@@ -361,7 +365,7 @@ export function installThinkFold(): void {
     const live = ctx();
     const cfg = normalizeStarMemConfig(settings().starMem);
     const classic = on && cfg.recordEngine === 'classic-summary' && cfg.classicFoldInChat && isStarMemActiveNow();
-    const tags = on && settings().thinkFold ? thinkTags() : null;
+    const tags = chatOption('thinkFold', on) ? thinkTags() : null;
     for (const floor of document.querySelectorAll('#chat > .mes[mesid]')) {
       const id = Number(floor.getAttribute('mesid'));
       const m = live.chat?.[id];

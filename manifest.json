@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.7.7-test.414.js",
-  "css": "dist/style-3.7.7-test.414.css",
+  "js": "dist/entry-3.7.9-test.415.js",
+  "css": "dist/style-3.7.9-test.415.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.7.7-test.414",
+  "version": "3.7.9-test.415",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "合入上游 3.7.6 的星渊同步、星忆和扩展更新。原版界面可独立开关性能优化，普通酒馆恢复首次加载楼层限制和手机流式限帧，保留原生设置。优化 TRT 返回、长聊天和大角色库。"
+  "stn_whats_new": "减少三栏书架进入聊天时的重复刷新，防止连点切错角色。打字时保留悬浮罗盘，可直接打开 API。原版界面按已保存的设置使用星绘、星声、星忆、输入助手、压图、段落精修和轻触纯享，不必打开三栏。 同步 3.7.8 的星忆进度修复。"
 }

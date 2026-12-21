@@ -8,10 +8,14 @@ import { compressChatImageFile } from '../core/chatVision';
 import { uint8ToBase64 } from '../core/illust';
 import { resolveHighResAvatarUrl } from '../core/themeCssScan';
 import { currentPersona, extractAvatarIdFromForceAvatar } from './personas';
-import { ctx, currentCharacter, saveSettings, settings, type Any } from './st';
+import { ctx, currentCharacter, peekSettings, saveSettings, settings, type Any } from './st';
 
 const rotationKey = (kind: AvatarRotationTarget['kind']) => kind === 'persona' ? 'personaAvatarRotations' : 'characterAvatarRotations';
 export const avatarRotationTick = signal(0);
+let refreshRotationScope: (() => void) | undefined;
+let nativeRotation = false;
+
+function rotationActive() { return shellActive.peek() || nativeRotation; }
 
 function refreshChatAvatars(): void {
   avatarRotationTick.value++;
@@ -25,6 +29,7 @@ export function updateAvatarRotation(target: AvatarRotationTarget, changes: Part
   const value = { ...avatarRotation(target), ...changes, updatedAt: new Date().toISOString() };
   (settings()[rotationKey(target.kind)] ??= {})[target.id] = value;
   saveSettings();
+  refreshRotationScope?.();
   refreshChatAvatars();
 }
 
@@ -142,7 +147,11 @@ function installFloorAvatarPainter() {
       ?? floor.querySelector<HTMLImageElement>('.avatar img');
     if (!img) return;
     const raw = img.getAttribute('src');
-    const saved = avatarRotationImagePath(messageAvatar(message)?.path);
+    const assigned = messageAvatar(message);
+    if (!shellActive.peek() && (!assigned || !avatarRotation({
+      kind: message.is_user ? 'persona' : 'character', id: assigned.id,
+    }).enabled)) return;
+    const saved = avatarRotationImagePath(assigned?.path);
     const original = message.is_user && !message.force_avatar
       ? personaAvatarId(message.extra?.stnPersonaBaseAvatar) : '';
     if (message.is_user && !message.force_avatar && !saved && !original && !viewed.has(message)) {
@@ -213,7 +222,7 @@ function installFloorAvatarPainter() {
     failed = new WeakMap();
   };
   const paintVisible = (reset = false) => {
-    if (!shellActive.peek()) return;
+    if (!rotationActive()) return;
     const chat = document.getElementById('chat');
     if (reset || mountedChat !== chat) {
       observer.disconnect();
@@ -225,7 +234,7 @@ function installFloorAvatarPainter() {
     chat?.querySelectorAll(FLOOR).forEach(floor => paintAvatar(floor, c));
   };
   const paintFloor = (index: unknown) => {
-    if (!shellActive.peek()) return;
+    if (!rotationActive()) return;
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return;
     const floor = document.querySelector(`#chat ${FLOOR}[mesid="${index}"]`);
     if (floor) paintAvatar(floor);
@@ -258,21 +267,23 @@ export function installAvatarRotation(): void {
   const { paintVisible, paintFloor, stop } = installFloorAvatarPainter();
   const assign = (kind: AvatarRotationTarget['kind']) => async (index: unknown, type?: string) => {
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return;
-    if (!shellActive.peek() || (kind === 'character' && type && EXISTING_REPLY_TYPES.has(type))) return;
+    if (!rotationActive() || (kind === 'character' && type && EXISTING_REPLY_TYPES.has(type))) return;
     const c = ctx();
     const message = c.chat?.[index];
     if (!message || message.is_system || Boolean(message.is_user) !== (kind === 'persona')) return;
     const id = kind === 'persona' ? messagePersona(c, message) : speakerAvatar(c, message);
     if (!id) return;
+    const target = { kind, id };
+    const rotation = avatarRotation(target);
+    if (!shellActive.peek() && (!rotation.enabled || !rotation.images.length)) return;
 
     // Only newly sent USER messages get a new original-avatar pin. Leave past chats alone.
     let pinned = false;
-    if (kind === 'persona' && !message.force_avatar && !message.extra?.stnPersonaBaseAvatar) {
+    if (shellActive.peek() && kind === 'persona' && !message.force_avatar && !message.extra?.stnPersonaBaseAvatar) {
       (message.extra ??= {}).stnPersonaBaseAvatar = id;
       pinned = true;
     }
-    const target = { kind, id };
-    const assigned = assignMessageAvatar(c.chat, index, target, avatarRotation(target));
+    const assigned = assignMessageAvatar(c.chat, index, target, rotation);
     if (!assigned && !pinned) return;
     // The header and the already-rendered floor use the same saved assignment.
     paintFloor(index);
@@ -290,10 +301,19 @@ export function installAvatarRotation(): void {
   }
   for (const event of [eventTypes.CHAT_CHANGED, eventTypes.MESSAGE_DELETED]) {
     if (event) eventSource.on(event, () => {
-      if (!shellActive.peek()) return;
+      if (!rotationActive()) return;
       paintVisible(true);
       refreshChatAvatars();
     });
   }
-  shellActive.subscribe(on => on ? paintVisible() : stop());
+  refreshRotationScope = () => {
+    const s = peekSettings();
+    nativeRotation = [s.personaAvatarRotations, s.characterAvatarRotations].some(pool =>
+      pool && Object.values(pool).some(rotation => rotation?.enabled && rotation.images?.length));
+    // Restore previous paints before re-evaluating per-speaker permissions.
+    stop();
+    if (rotationActive()) paintVisible();
+  };
+  shellActive.subscribe(() => refreshRotationScope?.());
+  if (eventTypes.SETTINGS_LOADED_AFTER) eventSource.on(eventTypes.SETTINGS_LOADED_AFTER, refreshRotationScope);
 }

@@ -1,3 +1,4 @@
+import { chatOption, chatOptionRevision, chooseChatOption } from '../../tools/chatFeatures';
 import { FloatingQrSettings } from '../../tools/floatingQr';
 import { PerformanceTools } from './PerformanceTools';
 import { hostWindow, virtualChat } from '../../tools/hostPerf';
@@ -81,10 +82,11 @@ export function GeneralSettingsPage({
 
   const [pu, setPu] = useState(readPuSnapshot);
   const [nativeUsage, setNativeUsage] = useState(() => settings().recordNativeUsage === true);
-  const [autoWorld, setAutoWorld] = useState(() => Boolean(settings().autoImportWorld));
+  void chatOptionRevision.value;
+  const autoWorld = chatOption('autoImportWorld', shellOn.value);
   const [switchToast, setSwitchToast] = useState(() => Boolean(settings().toastOnCardSwitch));
   const [paraMode, setParaMode] = useState<ParaEditTrigger>(() => getParaEditTrigger());
-  const [thinkOn, setThinkOn] = useState(() => Boolean(settings().thinkFold));
+  const thinkOn = chatOption('thinkFold', shellOn.value);
   const [editingTags, setEditingTags] = useState(false);
   const [tagsDraft, setTagsDraft] = useState(() => (settings().thinkTags ?? DEFAULT_THINK_TAGS).join(', '));
 
@@ -115,9 +117,7 @@ export function GeneralSettingsPage({
   };
 
   const handleThinkFold = (on: boolean) => {
-    settings().thinkFold = on;
-    saveSettings();
-    setThinkOn(on);
+    chooseChatOption('thinkFold', on);
     if (!on) setEditingTags(false);
     refreshThinkFold();
     scheduleReloadChatSafe(450);
@@ -203,7 +203,7 @@ export function GeneralSettingsPage({
             </label>
             <CheckRow
               label="悬浮罗盘"
-              detail="默认关闭。拖到哪里就停在哪里，靠近左右边缘会吸附。点击展开，点底部「编辑」可增减和排序。"
+              detail="打字时仍可展开，随键盘调整位置。拖到左右边缘会吸附，点「编辑」可增减和排序。"
               checked={compass.value.enabled}
               onChange={setCompassEnabled}
             />
@@ -220,12 +220,10 @@ export function GeneralSettingsPage({
           <Section title="角色切换与自动应用" hint="管理打开角色卡时的世界书导入与专属配置提示">
             <CheckRow
               label="自动导入角色卡内置世界书"
-              detail="在三栏内切换角色时自动导入并绑定卡内世界书（不会覆盖已有的同名世界书）"
+              detail="切换角色时自动导入并绑定卡内世界书（不会覆盖已有的同名世界书）"
               checked={autoWorld}
               onChange={(v) => {
-                settings().autoImportWorld = v;
-                saveSettings();
-                setAutoWorld(v);
+                chooseChatOption('autoImportWorld', v);
               }}
             />
             <CheckRow
@@ -342,7 +340,7 @@ export function GeneralSettingsPage({
               <>
                 <CheckRow
                   label="收起回复开头的思考过程"
-                  detail="在三栏内折叠思考过程，历史轮次不再重复发给 AI（不改写存档原文）"
+                  detail="折叠思考过程，历史轮次不再重复发给 AI（不改写存档原文）"
                   checked={thinkOn}
                   onChange={handleThinkFold}
                 />

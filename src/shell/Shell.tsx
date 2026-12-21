@@ -186,6 +186,14 @@ export function openShellSearch(): void {
   });
 }
 
+/** CHAT_CHANGED fires after the host mounts the chat. Retire the shelf before
+ * other listeners invalidate the character index or await card dependencies. */
+export function leaveShelfForLoadedChat(): void {
+  if (!homeActive.peek() || !shellOn.peek() || !inSavedChat()) return;
+  document.body.classList.remove('stn-home');
+  homeActive.value = false;
+}
+
 export function goHome(): void {
   if (inChat()) trigger('#option_close_chat');
 }

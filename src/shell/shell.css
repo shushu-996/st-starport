@@ -933,6 +933,7 @@ body.stn-shell.stn-home #sheld { visibility: hidden; }
   color: var(--SmartThemeBodyColor);
 }
 
+.stn-hcard-hit[aria-busy="true"] .stn-hcard-name::before { content: "打开中 · "; }
 .stn-home-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: var(--stnd-s-4); }
 .stn-home-head h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
 .stn-home-head h1 small { margin-left: 6px; font-size: 15px; font-weight: 500; color: var(--stnd-text3, #6b707a); }

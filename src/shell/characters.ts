@@ -220,13 +220,21 @@ export function isCurrent(it: CharItem): boolean {
   return !c.groupId && String(c.characterId) === it.ref;
 }
 
-export async function openCharacter(it: Pick<CharItem, 'kind' | 'name' | 'ref'>): Promise<void> {
+export async function openCharacter(it: Pick<CharItem, 'kind' | 'name' | 'ref'> & { key?: string }): Promise<void> {
   const c = ctx();
   try {
     if (it.kind === 'group') {
       await openGroup(it.ref);
-    } else if ((String(c.characterId) !== it.ref || c.groupId) && canSwitchChat('single')) {
-      await c.selectCharacterById(Number(it.ref));
+    } else {
+      let index = Number(it.ref);
+      // A refresh or deletion can reorder the host list between draw and tap.
+      if (it.key && it.key !== 'c:' + c.characters?.[index]?.avatar) {
+        index = c.characters?.findIndex((ch: Any) => 'c:' + ch?.avatar === it.key) ?? -1;
+        if (index < 0) { charsTick.value++; toast('warning', '角色列表已变化，请重新选择。'); return; }
+      }
+      if ((String(c.characterId) !== String(index) || c.groupId) && canSwitchChat('single')) {
+        await c.selectCharacterById(index);
+      }
     }
   } catch (e) {
     console.error('[StarMap] open character failed', e);

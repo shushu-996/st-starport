@@ -1,3 +1,5 @@
+import { shellActive } from '../views';
+import { chatToolEnabled } from '../../tools/chatFeatures';
 import { useStyleLibrary } from './StyleLibraryTools';
 import { styleModelVersion, styleTopicTags } from '../../core/styleLibrary';
 import { lukerNaiV5 } from '../../core/naiTransport';
@@ -265,7 +267,7 @@ import { SceneSettingsPanel } from './SceneSettingsPanel';
 export function IllustGlobalPage() {
   const cardHost = useCardLocalHost();
   void illustTick.value;
-  const cfg = getIllustConfig();
+  const cfg = { ...getIllustConfig(), enabled: chatToolEnabled('illust', shellActive.value) };
   const isGptMode = cfg.backend === 'openai';
   const isNaiMode = cfg.backend === 'novelai';
   const isGptNatural = isGptMode && shouldUseNaturalPromptForOpenAi(cfg.oaiModel, cfg.oaiPromptMode);

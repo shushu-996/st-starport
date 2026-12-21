@@ -68,7 +68,7 @@ interface Props {
 
 export function Compass({ prefs, shell, onChange, onOpen }: Props) {
   const [mode, setMode] = useState<'idle' | 'rail' | 'edit'>('idle');
-  const [typing, setTyping] = useState(false);
+  const [otherField, setOtherField] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; pin: DOMRect; area: DOMRect; moved: boolean }>();
   const ignoreClick = useRef(false);
@@ -77,9 +77,13 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
   useLayoutEffect(() => {
     if (mode === 'edit') return;
     const keyboard = () => {
-      const busy = (navigator.maxTouchPoints > 0 || window.matchMedia('(pointer:coarse)').matches) && isTextEntryTarget(document.activeElement);
-      if (busy) close();
-      setTyping(busy);
+      const target = document.activeElement;
+      // Keep the compass usable above the soft keyboard, without covering
+      // unrelated search fields, editors or third-party controls.
+      const hide = (navigator.maxTouchPoints > 0 || window.matchMedia('(pointer:coarse)').matches)
+        && isTextEntryTarget(target) && !target?.matches('#send_textarea, #prompt_textarea, #send_form [contenteditable=true]');
+      if (hide) close();
+      setOtherField(hide);
     };
     keyboard();
     document.addEventListener('focusin', keyboard);
@@ -110,10 +114,10 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
   }, [mode]);
 
   // Keep the hit area inside the actual chat viewport, not a theme's sometimes stale
-  // --topBarBlockSize. Only observe chrome while the control is mounted, not while typing.
+  // --topBarBlockSize. Coalesce keyboard animation events into one measurement per frame.
   useLayoutEffect(() => {
     const el = frame.current;
-    if (!el || typing || mode === 'edit') return;
+    if (!el || otherField || mode === 'edit') return;
     const nav = document.querySelector(shell ? '#stn-shell-root .stn-nav' : '#top-bar');
     const composer = document.querySelector('#send_form');
     const vv = window.visualViewport;
@@ -137,21 +141,26 @@ export function Compass({ prefs, shell, onChange, onOpen }: Props) {
       inset('right', vv ? window.innerWidth - vv.width - offsetX : 0);
     };
     update();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+    let raf = 0;
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; update(); });
+    };
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
     if (nav) observer?.observe(nav);
     if (composer) observer?.observe(composer);
-    window.addEventListener('resize', update);
-    vv?.addEventListener('resize', update);
-    vv?.addEventListener('scroll', update);
+    window.addEventListener('resize', schedule);
+    vv?.addEventListener('resize', schedule);
+    vv?.addEventListener('scroll', schedule);
     return () => {
+      if (raf) cancelAnimationFrame(raf);
       observer?.disconnect();
-      window.removeEventListener('resize', update);
-      vv?.removeEventListener('resize', update);
-      vv?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', schedule);
+      vv?.removeEventListener('resize', schedule);
+      vv?.removeEventListener('scroll', schedule);
     };
-  }, [typing, mode === 'edit', shell]);
+  }, [otherField, mode === 'edit', shell]);
 
-  if (typing && mode !== 'edit') return null;
+  if (otherField && mode !== 'edit') return null;
   const floating = prefs.x !== undefined;
   const xRatio = prefs.x ?? (prefs.left ? 0 : 1);
   return <div class={'sp-compass' + (floating ? ' is-free' : prefs.left ? ' is-left' : '') + (prefs.y > 0.5 ? ' is-up' : '')} ref={frame}
