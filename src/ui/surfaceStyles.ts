@@ -29,8 +29,11 @@ export function installSurfaceStyles(panel: HTMLElement, shell: HTMLElement, ver
   const update = () => {
     const main = link.sheet;
     if (!main || !entry.sheet) return;
+    // The compass (including its shortcuts and editor) has native-mode CSS.
+    // Check only direct children so mounting it never wakes the full sheet.
     const active = shellActive.peek() || inlineArtVisible.peek() || panelOpen.peek() || sheetOpen.peek() ||
-      !!panel.childElementCount || !!shell.childElementCount || portals.size > 0;
+      !!panel.childElementCount || portals.size > 0 ||
+      Array.from(shell.children).some(child => !child.classList.contains('sp-compass'));
     setViewportSurfaceActive(active);
     const idle = !active;
     if (main.disabled !== idle) main.disabled = idle;

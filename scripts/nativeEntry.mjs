@@ -47,6 +47,12 @@ export function nativeEntryCss() {
       }
       if (selector === ':where(:root)') {
         result.append(rule.clone({ selector: ':where(#stm_settings, #stn_settings, #stn-composer-bar)' }));
+        // Keep the user's accent inherited from the document, not the default blue.
+        const palette = rule.clone({ selector: ':where(#stn-shell-root > .sp-compass)' });
+        palette.walkDecls(decl => {
+          if (!/^--stnd-(bg[123]|text[12]|line|hairline|accent-soft)$/.test(decl.prop)) decl.remove();
+        });
+        result.append(palette);
         return;
       }
       if (file === 'shell/shell.css') {
@@ -57,6 +63,17 @@ export function nativeEntryCss() {
       includeRule(rule);
     });
   }
+  // A persistent compass must not keep the complete shell stylesheet active.
+  // Reuse its own rules, including small keyboards and coarse-pointer tablets.
+  for (const file of ['shell/compass.css', 'ui/viewportHeight.css']) {
+    const css = postcss.parse(readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'));
+    css.walkRules(rule => {
+      const selectors = rule.selectors.filter(s => file === 'shell/compass.css'
+        ? s.startsWith('.sp-') : s === '.sp-compass' || s === '.sp-pin .sp-dial');
+      if (selectors.length) includeRule(rule, selectors.map(s => ':where(#stn-shell-root) ' + s).join(', '));
+    });
+  }
+  result.append('.sp-compass .sp-filter input { -webkit-user-select: text !important; user-select: text !important; }');
   const composer = postcss.parse(readFileSync(new URL('../src/tools/composer.css', import.meta.url), 'utf8'));
   composer.walkRules(rule => {
     if (rule.selector.includes('#stn-memory-progress') || rule.selector.includes('#stn-composer-entry') ||

@@ -13,6 +13,21 @@ def check_compass(browser,host,shell):
     start(t)
     pin=t.locator('.sp-pin')
     expect(pin).to_be_visible()
+    def check_styles(full):
+        t.wait_for_function('''full => document.querySelector('link[rel=stylesheet]').sheet.disabled === !full
+            && document.getElementById('stn-native-entry').sheet.disabled === full
+            && document.getElementById('stn-viewport-height').sheet.disabled === !full''', arg=full)
+    check_styles(shell)
+    assert pin.bounding_box()['width'] >= 44
+    pin.tap()
+    t.locator('.sp-edit').tap()
+    search=t.locator('.sp-filter input')
+    search.fill('预设')
+    expect(t.get_by_role('button',name='添加预设')).to_be_visible()
+    check_styles(shell)
+    t.locator('.sp-editor [data-compass-back]').tap()
+    t.locator('.sp-rail').press('Escape')
+    expect(pin).to_be_visible()
     t.locator('#send_textarea').fill('这句话写到一半，还没发送')
     assert t.evaluate('document.activeElement===draft')
     t.evaluate("""()=>{
@@ -24,8 +39,14 @@ def check_compass(browser,host,shell):
     await_api=t.locator('.sp-rail [data-entry=models]')
     pin.tap()
     expect(await_api).to_be_visible()
+    check_styles(shell)
     await_api.tap()
     expect(t.locator('[role=tablist][aria-label="模型与 API"]').first).to_be_visible(timeout=4500)
+    check_styles(True)
+    if not shell:
+        t.locator('.stn-dock-titlebar button[aria-label="关闭右栏"]').tap()
+        expect(pin).to_be_visible()
+        check_styles(False)
     assert t.evaluate("draft.isConnected && draft.value==='这句话写到一半，还没发送'")
     assert not errors,errors
     print(host,'shell',shell,'mobile keyboard, compass, API and draft OK',flush=True)
