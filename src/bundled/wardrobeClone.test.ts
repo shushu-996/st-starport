@@ -32,6 +32,20 @@ function mockHost(rotation?: AvatarRotation) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('User variant cloning', () => {
+  it('leaves native columns alone on refresh even with a legacy takeover preference', async () => {
+    const context = mockHost();
+    context.extensionSettings['st-persona-wardrobe'].enhanceNativePersonaPanel = true;
+    const query = vi.spyOn(document, 'querySelector');
+    try {
+      expect(await clonePersonaVariant(source, { customName: 'Legacy' })).toBeTruthy();
+      expect(query.mock.calls.map(([selector]) => selector)).not.toEqual(
+        expect.arrayContaining([expect.stringMatching(/persona_management_(left|right)_column|#st_pw_(inline_left_panel|native_persona_helper)/)]),
+      );
+    } finally {
+      query.mockRestore();
+    }
+  });
+
   it.each([
     ['Clone', null, true],
     ['Snapshot clone', { id: 'snapshot-id', name: 'Snapshot' }, false],

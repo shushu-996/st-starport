@@ -50,9 +50,6 @@
 
 /* 覆盖酒馆全局 .menu_button 的 width: min-content，防止任何中文按钮竖排，并随主题着色 */
 .st-pw-settings-root .menu_button,
-.st-pw-native-helper-bar .menu_button,
-.st-pw-inline-left-panel .menu_button,
-.st-pw-inline-right-workbench .menu_button,
 .st-pw-wardrobe-dialog .menu_button,
 .st-pw-wb-dialog .menu_button,
 .st-pw-group-picker-dialog .menu_button,
@@ -83,9 +80,6 @@
 }
 
 .st-pw-settings-root .menu_button:hover:not(:disabled),
-.st-pw-native-helper-bar .menu_button:hover:not(:disabled),
-.st-pw-inline-left-panel .menu_button:hover:not(:disabled),
-.st-pw-inline-right-workbench .menu_button:hover:not(:disabled),
 .st-pw-wardrobe-dialog .menu_button:hover:not(:disabled),
 .st-pw-wb-dialog .menu_button:hover:not(:disabled),
 .st-pw-group-picker-dialog .menu_button:hover:not(:disabled),
@@ -108,23 +102,17 @@
 }
 
 .st-pw-settings-root select,
-.st-pw-native-helper-bar select,
-.st-pw-inline-left-panel select,
-.st-pw-inline-right-workbench select,
 .st-pw-wardrobe-dialog select,
 .st-pw-wb-dialog select,
 .st-pw-group-picker-dialog select,
 .st-pw-chat-picker-host select,
 .st-pw-newchat-inline-box select,
-.st-pw-inline-left-panel input.text_pole,
-.st-pw-inline-right-workbench input.text_pole,
 .st-pw-wardrobe-dialog input.text_pole,
 .st-pw-wb-dialog input.text_pole,
 .st-pw-group-picker-dialog input.text_pole,
 .st-pw-chat-picker-host input.text_pole,
 .st-pw-newchat-inline-box input.text_pole,
 .st-pw-wardrobe-dialog textarea.text_pole,
-.st-pw-inline-right-workbench textarea.text_pole,
 .st-pw-wb-dialog textarea.text_pole {
   margin: 0 !important;
   background-color: var(--st-pw-input-bg) !important;
@@ -204,84 +192,6 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
-}
-
-/* 2. 原生 Persona 栏目 (#PersonaManagement) 原位接管样式 */
-#PersonaManagement .persona_management_left_column.st-pw-left-taken {
-  position: relative;
-}
-
-#PersonaManagement .persona_management_right_column {
-  min-width: 0 !important;
-}
-
-@media (min-width: 1001px) {
-  #PersonaManagement #persona-management-block:has(> .persona_management_left_column.st-pw-left-taken) > .persona_management_left_column.st-pw-left-taken {
-    flex: 0.92 1 0% !important;
-    min-width: 245px !important;
-  }
-
-  #PersonaManagement #persona-management-block:has(> .persona_management_left_column.st-pw-left-taken) > .persona_management_right_column {
-    flex: 1.08 1 0% !important;
-    min-width: 0 !important;
-  }
-}
-
-/* 默认彻底隐藏除接管面板和隐藏上传表单以外的所有原生子元素（含搜索排序栏、分页栏、#user_avatar_block 及其他插件插入节点） */
-#PersonaManagement .persona_management_left_column.st-pw-left-taken:not(.st-pw-harvesting-col) > *:not(#st_pw_inline_left_panel):not(#form_upload_avatar) {
-  display: none !important;
-}
-
-#PersonaManagement .persona_management_left_column.st-pw-left-taken.st-pw-harvesting-col > *:not(#st_pw_inline_left_panel):not(#form_upload_avatar):not(#user_avatar_block) {
-  display: none !important;
-}
-
-/* 仅在后台短暂执行云头像/美化采集 (.st-pw-harvesting-col) 时，让 #user_avatar_block 以 1x1 裁剪态短暂挂载，绝不漏出任何像素 */
-#PersonaManagement .persona_management_left_column.st-pw-left-taken.st-pw-harvesting-col > #user_avatar_block {
-  position: fixed !important;
-  top: 0 !important;
-  left: 0 !important;
-  width: 1px !important;
-  height: 1px !important;
-  overflow: hidden !important;
-  opacity: 0.0001 !important;
-  clip-path: inset(50%) !important;
-  pointer-events: none !important;
-  z-index: -9999 !important;
-}
-
-#PersonaManagement .persona_management_left_column.st-pw-left-taken.st-pw-harvesting-col > #user_avatar_block .avatar-container,
-#PersonaManagement .persona_management_left_column.st-pw-left-taken.st-pw-harvesting-col > #user_avatar_block .avatar,
-#PersonaManagement .persona_management_left_column.st-pw-left-taken.st-pw-harvesting-col > #user_avatar_block .avatar img {
-  width: 4px !important;
-  height: 4px !important;
-  min-width: 0 !important;
-  min-height: 0 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  overflow: hidden !important;
-}
-
-#PersonaManagement.closedDrawer.st-pw-harvesting-drawer {
-  display: block !important;
-  position: fixed !important;
-  top: 0 !important;
-  left: 0 !important;
-  width: 100vw !important;
-  height: 100vh !important;
-  overflow: hidden !important;
-  opacity: 0.001 !important;
-  pointer-events: none !important;
-  z-index: -9999 !important;
-}
-
-.st-pw-inline-left-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  box-sizing: border-box;
-  margin-bottom: 8px;
 }
 
 .st-pw-update-banner {
@@ -430,74 +340,11 @@
   background: var(--st-pw-pill-active-bg);
 }
 
-.st-pw-raw-mode-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
-  background: var(--st-pw-card-bg);
-  border: 1px solid var(--st-pw-border);
-  border-radius: 5px;
-  font-size: 0.82rem;
-}
-
-.st-pw-inline-persona-list {
-  max-height: 58vh;
-  max-height: 58dvh;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-
-.st-pw-inline-right-workbench {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-  box-sizing: border-box;
-  margin: 8px 0 10px;
-}
-
 .st-pw-inline-header-btns {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
-}
-
-.st-pw-inline-note-row input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 4px 8px !important;
-  font-size: 0.83rem !important;
-}
-
-.st-pw-native-helper-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  width: 100%;
-  height: auto !important;
-  box-sizing: border-box;
-  margin: 6px 0;
-  padding: 5px 8px;
-  background: var(--st-pw-card-bg);
-  border: 1px solid var(--st-pw-border);
-  border-radius: 5px;
-}
-
-.st-pw-native-bar-label {
-  font-size: 0.85em;
-  opacity: 0.8;
-  white-space: nowrap;
-}
-
-.st-pw-native-quick-select {
-  flex: 1;
-  min-width: 140px;
-  padding: 2px 6px !important;
-  font-size: 0.85em !important;
 }
 
 /* 3. 跳转后左下角返回胶囊（使用 top + 100dvh 避免 Luker 移动端 html height:0 导致 bottom 偏移到屏幕上方，同时避开右下角 Luker 悬浮按钮） */
@@ -1774,10 +1621,6 @@
   gap: 6px;
 }
 
-#st_pw_native_persona_helper .st-pw-stats-metrics-row {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .st-pw-stat-cell {
   background: var(--st-pw-card-inner-bg);
   border: 1px solid var(--st-pw-border-subtle);
@@ -1882,10 +1725,6 @@
     padding-bottom: 0;
     border-bottom: none;
     overflow: hidden;
-  }
-  .st-pw-inline-persona-list {
-    max-height: 44vh;
-    max-height: 44dvh;
   }
 }
 

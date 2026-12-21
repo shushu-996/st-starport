@@ -280,11 +280,10 @@ body.stn-shell #top-settings-holder .drawer-content:not(#stn-g) .stm-drawer-conn
 }
 
 /* ---- 隐藏酒馆重复的面板一级标题与浮动拖柄（顶栏已统一呈现） ---- */
-body.stn-shell #top-settings-holder .drawer-content > .drag-grabber,
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) > .drag-grabber,
 body.stn-shell #top-settings-holder #left-nav-panel > #clickSlidersTips,
 body.stn-shell #top-settings-holder #left-nav-panel > a.topRightInset,
 body.stn-shell #top-settings-holder #rm_api_block > #title_api,
-body.stn-shell #top-settings-holder #PersonaManagement > .flex-container:first-of-type .flex1:has(> h3),
 body.stn-shell #top-settings-holder #rm_extensions_block > .extensions_block > .flex-container:first-of-type > h3,
 body.stn-shell #top-settings-holder #user-settings-block [name="userSettingsRowOne"] > .flex-container:first-child:has(h3),
 body.stn-shell #top-settings-holder #Backgrounds #bg-header-fixed .bg-header-row-1 > h3,
@@ -296,7 +295,7 @@ body.stn-shell #top-settings-holder #AdvancedFormatting > .flex-container:first-
 /* ============================================================================
    1. 全原生抽屉通用星港控件语言（输入框、下拉、按钮、勾选、滑块、提示框）
    ============================================================================ */
-body.stn-shell #top-settings-holder .drawer-content :is(
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(
   input.text_pole,
   input[type="text"],
   input[type="password"],
@@ -320,12 +319,12 @@ body.stn-shell #top-settings-holder .drawer-content :is(
   transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
-body.stn-shell #top-settings-holder .drawer-content textarea {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) textarea {
   padding: 9px 12px;
   line-height: 1.55;
 }
 
-body.stn-shell #top-settings-holder .drawer-content :is(
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(
   input.text_pole,
   input[type="text"],
   input[type="password"],
@@ -340,19 +339,19 @@ body.stn-shell #top-settings-holder .drawer-content :is(
   box-shadow: 0 0 0 3px var(--stnd-accent-soft, rgba(91, 141, 239, 0.18)) !important;
 }
 
-body.stn-shell #top-settings-holder .drawer-content :is(input, textarea)::placeholder {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(input, textarea)::placeholder {
   color: var(--stm-dw-t3) !important;
   opacity: 1;
 }
 
-body.stn-shell #top-settings-holder .drawer-content select option,
-body.stn-shell #top-settings-holder .drawer-content select optgroup {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) select option,
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) select optgroup {
   background-color: var(--stm-dw-bg);
   color: var(--stm-dw-t1);
 }
 
 /* Select2 多选框（世界书全局多选等） */
-body.stn-shell #top-settings-holder .drawer-content span.select2.select2-container .select2-selection {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) span.select2.select2-container .select2-selection {
   min-height: 38px;
   background-color: var(--stm-dw-field) !important;
   border: 1px solid var(--stm-dw-hair) !important;
@@ -360,7 +359,7 @@ body.stn-shell #top-settings-holder .drawer-content span.select2.select2-contain
   color: var(--stm-dw-t1) !important;
 }
 
-body.stn-shell #top-settings-holder .drawer-content span.select2.select2-container .select2-selection__choice {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) span.select2.select2-container .select2-selection__choice {
   background-color: var(--stm-dw-card) !important;
   border: 1px solid var(--stm-dw-line) !important;
   border-radius: 6px !important;
@@ -368,7 +367,7 @@ body.stn-shell #top-settings-holder .drawer-content span.select2.select2-contain
 }
 
 /* 按钮（绝不改被酒馆隐藏元素的 display，也绝不覆盖自身带 FontAwesome 图标类按钮的图标字体） */
-body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_menu_button) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(.menu_button, .right_menu_button) {
   box-sizing: border-box;
   min-height: 34px;
   padding: 5px 12px;
@@ -386,36 +385,36 @@ body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_men
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_menu_button):not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(.menu_button, .right_menu_button):not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands) {
   font-family: var(--stnd-font, inherit);
   font-weight: 500;
 }
 
-body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_menu_button):is(.fa, .fas, .fa-solid) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(.menu_button, .right_menu_button):is(.fa, .fas, .fa-solid) {
   font-family: var(--fa-style-family-classic, "Font Awesome 6 Free"), "Font Awesome 5 Free" !important;
   font-weight: 900 !important;
   font-size: 13px;
 }
 
-body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_menu_button):is(.far, .fa-regular) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(.menu_button, .right_menu_button):is(.far, .fa-regular) {
   font-family: var(--fa-style-family-classic, "Font Awesome 6 Free"), "Font Awesome 5 Free" !important;
   font-weight: 400 !important;
   font-size: 13px;
 }
 
-body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_menu_button):is(.fab, .fa-brands) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(.menu_button, .right_menu_button):is(.fab, .fa-brands) {
   font-family: "Font Awesome 6 Brands", "Font Awesome 5 Brands" !important;
   font-weight: 400 !important;
   font-size: 13px;
 }
 
-body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_menu_button):not(.disabled):not([disabled]):hover {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(.menu_button, .right_menu_button):not(.disabled):not([disabled]):hover {
   background-color: var(--stm-dw-card-h) !important;
   border-color: color-mix(in srgb, var(--stm-dw-t1) 22%, transparent) !important;
 }
 
 /* 纯图标 .menu_button（自身带 FontAwesome 类且未被隐藏时居中成圆角图标键） */
-body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_menu_button):is(.fa, .fas, .far, .fab, .fa-solid, .fa-regular, .fa-brands):not(.displayNone):not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(.menu_button, .right_menu_button):is(.fa, .fas, .far, .fab, .fa-solid, .fa-regular, .fa-brands):not(.displayNone):not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -423,25 +422,25 @@ body.stn-shell #top-settings-holder .drawer-content :is(.menu_button, .right_men
   padding: 0 9px;
 }
 
-body.stn-shell #top-settings-holder .drawer-content .menu_button_icon:not(.displayNone):not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) .menu_button_icon:not(.displayNone):not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
 }
 
-body.stn-shell #top-settings-holder .drawer-content :is(.menu_button.redWarningBG, .menu_button.red_button, .menu_button.caution) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(.menu_button.redWarningBG, .menu_button.red_button, .menu_button.caution) {
   background-color: rgba(255, 69, 58, 0.13) !important;
   border-color: rgba(255, 69, 58, 0.30) !important;
   color: #ff5b52 !important;
 }
 
-body.stn-shell #top-settings-holder .drawer-content :is(.menu_button.redWarningBG, .menu_button.red_button, .menu_button.caution):hover {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(.menu_button.redWarningBG, .menu_button.red_button, .menu_button.caution):hover {
   background-color: rgba(255, 69, 58, 0.22) !important;
 }
 
 /* 勾选框与滑块 */
-body.stn-shell #top-settings-holder .drawer-content input[type="checkbox"] {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) input[type="checkbox"] {
   width: 17px;
   height: 17px;
   border-radius: 5px !important;
@@ -452,20 +451,20 @@ body.stn-shell #top-settings-holder .drawer-content input[type="checkbox"] {
   cursor: pointer;
 }
 
-body.stn-shell #top-settings-holder .drawer-content input[type="checkbox"]:checked {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) input[type="checkbox"]:checked {
   background-color: var(--stnd-accent, #5b8def) !important;
   border-color: transparent !important;
 }
 
-body.stn-shell #top-settings-holder .drawer-content input[type="checkbox"]::before {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) input[type="checkbox"]::before {
   box-shadow: inset 1em 1em #fff !important;
 }
 
-body.stn-shell #top-settings-holder .drawer-content :is(input[type="range"], input[type="radio"]) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(input[type="range"], input[type="radio"]) {
   accent-color: var(--stnd-accent, #5b8def);
 }
 
-body.stn-shell #top-settings-holder .drawer-content label.checkbox_label {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) label.checkbox_label {
   column-gap: 8px;
   align-items: center;
   color: var(--stm-dw-t1);
@@ -474,18 +473,18 @@ body.stn-shell #top-settings-holder .drawer-content label.checkbox_label {
   padding: 3px 0;
 }
 
-body.stn-shell #top-settings-holder .drawer-content .toggle-description,
-body.stn-shell #top-settings-holder .drawer-content small {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) .toggle-description,
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) small {
   color: var(--stm-dw-t3);
   font-size: 12px;
   line-height: 1.5;
 }
 
-body.stn-shell #top-settings-holder .drawer-content .range-block {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) .range-block {
   margin-bottom: 14px;
 }
 
-body.stn-shell #top-settings-holder .drawer-content .range-block-title {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) .range-block-title {
   margin-bottom: 5px;
   text-align: left;
   justify-content: flex-start;
@@ -494,7 +493,7 @@ body.stn-shell #top-settings-holder .drawer-content .range-block-title {
   color: var(--stm-dw-t1);
 }
 
-body.stn-shell #top-settings-holder .drawer-content .range-block-counter input {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) .range-block-counter input {
   min-height: 30px;
   padding: 3px 8px;
   border-radius: 7px !important;
@@ -505,7 +504,7 @@ body.stn-shell #top-settings-holder .drawer-content .range-block-counter input {
   text-align: center;
 }
 
-body.stn-shell #top-settings-holder .drawer-content :is(hr, .sysHR) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(hr, .sysHR) {
   border: 0 !important;
   border-top: 1px solid var(--stm-dw-hair) !important;
   background: none !important;
@@ -513,7 +512,7 @@ body.stn-shell #top-settings-holder .drawer-content :is(hr, .sysHR) {
   opacity: 1;
 }
 
-body.stn-shell #top-settings-holder .drawer-content .standoutHeader {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) .standoutHeader {
   background-image: none !important;
   background-color: var(--stm-dw-card) !important;
   border: 1px solid var(--stm-dw-hair) !important;
@@ -523,17 +522,17 @@ body.stn-shell #top-settings-holder .drawer-content .standoutHeader {
   font-weight: 600;
 }
 
-body.stn-shell #top-settings-holder .drawer-content a:not(.menu_button) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) a:not(.menu_button) {
   color: var(--stnd-accent, #5b8def);
   text-decoration: none;
 }
 
-body.stn-shell #top-settings-holder .drawer-content a:not(.menu_button):hover {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) a:not(.menu_button):hover {
   text-decoration: underline;
 }
 
 /* 原版刺眼的黄红警告大字块收成克制的星港提示条 */
-body.stn-shell #top-settings-holder .drawer-content :is(.reverse_proxy_warning, .reverse_proxy_conflict_warning, .neutral_warning) {
+body.stn-shell #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) :is(.reverse_proxy_warning, .reverse_proxy_conflict_warning, .neutral_warning) {
   padding: 9px 12px !important;
   margin: 8px 0 !important;
   border-radius: 9px !important;
@@ -882,66 +881,6 @@ body.stn-shell #top-settings-holder #rm_extensions_block :is(#extensions_setting
 }
 
 /* ============================================================================
-   5. 面板四：「人设」(#PersonaManagement) —— 双栏星航工作台
-   ============================================================================ */
-body.stn-shell #top-settings-holder #PersonaManagement > .flex-container:first-of-type > .flex-container:first-child {
-  justify-content: flex-end;
-  margin-bottom: 10px;
-}
-
-body.stn-shell #top-settings-holder #PersonaManagement #persona-management-block {
-  gap: 16px !important;
-  align-items: flex-start;
-}
-
-body.stn-shell #top-settings-holder #PersonaManagement .persona_management_left_column,
-body.stn-shell #top-settings-holder #PersonaManagement .persona_management_current_persona {
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: var(--stm-dw-card);
-  border: 1px solid var(--stm-dw-hair);
-}
-
-body.stn-shell #top-settings-holder #PersonaManagement .persona_management_current_persona > .standoutHeader {
-  background: transparent !important;
-  border: 0 !important;
-  padding: 0 0 10px !important;
-  border-bottom: 1px solid var(--stm-dw-hair) !important;
-  border-radius: 0 !important;
-  margin-bottom: 12px;
-}
-
-body.stn-shell #top-settings-holder #PersonaManagement #create_dummy_persona {
-  background: var(--stnd-accent, #5b8def) !important;
-  border-color: transparent !important;
-  color: #fff !important;
-  font-weight: 600;
-}
-
-body.stn-shell #top-settings-holder #PersonaManagement #user_avatar_block .avatar-container {
-  border-radius: 11px !important;
-  border: 1px solid var(--stm-dw-hair) !important;
-  background: color-mix(in srgb, var(--stm-dw-bg) 42%, var(--stm-dw-card)) !important;
-  padding: 8px 10px;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
-}
-
-body.stn-shell #top-settings-holder #PersonaManagement #user_avatar_block .avatar-container:hover {
-  background: var(--stm-dw-card-h) !important;
-}
-
-body.stn-shell #top-settings-holder #PersonaManagement #user_avatar_block .avatar-container.selected {
-  border-color: var(--stnd-accent, #5b8def) !important;
-  background: var(--stnd-accent-soft, rgba(91, 141, 239, 0.14)) !important;
-}
-
-body.stn-shell #top-settings-holder #PersonaManagement .persona_controls_buttons_block {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-/* ============================================================================
    6. 面板五：「世界书」(#WorldInfo) —— 桌面与手机统一卡片化工具条与条目列表
    ============================================================================ */
 body.stn-shell #top-settings-holder #WorldInfo #wiTopBlock {
@@ -1206,13 +1145,10 @@ body.stn-shell #top-settings-holder #AdvancedFormatting .flex-container > .flex1
     min-width: 0;
   }
 
-  body.stn-shell #top-settings-holder #PersonaManagement #persona-management-block,
   body.stn-shell #top-settings-holder #user-settings-block #user-settings-block-content {
     flex-direction: column !important;
   }
 
-  body.stn-shell #top-settings-holder #PersonaManagement .persona_management_left_column,
-  body.stn-shell #top-settings-holder #PersonaManagement .persona_management_current_persona,
   body.stn-shell #top-settings-holder #user-settings-block #user-settings-block-content > div {
     width: 100% !important;
     box-sizing: border-box;

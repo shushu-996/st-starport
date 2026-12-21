@@ -497,18 +497,18 @@ html.stn-look span.select2.select2-container :is(.select2-selection__choice__dis
 /* 酒馆面板里的表单：原来每个标题离上一个控件和离自己的控件一样近（5–8px），看不出哪个标题管哪个框，
    就显得挤。改成「标题贴着自己的控件（8），和上一组拉开（24）」，一眼按组看。
    只管不在横排里的标题，横排（标题 + 按钮）里加上边距会错位。 */
-html.stn-look .drawer-content :not(.flex-container, .inline-drawer-header) > :is(h3, h4) { margin: var(--stnd-s-5) 0 var(--stnd-s-2); }
-html.stn-look .drawer-content h4 { font-size: 14px; }
+html.stn-look .drawer-content:where(:not(#PersonaManagement)) :not(.flex-container, .inline-drawer-header) > :is(h3, h4) { margin: var(--stnd-s-5) 0 var(--stnd-s-2); }
+html.stn-look .drawer-content:where(:not(#PersonaManagement)) h4 { font-size: 14px; }
 /* 并排几栏（用户设置、格式化）：每栏最顶上的标题不留上边距，几栏才能顶端对齐。
    「最顶上」= 从并排的那一行往下，一路都是第一个子元素；栏中间的分组标题不受影响 */
-html.stn-look .drawer-content .flex-container:not(.flexFlowColumn) > * > :is(h3, h4):first-child,
-html.stn-look .drawer-content .flex-container:not(.flexFlowColumn) > * > :first-child > :is(h3, h4):first-child,
-html.stn-look .drawer-content .flex-container:not(.flexFlowColumn) > * > :first-child > :first-child > :is(h3, h4):first-child { margin-top: 0; }
-html.stn-look .drawer-content :is(.text_pole, select) { margin-block: 0 var(--stnd-s-2); }
-html.stn-look .drawer-content .flex-container { gap: var(--stnd-s-2); }
+html.stn-look .drawer-content:where(:not(#PersonaManagement)) .flex-container:not(.flexFlowColumn) > * > :is(h3, h4):first-child,
+html.stn-look .drawer-content:where(:not(#PersonaManagement)) .flex-container:not(.flexFlowColumn) > * > :first-child > :is(h3, h4):first-child,
+html.stn-look .drawer-content:where(:not(#PersonaManagement)) .flex-container:not(.flexFlowColumn) > * > :first-child > :first-child > :is(h3, h4):first-child { margin-top: 0; }
+html.stn-look .drawer-content:where(:not(#PersonaManagement)) :is(.text_pole, select) { margin-block: 0 var(--stnd-s-2); }
+html.stn-look .drawer-content:where(:not(#PersonaManagement)) .flex-container { gap: var(--stnd-s-2); }
 /* 滑块（预设里的温度、上下文长度…）：一个滑块一组，组和组之间拉开；名字靠左，和别的标题对齐 */
-html.stn-look .drawer-content .range-block { margin-bottom: var(--stnd-s-4); }
-html.stn-look .drawer-content .range-block-title { margin-bottom: var(--stnd-s-1); text-align: left; justify-content: flex-start; }
+html.stn-look .drawer-content:where(:not(#PersonaManagement)) .range-block { margin-bottom: var(--stnd-s-4); }
+html.stn-look .drawer-content:where(:not(#PersonaManagement)) .range-block-title { margin-bottom: var(--stnd-s-1); text-align: left; justify-content: flex-start; }
 
 /* 按钮：底色即形状，悬停变亮；不再整体变灰 */
 html.stn-look .menu_button {

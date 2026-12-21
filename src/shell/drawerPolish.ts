@@ -11,8 +11,11 @@ import { matchSearch } from '../core/text';
 import { ctx } from '../st/st';
 import { currentPresetName } from '../tools/cards/cards';
 import { activeConnection } from '../tools/model';
-import { openGlobal, openStarPortWorldbook, type GlobalTab } from '../ui/views';
-import { drawerByKey, openDrawers, sheetNoteElement, type DrawerKey } from './drawers';
+import { openGlobal, openStarPortWardrobe, openStarPortWorldbook, type GlobalTab } from '../ui/views';
+import { effect } from '@preact/signals';
+import { currentPersona } from '../st/personas';
+import { shellOn } from './Shell';
+import { drawerByKey, mountDrawerHeader, openDrawers, sheetNoteElement, type DrawerKey } from './drawers';
 
 interface JumpSpec {
   tab: GlobalTab;
@@ -38,7 +41,7 @@ const DRAWER_JUMPS: Partial<Record<DrawerKey, JumpSpec>> = {
     tab: 'personas',
     label: '人设衣柜',
     icon: 'fa-shirt',
-    title: '打开星航台「人设衣柜」管理分组与时期快照',
+    title: '在星港衣柜中打开当前人设，管理分组、世界书和时期快照',
   },
   worldinfo: {
     tab: 'worlds',
@@ -66,11 +69,12 @@ const DRAWER_JUMPS: Partial<Record<DrawerKey, JumpSpec>> = {
   },
 };
 
-function injectJumpButtons(): void {
+function injectJumpButtons(personaHead?: HTMLElement): void {
   for (const [key, spec] of Object.entries(DRAWER_JUMPS) as [DrawerKey, JumpSpec][]) {
     const d = drawerByKey[key];
     const panel = d ? document.getElementById(d.id) : null;
     const head = panel?.querySelector<HTMLElement>(':scope > .stn-sheet-head');
+    if (key === 'persona' && head !== personaHead) continue;
     if (!head || head.querySelector(':scope > .stm-drawer-jump')) continue;
 
     const btn = document.createElement('button');
@@ -80,6 +84,11 @@ function injectJumpButtons(): void {
     btn.innerHTML = `<i class="fa-solid ${spec.icon} fa-fw" aria-hidden="true"></i><span>${spec.label}</span><i class="fa-solid fa-arrow-up-right-from-square stm-drawer-jump-arr" aria-hidden="true"></i>`;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (key === 'persona') {
+        const id = currentPersona() || panel?.querySelector<HTMLElement>('#user_avatar_block .avatar-container.selected[data-avatar-id]')?.dataset.avatarId;
+        openStarPortWardrobe(id || undefined);
+        return;
+      }
       if (key === 'worldinfo') {
         const sel = document.querySelector<HTMLSelectElement>('#WorldInfo #world_editor_select');
         const picked = sel && sel.value !== '' ? sel.selectedOptions[0]?.textContent?.trim() : '';
@@ -296,6 +305,14 @@ export function installDrawerPolish(): void {
   };
 
   setup();
+
+  effect(() => {
+    if (!shellOn.value) return;
+    const head = mountDrawerHeader(drawerByKey.persona);
+    if (!head) return;
+    injectJumpButtons(head);
+    return () => head.remove();
+  });
 
   let prevExtOpen = false;
   openDrawers.subscribe((open) => {

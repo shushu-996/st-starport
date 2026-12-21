@@ -1,7 +1,7 @@
 /* Native Tavern surfaces opened from Starport. Keep portal backdrops, media
    previews, character HTML, and the host's open/closed state untouched. */
  html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop){
-  & :is(#select_chat_popup,#top-settings-holder .drawer-content,#character_popup,#completion_prompt_manager_popup,
+  & :is(#select_chat_popup,#top-settings-holder .drawer-content:where(:not(#PersonaManagement)),#character_popup,#completion_prompt_manager_popup,
     #current_chat_tools_panel,#dialogue_popup,#export_format_popup,.popup:not(.transparent_dialogue_popup):not(:has(.img_enlarged_container))):not(:where([data-stn-native],[data-stn-native] *,.stm-plugin-slot *,.mes_text *)){
    --SmartThemeQuoteColor:var(--page-accent);--SmartThemeEmColor:var(--page-sub);
    --SmartThemeChatTintColor:var(--page-base);--SmartThemeBotMesBlurTintColor:var(--page-soft);
@@ -152,11 +152,11 @@
    & .item.selected>.specs{box-shadow:inset 2px 0 0 var(--page-accent)}
    & .item> :is(.specs,.help){padding:4px 10px}
   }
-  & #top-settings-holder .drawer-content .tags_inline .tag:not([style*="background"]){
+  & #top-settings-holder .drawer-content:where(:not(#PersonaManagement)) .tags_inline .tag:not([style*="background"]){
    border:1px dashed var(--page-rule);border-radius:9px;box-shadow:none!important;
    background:var(--page-control)!important;color:var(--page-sub)!important;
   }
-  & #top-settings-holder .drawer-content{
+  & #top-settings-holder .drawer-content:where(:not(#PersonaManagement)){
    --stm-dw-field:var(--page-soft);--stm-dw-card:var(--page-base);--stm-dw-card-h:var(--page-hover);
    & :is(#range_block_openai,#openai_api-presets,.range-block-counter input,.inline-drawer,.select2-selection){
     background:var(--page-control)!important;box-shadow:none!important;border-color:var(--page-rule)!important;
