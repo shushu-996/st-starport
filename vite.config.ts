@@ -1,5 +1,7 @@
 import { nativeEntryCss } from './scripts/nativeEntry.mjs';
 import testCatalog from './test-themes/catalog.json';
+import manifest from './manifest.json';
+import pkg from './package.json';
 import { controlGate } from './scripts/controlGate.mjs';
 import { webkitMasks } from './scripts/webkitMasks';
 import { paperMenu } from './scripts/paperMenu';
@@ -8,15 +10,19 @@ import { transformWithEsbuild } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { paperGrain } from './scripts/paperGrain';
 
-const isPublicEdition =
-  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.STARMAP_EDITION === 'public';
+const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+const isPublicEdition = env?.STARMAP_EDITION === 'public';
+// swap-dist writes this version after Vite runs. The manifest on disk may
+// still point at the previous release during the build.
+const buildVersion = (env?.STARMAP_PUBLIC_VERSION || pkg.version).trim();
 
 // Builds a slim startup entry (dist/index.js) + deterministic lazy UI chunks (dist/chunk-*.js) + dist/style.css.
 // SillyTavern's own modules (/scripts/...) are imported at runtime and must never be bundled.
 export default defineConfig({
   define: {
     __STN_NATIVE_CSS__: JSON.stringify(nativeEntryCss()),
-    __TEST_PAPERS__: JSON.stringify((globalThis as {process?:{env?: Record<string,string>}}).process?.env?.STARMAP_PUBLIC_VERSION?.includes('-test.') ? testCatalog : []),
+    __TEST_PAPERS__: JSON.stringify(buildVersion.includes('-test.') ? testCatalog : []),
+    __STN_BUILD_MANIFEST__: JSON.stringify(isPublicEdition ? { version: buildVersion, homePage: manifest.homePage } : null),
     __PRIVATE_EDITION__: JSON.stringify(!isPublicEdition),
   },
   css: { postcss: { plugins: [paperGrain,paperMenu,paperTablet,webkitMasks] } },

@@ -1032,8 +1032,9 @@ body.stn-shell.stn-home #sheld { visibility: hidden; }
   overflow: hidden;
   background: var(--tint);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.075), 0 6px 18px rgba(0, 0, 0, 0.18);
-  content-visibility: auto;
-  contain-intrinsic-size: 196px 294px;
+  /* Cards are already paged and their images lazy-loaded. Keep the actual
+     grid and list row sizes, including while the browser scrolls rapidly. */
+  contain: layout style;
   transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease;
 }
 .stn-hcard:hover {

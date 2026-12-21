@@ -74,7 +74,7 @@ import { CompassHost } from './shell/CompassHost';
 import { compass, dismissCompass, initCompass } from './shell/compassSettings';
 import { installStorePolicy } from './look/installStorePolicy';
 import { backCurrent, currentStack } from './ui/current/navigation';
-import { Shell, leaveShelfForLoadedChat, homeActive, navOpen, setNavOpen, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
+import { Shell, preloadHomeGallery, leaveShelfForLoadedChat, homeActive, navOpen, setNavOpen, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
 import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from './shell/nativeMode';
 import { installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
 import { readGlobalWorldNames, syncWorldInfoSelectElement } from './st/worldInfoGlobal';
@@ -132,7 +132,7 @@ import { installMemoryProgress } from './tools/starmem/progress';
 import { installFullscreenSync } from './ui/browserFullscreen';
 import { closeFloorCatalog, exitPureReading, floorCatalogOpen, installReadingExperience, openFloorCatalog, PureReadingHost, pureReadingActive } from './ui/FloorCatalogDialog';
 import { installPersonaWeaverAutoWatch } from './tools/studio/personaWeaver';
-import { PersonaWeaverAutoConfirmHost } from './ui/pages/PersonaWeaverPage';
+import { PersonaWeaverAutoConfirmHost } from './ui/pages/PersonaWeaverConfirm';
 import { installStarMemRuntime, isStarMemActiveNow, playerArchive, starMemStaleFromFloor, starMemRecallDebug, starMemTick } from './tools/starmem/engine';
 import { requestedModelsTab, openStarPortSettings } from './ui/views';
 
@@ -614,7 +614,9 @@ function addSlashCommand(): void {
 async function init(): Promise<void> {
   // The host can reopen the last chat while the manifest is still loading.
   safeInstall('perfPolicy', installPerfPolicy);
-  await Promise.all([preloadModules(), loadInstalledManifest()]);
+  const hostReady = preloadModules();
+  preloadHomeGallery();
+  await Promise.all([hostReady, loadInstalledManifest()]);
   void detectLukerNai();
   installViewportStyles();
   installStarSelect();

@@ -1,7 +1,6 @@
 import { buildZipArchive, extractAllEntriesFromZip } from './illust';
 import { createEmptyStarMemArchive, PROFILE_FIELDS, profileLocked, rebuildStarMemFrozenBlock, type ChatFloorLite, type ProfileField, type StarMemArchive } from './starmem';
 import { parse } from 'yaml';
-import { z } from 'zod';
 
 interface Field {
   id: string;
@@ -140,19 +139,8 @@ export function applyVaultEdits(archive:StarMemArchive, edits:VaultEdit[]) {
   rebuildStarMemFrozenBlock(archive);
 }
 
-const wikiHeader=z.object({
-  schema:z.literal('st-wikicore-export-v1'),mode:z.enum(['full','wiki-only']),
-  vaultId:z.string(),compiledThrough:z.number().int().nonnegative(),
-  rawCount:z.number().int().nonnegative(),wikiCount:z.number().int().positive(),
-});
 const wikiLocks:Record<string,ProfileField>={'核心设定':'identity','当前状态':'currentMood','人际关系':'relations','未兑现约定':'unresolvedMind'};
 const wikiStatus={open:'active',progressed:'active',dormant:'dormant',expired:'expired',resolved:'resolved'} as const;
-const loops=z.object({items:z.array(z.object({
-  id:z.string().min(1),text:z.string().min(1),progressNote:z.string().optional(),pinned:z.boolean().optional(),
-  kind:z.enum(['promise','foreshadow']),status:z.enum(['open','progressed','resolved','expired','dormant']),
-  scope:z.enum(['immediate','arc','long_term']),
-}))});
-
 // 仅将 WikiCore 的标准投影转成前史。原库正文保留在只读资料中，不参与召回或楼层隐藏。
 export async function readWikiCore(bytes:Uint8Array) {
   const files=await extractAllEntriesFromZip(bytes,{remaining:128*1024*1024,maxCount:65535});
@@ -161,6 +149,7 @@ export async function readWikiCore(bytes:Uint8Array) {
   const decoder=new TextDecoder('utf-8',{fatal:true});
   const h=headers[0]!;
   const prefix=h.path.slice(0,-'wikicore-export.json'.length);
+  const { wikiHeader, loops } = await import('./starMemSchemas');
   const meta=wikiHeader.parse(JSON.parse(decoder.decode(h.bytes)));
   const pages=new Map<string,string>();
   for(const f of files) {

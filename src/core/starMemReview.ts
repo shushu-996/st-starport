@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { ReviewCalls } from './starMemSchemas';
 import { estimateTokens } from './text';
 import { inspectMemory } from './starMemCare';
 import { profileLocked, rebuildStarMemFrozenBlock, type ChatFloorLite, type StarMemArchive } from './starmem';
@@ -64,16 +64,6 @@ export function reviewTargets(archive: StarMemArchive, request: ReviewRequest): 
   return targets.filter(t => query ? (t.label+' '+t.before).normalize('NFKC').toLowerCase().includes(query) : keys.has(t.key));
 }
 
-const replySchema = z.object({
-  changes: z.array(z.object({
-    key: z.string().trim().min(1), after: z.string().trim().default(''), reason: z.string().trim().min(1),
-    duplicateOf: z.string().trim().min(1).optional(),
-    evidence: z.number().int().nonnegative(), quote: z.string().trim().min(1),
-  })).default([]),
-  search: z.array(z.string().trim().min(1)).default([]),
-  floors: z.array(z.number().int().nonnegative()).default([]),
-});
-
 export const reviewTools=[
   {name:'search_history',description:'在本聊天过滤后的原文中搜索，返回匹配的楼层与原文',key:'search',type:'string'},
   {name:'read_floors',description:'调阅指定楼号的原文',key:'floors',type:'integer'},
@@ -81,12 +71,7 @@ export const reviewTools=[
   type:'object',properties:{[key]:{type:'array',items:{type}}},required:[key],additionalProperties:false,
 }}}));
 
-const callsSchema=z.array(z.object({
-  id:z.string().min(1),type:z.literal('function'),function:z.object({
-    name:z.enum(['search_history','read_floors']),arguments:z.string(),
-  }),
-})).min(1);
-export type ReviewTurn={role:'assistant'|'tool';content:string|null;tool_call_id?:string;tool_calls?:z.infer<typeof callsSchema>};
+export type ReviewTurn={role:'assistant'|'tool';content:string|null;tool_call_id?:string;tool_calls?:ReviewCalls};
 export interface ReviewCheckpoint {personIndex:number;offset:number;changes:MemoryChange[]}
 interface ReviewRun {
   resume?:ReviewCheckpoint;
@@ -126,6 +111,7 @@ export async function reviewMemory(
   const readable = history.filter(f => !f.omitted && !f.isSystem && f.text.trim());
   const rows = readable.filter(f => person || request.fullScan || nearby.has(f.floor) || words.some(w => f.text.includes(w)));
   if (!rows.length) throw new Error('未找到能核对的聊天原文，请检查排除楼层和记录范围。');
+  const { replySchema, callsSchema } = await import('./starMemSchemas');
   const size = request.batchSize || readable.length;
   const changes = new Map<string, MemoryChange>(run.resume?.changes.map(c=>[c.key,c]));
   const system = [

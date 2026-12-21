@@ -4,7 +4,8 @@ import { SearchField } from '../ui/SearchField';
  * 首页：角色画廊。图片是视觉中心——竖版大卡片，立绘铺满，底部用图片自己的颜色渐变 + 模糊托住名字。
  * 左栏只放最近的聊天；挑角色、新建 / 导入都在这里。
  */
-import { paperCardWidth, sharpImage, sharpNow } from './sharpImg';
+import { sharpNow } from './sharpImg';
+import { ShelfCovers } from './shelfCovers';
 import { paperLayout } from '../look/paperLayout';
 import { paperProfile } from '../look/paperLayout';
 import { getCompatStorage } from '../core/legacyCompat';
@@ -113,59 +114,19 @@ function sampleTint(img: HTMLImageElement): string | null {
  * 卡片用哪张图：先用酒馆的缩略图（很小，马上出来），卡片出现在屏幕上后，换成存在浏览器里的清晰图（见 sharpImg.ts）。
  * 群组没有原图，一直用缩略图。
  */
-function useCardImage(it: CharItem, paperGrid: boolean): { src: string; ref: (el: HTMLElement | null) => void } {
+function useCardImage(it: CharItem, paperGrid: boolean, covers: ShelfCovers) {
   const avatar = it.kind === 'character' ? it.key.slice(2) : '';
   const [src, setSrc] = useState(() => (avatar && sharpNow(avatar)) || it.thumb);
-  const [el, setEl] = useState<HTMLElement | null>(null);
+  const ref = useRef<HTMLImageElement>(null);
+  const thumb = it.thumb;
   useEffect(() => {
-    const cached = avatar && sharpNow(avatar);
-    setSrc(cached || it.thumb);
-    if (!avatar || !el || (cached && !paperGrid)) return;
-    let alive = true;
-    let controller: AbortController | undefined;
-    let dwellTimer: ReturnType<typeof setTimeout> | undefined;
-    const isMobile = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse), (max-width: 1000px)')?.matches);
-    // 手机端快速猛滑一掠而过的卡片不触发大图解码（防 iOS Safari / 手机 WebView 瞬间显存冲顶触发整页重载重启），停留 >= 150ms 才升清！
-    const dwellMs = isMobile ? 150 : 40;
-    const io = new IntersectionObserver((entries) => {
-      const visible = entries.some((e) => e.isIntersecting);
-      if (!visible) {
-        if (dwellTimer !== undefined) {
-          clearTimeout(dwellTimer);
-          dwellTimer = undefined;
-        }
-        return;
-      }
-      if (dwellTimer !== undefined) return;
-      dwellTimer = setTimeout(() => {
-        dwellTimer = undefined;
-        if (!alive || !el.isConnected) return;
-        io.disconnect();
-        // Measure only after the dwell threshold. Never size or decode the
-        // entire library on an orientation change.
-        const target = paperGrid ? paperCardWidth(el.clientWidth, window.devicePixelRatio) : undefined;
-        controller = new AbortController();
-        void sharpImage(avatar, it.thumb, target, controller.signal).then((url) => {
-          if (!url || !alive) return;
-          if (isMobile) {
-            setSrc(url);
-            return;
-          }
-          const img = new Image();
-          img.src = url;
-          img.decode().catch(() => undefined).then(() => { if (alive) setSrc(url); });
-        });
-      }, dwellMs);
-    }, { rootMargin: isMobile ? '80px' : '200px' });
-    io.observe(el);
-    return () => {
-      alive = false;
-      controller?.abort();
-      if (dwellTimer !== undefined) clearTimeout(dwellTimer);
-      io.disconnect();
-    };
-  }, [avatar, it.thumb, el, paperGrid]);
-  return { src, ref: setEl };
+    const el = ref.current;
+    if (!avatar || !el) return;
+    const cached = sharpNow(avatar);
+    if (cached && !paperGrid && el.srcset === cached) return;
+    return covers.watch(el, { avatar, thumb, paperGrid, show: setSrc });
+  }, [avatar, thumb, paperGrid, covers]);
+  return { src, ref };
 }
 
 /** 「＋ 新建」：新建角色、新建群组收在一个次要按钮里。 */
@@ -269,8 +230,8 @@ function CardMenu({ it, anchor, onClose }: { it: CharItem; anchor: preact.RefObj
   );
 }
 
-const Card = memo(function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; managing?: boolean; selected?: boolean; onSelect?: (it: CharItem) => void; isList?: boolean }) {
-  const { src, ref: imgRef } = useCardImage(it, !isList && paperLayout.value);
+const Card = memo(function Card({ it, managing, selected, onSelect, isList, covers, eager }: { it: CharItem; eager: boolean; covers: ShelfCovers; managing?: boolean; selected?: boolean; onSelect?: (it: CharItem) => void; isList?: boolean }) {
+  const { src, ref: imgRef } = useCardImage(it, !isList && paperLayout.value, covers);
   // If the theme hides the gradient, sampling a colour would repaint each card when the sharp portrait arrives.
   const needsTint = isList || !paperProfile.value.skipTint;
   const [tint, setTint] = useState(tints.get(it.key) ?? '');
@@ -309,7 +270,7 @@ const Card = memo(function Card({ it, managing, selected, onSelect, isList }: { 
           // visible cover can invalidate the entire host via :has(...[src]).
           ? <img ref={imgRef} class="stn-hcard-img"
               srcSet={src !== it.thumb && src.startsWith('blob:') ? src : undefined}
-              src={it.thumb} alt="" loading="lazy" decoding="async" onLoad={onLoad} onError={() => setBroken(true)} />
+              src={it.thumb} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onLoad={onLoad} onError={() => setBroken(true)} />
           : <img class="stn-hcard-img" src={it.thumb} alt="" />}
         <span class="stn-hcard-shade" />
         <span class="stn-hcard-text">
@@ -587,6 +548,8 @@ export function HomeGallery() {
   void charFoldersTick.value;
   const phone = compact.value;
   const galleryRef = useRef<HTMLElement>(null);
+  const covers = useMemo(() => new ShelfCovers(), []);
+  const startAtTop = useRef(homeSession.scrollTop === 0).current;
   const [q, setQState] = useState(homeSession.q);
   const [filter, setFilterState] = useState<Filter>(homeSession.filter);
   const [limit, setLimitState] = useState(homeSession.limit);
@@ -691,7 +654,7 @@ export function HomeGallery() {
       class="stn-home-gallery stm-home-gallery"
       aria-label="角色书架"
       data-lint-spacing="ok"
-      onScroll={(e) => { homeSession.scrollTop = (e.currentTarget as HTMLElement).scrollTop; }}
+      onScroll={(e) => { covers.scrolling(); homeSession.scrollTop = (e.currentTarget as HTMLElement).scrollTop; }}
     >
       <CompanionTakeoverBanner />
       <header class="stn-home-head stm-home-head">
@@ -769,7 +732,7 @@ export function HomeGallery() {
         <div class="stn-home-note">这些角色卡缺少插件或世界书文件，点进卡片后可在右侧「星港 › 本卡配套」一键补齐。</div>
       )}
       <div class={'stn-home-grid' + (view === 'list' ? ' list' : '')}>
-        {visible.map((it) => <Card key={it.key} it={it} managing={managing} selected={picked.has(it.key)} onSelect={toggle} isList={view === 'list'} />)}
+        {visible.map((it, i) => <Card key={it.key} eager={startAtTop && i < 6} it={it} covers={covers} managing={managing} selected={picked.has(it.key)} onSelect={toggle} isList={view === 'list'} />)}
       </div>
       {hasMore && (
         <div ref={moreRef} class="stm-home-more">

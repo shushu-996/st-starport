@@ -18,7 +18,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { Menu } from '../ui/Menu';
 import { askUpdate, checkForUpdate, checkingUpdate, installedVersion, newVersion } from '../tools/update';
 import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME, WRITER_NAME } from '../core/name';
-import { ctx, currentCharacter, saveSettings, settings, confirmText, toast } from '../st/st';
+import { ctx, currentCharacter, peekSettings, saveSettings, settings, confirmText, toast } from '../st/st';
 import { openPanel, panelOpen } from '../ui/Panel';
 import { openFloorCatalog } from '../ui/FloorCatalogDialog';
 import { useLazyComponent, useLazyState } from '../ui/LazyMount';
@@ -58,7 +58,6 @@ import {
   shellActive, compactLayout,
 } from '../ui/views';
 
-const loadHomeGallery = () => import('./Home');
 import { charsTick, recentImports, openCharacter } from './characters';
 import { openFloatMenu } from '../ui/floatMenu';
 import { chatNotesTick, getChatAlias, promptEditChatAlias, setChatAlias } from '../tools/chatNotes';
@@ -80,6 +79,16 @@ import {
   togglePinnedChat,
   type RecentChat,
 } from './recent';
+
+const loadHomeGallery = () => import('./Home');
+const earlyGallery = signal<typeof import('./Home')['default'] | null>(null);
+
+// Begin alongside the host imports. If it arrives after the shell, show it
+// immediately. The regular lazy loader still handles failures and retries.
+export function preloadHomeGallery() {
+  if (!window.SillyTavern || !peekSettings().shellEnabled || inChat()) return;
+  void loadHomeGallery().then(m => { earlyGallery.value = m.default; }, () => {});
+}
 
 export const shellOn = signal(false);
 export const leftCollapsed = signal(false);
@@ -992,7 +1001,9 @@ function Left() {
 }
 function Gallery() {
   const show = homeActive.value && shellActive.value;
-  const HomeComp = useLazyComponent(show, loadHomeGallery);
+  const ready = earlyGallery.value;
+  const lazy = useLazyComponent(show && !ready, loadHomeGallery);
+  const HomeComp = ready ?? lazy;
   return show && HomeComp ? <HomeComp /> : null;
 }
 

@@ -17,7 +17,12 @@ const NOTIFIED_REF_KEY = 'stm-update-notified-ref';
 const SKIP_KEY = 'stm-update-skip';
 const ownModuleUrl = import.meta.url;
 const ownExtensionId = extensionIdFromModuleUrl(ownModuleUrl);
-let ownManifest: { version: string; homePage?: string } | null = null;
+type InstalledManifest = { version: string; homePage?: string };
+declare const __STN_BUILD_MANIFEST__: InstalledManifest | null;
+// A published bundle knows its own version. No second manifest request is
+// needed for the stylesheet or settings, even with case-variant installs.
+let ownManifest = ownExtensionId && ownExtensionId !== 'starport' && typeof __STN_BUILD_MANIFEST__ !== 'undefined'
+  ? __STN_BUILD_MANIFEST__ : null;
 
 /** This extension's id as ST loaded it, e.g. 'third-party/st-starport' (folder names differ between installs). */
 export function installedId(): string | null {
@@ -55,7 +60,7 @@ export function installedManifest(): { version: string; homePage?: string } | nu
 
 /** The host's public manifest lookup is case-insensitive. Read this installation's exact file. */
 export async function loadInstalledManifest(): Promise<void> {
-  if (!ownExtensionId || ownExtensionId === 'starport') return;
+  if (ownManifest || !ownExtensionId || ownExtensionId === 'starport') return;
   try {
     const response = await fetch(new URL('../manifest.json', ownModuleUrl), { cache: 'no-store', signal: AbortSignal.timeout(3000) });
     if (response.ok) ownManifest = await response.json();
