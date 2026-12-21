@@ -1,3 +1,4 @@
+import { worldDefault } from '../../core/setup';
 import { MenuHead, MenuList, MenuOpt, MenuTitle, type MenuChoice } from '../MenuOption';
 export { MenuHead, MenuOpt } from '../MenuOption';
 import { ApiSearch, SearchField, searchHandlesEscape } from '../SearchField';
@@ -14,9 +15,9 @@ import { createPortal } from 'preact/compat';
 import { isPhone } from '../Menu';
 import { APP_NAME, confirmBox, ctx, loaded, settings, toast, type Any } from '../../st/st';
 import { confirmedWorldImport } from '../../tools/worldImport';
-import { apiLabel, archiveVersion, setPrimaryWorld, currentPresetName, formatWorldBookCountText, getWorldBookCounts, presetApi, presetNames, thumbnailUrl, worldNames, type CardInfo } from '../../tools/cards/cards';
+import { apiLabel, archiveVersion, findChar, setPrimaryWorld, currentPresetName, formatWorldBookCountText, getWorldBookCounts, presetApi, presetNames, thumbnailUrl, worldNames, type CardInfo } from '../../tools/cards/cards';
 import { currentModel, modelLabel, modelsApply, sameModel, SOURCE_LABEL, stModelList, type ModelChoice } from '../../tools/model';
-import { attachBook, attachedBooks, bookOwners, cardUses, detachBook, globalRegex, globalValue, makeGlobal, ownBooks, presetModel, profileOf, setCardItem, setCardUse, setGlobal, setGlobalModel, worldFacts } from '../../tools/env/setup';
+import { attachBook, attachedBooks, bookOwners, cardUses, detachBook, globalRegex, globalValue, makeGlobal, ownBooks, presetModel, profileOf, setCardItem, setCardUse, setGlobal, setGlobalModel, trueGlobalWorlds } from '../../tools/env/setup';
 import { decodeWardrobeSnapKey, encodeWardrobeSnapKey } from '../../core/ecosystem';
 import { unnamedRegex } from '../../core/setup';
 import {
@@ -442,7 +443,7 @@ export function PersonaSetupSection({ info, bare, primaryOnly }: { info: CardInf
   const want = !nav && pickPersona.value && info.isCurrent;
   const c = ctx();
   const pu = c.powerUserSettings ?? {};
-  const all = personaIds();
+  const all = open === 'p' ? personaIds() : [];
   const bound = boundPersonas(info.avatar);
   const def = String(pu.default_persona ?? '');
   const live = info.isCurrent;
@@ -540,8 +541,7 @@ export function PersonaSetupSection({ info, bare, primaryOnly }: { info: CardInf
   const parsedSnap = decodeWardrobeSnapKey(cardProf?.wardrobeSnap);
   const boundSnap = parsedSnap && parsedSnap.avatarId === cur ? wMeta?.presets.find((x) => x.id === parsedSnap.presetId) : undefined;
   const activeSnap = wMeta?.presets.find((x) => x.id === wMeta.activePresetId);
-  const rawChar = (c.characters ?? []).find((x: Any) => x?.avatar === info.avatar);
-  const lukerDedicated = readLukerDedicatedPersonas(rawChar);
+  const lukerDedicated = primaryOnly ? [] : readLukerDedicatedPersonas(findChar(info.avatar)?.char);
 
   const inner = (
     <>
@@ -621,23 +621,30 @@ export function PersonaSetupSection({ info, bare, primaryOnly }: { info: CardInf
 
 // --------------------------------------------------------- 世界书 ---
 
-function worldSetup(info: CardInfo) {
+function worldSetup(info: CardInfo, details = false) {
   const avatar = info.avatar;
   const live = info.isCurrent;
   const set = profileOf(avatar)?.worlds ?? {};
-  const facts = worldFacts(avatar);
-  const owners = bookOwners(avatar);
   const attached = attachedBooks(avatar);
   const known = worldNames();
-  // 世界书列表还没读到时不筛（不然全都当成删掉了）
-  const exists = (w: string) => !known.length || known.includes(w);
-  // 全局的：真正的全局 + 这张卡单独设过的（停用了的也列出来）；这张卡自己的书在上面两组里，不重复
-  const globals = [...new Set([...facts.global, ...Object.keys(set)])].filter((w) => exists(w) && !facts.mine.has(w)).sort((a, b) => a.localeCompare(b, 'zh'));
+  const available = new Set(known);
+  const exists = (w: string) => !known.length || available.has(w);
+  const mine = new Set(attached);
+  if (info.world.name) mine.add(info.world.name);
+  const global = new Set(trueGlobalWorlds());
+  const globals = [...new Set([...global, ...Object.keys(set)])].filter(w => exists(w) && !mine.has(w)).sort((a, b) => a.localeCompare(b, 'zh'));
+  const wanted = details ? [...globals] : globals.filter(w => set[w] === undefined);
+  if (details && info.world.state === 'none') {
+    for (const w of [info.name, info.world.importName]) if (available.has(w)) wanted.push(w);
+  }
+  const owners = bookOwners(avatar, wanted);
+  const facts = { global, mine, others: new Set(owners.keys()) };
+  const enabled = new Set(globals.filter(w => set[w] ?? worldDefault(w, facts)));
   const report = live ? buildEnvReport() : null;
   const chat = report ? report.items.filter((i) => i.scope === 'chat' && i.kind === 'worldbook').map((i) => i.name) : [];
   const persona = report ? report.items.filter((i) => i.scope === 'persona' && i.kind === 'worldbook').map((i) => i.name) : [];
-  const onCount = (info.world.state === 'ok' ? 1 : 0) + attached.filter(exists).length + globals.filter((w) => cardUses(avatar, `w:${w}`)).length + chat.length + persona.length;
-  return { avatar, set, facts, owners, attached, known, exists, globals, chat, persona, onCount };
+  const onCount = (info.world.state === 'ok' ? 1 : 0) + attached.filter(exists).length + enabled.size + chat.length + persona.length;
+  return { avatar, set, facts, owners, attached, known, exists, globals, chat, persona, onCount, enabled };
 }
 
 export function cardWorldCount(info: CardInfo): number {
@@ -651,7 +658,7 @@ export function WorldSetupSection({ info, openWorld, cardBook, defaultOpen }: { 
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const importing = useRef<'primary' | 'extra'>('primary');
-  const { avatar, set, facts, owners, attached, known, exists, globals, chat, persona, onCount } = worldSetup(info);
+  const { avatar, set, facts, owners, attached, known, exists, globals, chat, persona, onCount, enabled } = worldSetup(info, true);
   const primary = info.world.name;
   const changePrimary = async (name: string) => {
     if (busy || primary === name) return;
@@ -710,7 +717,7 @@ export function WorldSetupSection({ info, openWorld, cardBook, defaultOpen }: { 
     attached.find(exists) ||
     chat[0] ||
     persona[0] ||
-    globals.find((w) => cardUses(avatar, `w:${w}`)) ||
+    globals.find(w => enabled.has(w)) ||
     undefined;
   return (
     <FoldSection title="世界书" summary={onCount ? `${onCount} 本启用` : '没有'} defaultOpen={defaultOpen ?? (info.world.state === 'missing' || info.world.state === 'unbound')} action={<>
@@ -739,7 +746,7 @@ export function WorldSetupSection({ info, openWorld, cardBook, defaultOpen }: { 
         <GroupHead title="全局" count={globals.length} unit="本" note="所有卡共用" />
         {globals.map((w) => {
           const key = `w:${w}`;
-          const on = !!cardUses(avatar, key);
+          const on = enabled.has(w);
           const owner = owners.get(w);
           const reasonSub = owner ? (on ? `角色卡「${owner}」的书，这张卡也启用` : `角色卡「${owner}」的书，进别的卡自动停用`)
             : w in set ? (set[w] ? '只在这张卡启用' : '只在这张卡停用') : undefined;
@@ -774,7 +781,7 @@ export function RegexSetupSection({ info, openScoped }: { info: CardInfo; openSc
   const report = live ? buildEnvReport() : null;
   const cardItem = report?.items.find((i) => i.id === 'rx:c');
   const presetItem = report?.items.find((i) => i.id === 'rx:p');
-  const card: Any[] = (live ? [] : (ctx().characters ?? []).find((c: Any) => c.avatar === avatar)?.data?.extensions?.regex_scripts) ?? [];
+  const card: Any[] = (live ? [] : findChar(avatar)?.char?.data?.extensions?.regex_scripts) ?? [];
   const preset = currentPresetName();
   const match = (n: string) => matchSearch(q, n);
   const allowed = live ? !!cardItem?.enabled : info.regex.allowed;

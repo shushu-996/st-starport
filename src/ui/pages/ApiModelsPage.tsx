@@ -3,7 +3,7 @@ import { ActionFeedback, type ActionResult } from '../common';
 import { useCardLocal } from './CardLocalNav';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ctx, settings, toast, type Any } from '../../st/st';
-import { archiveVersion, presetNames, thumbnailUrl } from '../../tools/cards/cards';
+import { archiveVersion, findChar, presetNames, thumbnailUrl } from '../../tools/cards/cards';
 import { globalValue, heldByCard, presetModel, setCardItem, setGlobalModel, setPresetModel } from '../../tools/env/setup';
 import { stModelList, currentModel, modelsApply, presetBindsConnection, sameModel, withoutModelGuard, type ModelChoice } from '../../tools/model';
 import { apiLiveTick, apiModelHistory, ensureApiVaultLoaded, getActiveApiEntry, getLiveApiState, matchesLiveConnection, probeChatConfiguration } from '../../tools/studio/apiVault';
@@ -159,11 +159,13 @@ export function ApiModelsPage() {
   const enabled = modelsApply();
   const globalModel = enabled ? (globalValue('model') as ModelChoice | null)
     ?? (heldByCard('model') === null ? currentModel() : null) : null;
-  const cards: Extract<ModelTarget, { kind: 'card' }>[] = (ctx().characters ?? []).flatMap((character: Any) => {
-    const model = settings().profiles[character.avatar]?.model;
+  const bindings = tab === 'bindings' && enabled;
+  const profiles = settings().profiles;
+  const cards: Extract<ModelTarget, { kind: 'card' }>[] = (bindings ? ctx().characters ?? [] : []).flatMap((character: Any) => {
+    const model = profiles[character.avatar]?.model;
     return model ? [{ kind: 'card', name: String(character.name), avatar: String(character.avatar), model }] : [];
   });
-  const presets: Extract<ModelTarget, { kind: 'preset' }>[] = presetNames().flatMap((name) => {
+  const presets: Extract<ModelTarget, { kind: 'preset' }>[] = (bindings ? presetNames() : []).flatMap((name) => {
     const model = presetModel(name);
     return model ? [{ kind: 'preset', name, model }] : [];
   });
@@ -195,8 +197,9 @@ export function ApiModelsPage() {
         aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>)}
     </SheetDock>
     {tab === 'connections' && <ApiVaultSection globalModel={globalModel} onModelPick={globalTarget} onMvuApplied={() => setTab('mvu')} onCardBinding={(avatar) => {
-      const card = cards.find((item) => item.avatar === avatar);
-      if (card) { setTab('bindings'); setScope('card'); setTarget(card); }
+      const card = findChar(avatar)?.char;
+      const model = settings().profiles[avatar]?.model;
+      if (card && model) { setTab('bindings'); setScope('card'); setTarget({ kind: 'card', avatar, name: card.name, model }); }
     }} />}
     {tab === 'bindings' && <section class="stm-api-v5">
       {enabled ? <>

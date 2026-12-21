@@ -1574,7 +1574,7 @@ function normalizeChatPayloadLines(rawPayload) {
 // Only the current character holds Luker bindings. Standard connections and
 // older wardrobe links live on the persona side, so match those by avatar / name.
 // Do not copy inferred links into saved profiles when reading a chat.
-function currentChatPersonas(extraIds = []) {
+function currentChatPersonas(extraIds = [], includeHistory = false) {
   const c = getContext();
   const pu = c.powerUserSettings || globalThis.power_user || {};
   const raw = c.groupId || c.characterId == null ? null : c.characters?.[c.characterId];
@@ -1608,7 +1608,7 @@ function currentChatPersonas(extraIds = []) {
   };
   addName(c.name1);
   addName(metadata.luker_last_user_persona?.name);
-  for (const m of c.chat || []) {
+  for (const m of includeHistory ? c.chat || [] : []) {
     if (!m?.is_user || m.is_system) continue;
     addName(m.name);
     for (const ref of [m.force_avatar, m.extra?.persona || m.persona]) {
@@ -1649,7 +1649,7 @@ function currentChatPersonas(extraIds = []) {
 let chatRoster = null;
 function chatPersonas() {
   const load = chatRoster;
-  if (!load) return currentChatPersonas();
+  if (!load) return currentChatPersonas([], true);
   const c = getContext();
   const active = getActiveAvatarId();
   if (load.personas && load.active === active && load.characters === c.characters &&
@@ -1657,7 +1657,7 @@ function chatPersonas() {
       load.chatId === c.chatId) return load.personas;
   Object.assign(load, {
     active, characters: c.characters, characterId: c.characterId, groupId: c.groupId,
-    chatId: c.chatId, personas: currentChatPersonas(),
+    chatId: c.chatId, personas: currentChatPersonas([], true),
   });
   return load.personas;
 }
@@ -2902,6 +2902,8 @@ function extractLukerDedicatedPersonas(rawChar) {
  * 1. 标准 SillyTavern 的 power_user.personas / persona_descriptions.connections
  * 2. Luker (funnycups/Luker) 的 character.data.extensions.luker.dedicated_personas（含 Character-Only 专属人设）
  */
+const rosterCharacters = new WeakMap();
+const displayedRosters = new WeakMap();
 function getHostPersonas({ picker = false } = {}) {
   let context = null;
   try {
@@ -3155,6 +3157,7 @@ function getHostPersonas({ picker = false } = {}) {
       };
     });
   }
+  rosterCharacters.set(list, hostChars);
   return list;
 }
 
@@ -3242,7 +3245,7 @@ function materializeAllSameNameGroups(personas) {
  * 2. 同时合并用户创建的「自定义分组」；当开启 settings.autoGroupSameName 时，>=2 个同名的 User 自动归为同名分组（或并入已有同名自定义组）。
  * 3. 既没绑角色也没进任何分组的 User 归入「未分组」。
  */
-function buildUnifiedPersonaGroups(personas, hostChars = getHostCharacters()) {
+function buildUnifiedPersonaGroups(personas, hostChars = rosterCharacters.get(personas) ?? getHostCharacters()) {
   const settings = getSettings();
   const charByNameLower = new Map(hostChars.map((c) => [c.name.toLowerCase(), c]));
   const currentChar = getCurrentCharacter();
@@ -5721,7 +5724,7 @@ function openWardrobeModal(initialAvatarId = null) {
   bindAvatarErrorFallback(modal);
 
   modal.classList.remove('st-pw-hidden');
-  renderWardrobeModalContent({ force: true });
+  renderWardrobeModalContent({ force: true, snapshot: personas });
 }
 
 function renderWardrobeBulkHeader() {
@@ -6472,13 +6475,14 @@ function renderWardrobeModalContent({ force = false, snapshot } = {}) {
 
   const settings = getSettings();
   const personas = snapshot ?? getHostPersonas();
+  displayedRosters.set(modal, personas);
   const availableBooks = getAvailableWorldbooks();
-  const hostChars = getHostCharacters();
+  const hostChars = rosterCharacters.get(personas) ?? getHostCharacters();
   const currentChar = getCurrentCharacter();
   const currentCharName = currentChar?.name || '';
 
   const { characterGroups, customGroups, ungroupedMembers, sameNameBuckets } =
-    buildUnifiedPersonaGroups(personas);
+    buildUnifiedPersonaGroups(personas, hostChars);
 
   const activePersona = personas.find((p) => p.isActive) || null;
   const selectedPersona =
@@ -10588,10 +10592,24 @@ function syncQuickEntryButtons() {
   }
 }
 
+// A new message changes usage counters in the existing profile objects.
+// Keep the mounted list and its character lookup until a real roster edit.
+let usageFrame = 0;
+function queueWardrobeUsage() {
+  if (usageFrame || !wardrobeVisible()) return;
+  usageFrame = requestAnimationFrame(() => {
+    usageFrame = 0;
+    const modal = document.querySelector('#stm_pw_wardrobe_modal:not(.st-pw-hidden)');
+    const snapshot = modal && displayedRosters.get(modal);
+    if (snapshot) renderWardrobeModalContent({ snapshot });
+  });
+}
+
 function refreshAllViews() {
-  if (!wardrobeVisible() && !document.querySelector('#st_pw_drawer_active_user')) return;
+  const visible = wardrobeVisible();
+  if (!visible && !document.querySelector('#st_pw_drawer_active_user')) return;
   syncHostThemePalette();
-  const personas = getHostPersonas();
+  const personas = visible ? getHostPersonas() : currentChatPersonas();
   const active = personas.find((p) => p.isActive);
 
   const activeUserEl = document.querySelector('#st_pw_drawer_active_user');
@@ -10614,7 +10632,7 @@ function refreshAllViews() {
   }
 
   syncQuickEntryButtons();
-  renderWardrobeModalContent({ snapshot: personas });
+  if (visible) renderWardrobeModalContent({ snapshot: personas });
 }
 
 function renderPickerPersonaItemHtml(
@@ -11502,13 +11520,11 @@ function enhanceAskForPersonaSelectionDialog(dlg) {
     onRemoveAll: async () => {
       if (currentChar?.name) {
         const lower = currentChar.name.toLowerCase();
-        for (const p of getHostPersonas()) {
-          if (p.meta.boundCharacters.some((c) => c.toLowerCase() === lower)) {
-            p.meta.boundCharacters = p.meta.boundCharacters.filter(
-              (c) => c.toLowerCase() !== lower
-            );
-          }
+        for (const p of currentChatPersonas([...connectedNativeBlocks.keys()])) {
+          const meta = ensureProfileMeta(p.avatarId);
+          meta.boundCharacters = meta.boundCharacters.filter(c => c.toLowerCase() !== lower);
         }
+        chatRoster = null;
         saveSettings();
         invalidateRenderedHtmlCache();
       }
@@ -11949,12 +11965,12 @@ async function mountSettingsPanel() {
   });
 
   document.querySelector('#st_pw_drawer_jump_book_btn')?.addEventListener('click', () => {
-    const active = getHostPersonas().find((p) => p.isActive);
+    const active = currentChatPersonas().find((p) => p.isActive);
     jumpToWorldbookInHost(active?.lorebook, { fromWardrobeModal: false });
   });
 
   document.querySelector('#st_pw_drawer_popup_book_btn')?.addEventListener('click', () => {
-    const active = getHostPersonas().find((p) => p.isActive);
+    const active = currentChatPersonas().find((p) => p.isActive);
     openWorldbookInspectorModal(active?.lorebook);
   });
 
@@ -12478,7 +12494,7 @@ async function initExtension() {
           saveSettings();
         }
         recordCurrentOpenChatStats();
-        refreshAllViews();
+        queueWardrobeUsage();
       };
 
       subscribe(evtTypes.APP_READY, onAppOrSettingsLoaded);
@@ -12487,7 +12503,7 @@ async function initExtension() {
       subscribe(evtTypes.CHAT_LOADED, () => {
         if (shellActive.peek()) recordCurrentOpenChatStats();
         chatRoster = null;
-        refreshAllViews();
+        queueWardrobeUsage();
       });
       subscribe(evtTypes.CHARACTER_EDITED, () => { chatRoster = null; });
       subscribe(evtTypes.CHAT_CHANGED, () => {
@@ -12554,6 +12570,8 @@ export async function onActivate() {
 }
 
 export async function onDisable() {
+  if (usageFrame) cancelAnimationFrame(usageFrame);
+  usageFrame = 0;
   chatRoster = null;
   if (state.updateCheckTimerId) {
     clearTimeout(state.updateCheckTimerId);

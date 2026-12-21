@@ -1,3 +1,5 @@
+import { invalidateWorldOwners } from '../tools/cards/worldOwners';
+import { characterIndex, characterByAvatar } from '../st/characterIndex';
 import { groupsOf } from '../core/archiveGroups';
 import { setSeries } from '../tools/sources';
 import { setCardsFolderMembership } from '../tools/cards/charFolders';
@@ -421,19 +423,19 @@ export function ImportDialog() {
         characterAvatars: () => (ctx().characters ?? []).map((c: { avatar: string }) => c.avatar),
         switchPreset,
         setWorldGlobal: async (n) => { await setStGlobalWorldBook(n, true); },
-        openCharacter: async (avatar) => { const i = (ctx().characters ?? []).findIndex((c: { avatar: string }) => c.avatar === avatar); if (i >= 0) await ctx().selectCharacterById(i); },
+        openCharacter: async (avatar) => { const i = characterIndex(ctx(), avatar); if (i >= 0) await ctx().selectCharacterById(i); },
         onThemeImported: (name, importedAt) => updateSource('theme', name, { importedAt }),
         saveSource: (kind, name, rec) => updateSource(kind, name, { author: rec.author, links: rec.links, notes: rec.notes }),
         saveCardRecord: (avatar, rec) => {
-          const ch = (ctx().characters ?? []).find((c: { avatar: string }) => c.avatar === avatar);
+          const ch = characterByAvatar(ctx(), avatar);
           updateRecord(avatar, ch?.name ?? avatar, { links: rec.links, notes: rec.notes });
         },
         normalizeUrl,
         bindWorld: async (avatar, world, extra) => {
           const chars = ctx().characters ?? [];
-          const chid = chars.findIndex((c: { avatar: string }) => c.avatar === avatar);
+          const chid = characterIndex(ctx(), avatar);
           if (chid < 0) return;
-          if (!extra && !chars[chid].data?.extensions?.world) { await ctx().writeExtensionField(chid, 'world', world); return; }
+          if (!extra && !chars[chid].data?.extensions?.world) { await ctx().writeExtensionField(chid, 'world', world); invalidateWorldOwners(); return; }
           // 卡已经有主世界书：作为附加世界书绑上（酒馆存在 world_info.charLore 里）
           const wi = loaded.worldInfo?.world_info;
           if (!wi) return;
@@ -442,6 +444,7 @@ export function ImportDialog() {
           let e = lore.find((x: { name: string }) => x.name === file);
           if (!e) { e = { name: file, extraBooks: [] }; lore.push(e); }
           if (!e.extraBooks.includes(world)) e.extraBooks.push(world);
+          invalidateWorldOwners();
           ctx().saveSettingsDebounced();
         },
         useTheme: useStTheme,
@@ -481,11 +484,11 @@ export function ImportDialog() {
         },
         skipWorldPrompt: settings().autoImportWorld ? skipWorldPrompt : undefined,
         setCardTheme: (avatar, theme) => {
-          const ch = (ctx().characters ?? []).find((c: { avatar: string }) => c.avatar === avatar);
+          const ch = characterByAvatar(ctx(), avatar);
           setCardTheme(avatar, ch?.name ?? avatar, theme);
         },
         setCardPreset: (avatar, preset) => {
-          const ch = (ctx().characters ?? []).find((c: { avatar: string }) => c.avatar === avatar);
+          const ch = characterByAvatar(ctx(), avatar);
           setRecommendedPreset(avatar, ch?.name ?? avatar, preset);
         },
       });

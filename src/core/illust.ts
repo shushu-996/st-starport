@@ -4710,7 +4710,7 @@ export function toBaiBaiVibeId(rawId: string): string {
   return clean.startsWith('bbv_') ? clean : `bbv_${clean}`;
 }
 
-function parseBaiBaiCharEntries(rawList: unknown): BaiBaiCharCandidate[] {
+export function parseBaiBaiCharEntries(rawList: unknown): BaiBaiCharCandidate[] {
   const arr = Array.isArray(rawList)
     ? rawList
     : rawList && typeof rawList === 'object' && Array.isArray((rawList as Record<string, unknown>).entries)

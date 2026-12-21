@@ -29,7 +29,7 @@ import { openDrawer, openNativeDrawerFromSheet } from '../../shell/drawers';
 import { closePanelThen } from '../Panel';
 import { backCurrent, openCurrent } from '../current/navigation';
 import { CardLocalNav, confirmDiscard, registerCardLocalGuard } from './CardLocalNav';
-import { deleteCharacters, listCharacters } from '../../shell/characters';
+import { deleteCharacters } from '../../shell/characters';
 import { closeSheet, openCharFolderManager, openGlobal, openStarWriter, useFocusSection } from '../views';
 import { charDropdownOption, charEditableTabs, exportCharacterCard, hasNativeCharacterForm, isWelcomePageAssistant, nativeCardExport, readCharEditableFields, saveCharEditableFields, triggerCharDropdownAction, triggerNativeCharButton, type CharEditableFields } from '../../st/charActions';
 import { charFoldersTick, foldersOfCard } from '../../tools/cards/charFolders';
@@ -383,8 +383,8 @@ export function CardActionsMenu({ info, onAvatarRotation, inline }: {
     {!info.isCurrent && item('fa-comment', '去聊天', () => run(() => withCardOpen(info, () => {})))}
     <div class="stm-more-div" />
     {item('fa-trash-can', '删除角色卡', () => run(async () => {
-      const target = listCharacters().find((card) => card.key === `c:${info.avatar}`);
-      if (target) await deleteCharacters([target]);
+      const target = findChar(info.avatar);
+      if (target) await deleteCharacters([{ kind: 'character', key: 'c:' + info.avatar, ref: String(target.chid), name: info.name }]);
     }), { danger: true })}
   </div>;
 
@@ -646,7 +646,7 @@ export function boundPersonas(avatar: string): string[] {
   const c = ctx();
   const d = c.powerUserSettings?.persona_descriptions ?? {};
   const fromConns = Object.keys(d).filter((id) => (d[id]?.connections as Conn[] | undefined)?.some(isCardConn(avatar)));
-  const rawChar = (c.characters ?? []).find((ch: { avatar?: string; name?: string }) => ch?.avatar === avatar);
+  const rawChar = findChar(avatar)?.char;
   const fromLuker = extractLukerDedicatedIds(rawChar);
   // Luker 环境下衣柜以软关联记录 boundCharacters，这里一并合并展示
   const isLuker = typeof loaded.personas?.setCharacterDedicatedPersonaEntries === 'function';
@@ -665,7 +665,7 @@ export function boundPersonas(avatar: string): string[] {
 function syncWardrobeProfileBoundChar(personaId: string, charAvatar: string, add: boolean): void {
   const c = ctx();
   const rawChars = (c.characters ?? []) as { avatar?: string; name?: string }[];
-  const targetChar = rawChars.find((ch) => ch?.avatar === charAvatar);
+  const targetChar = findChar(charAvatar)?.char;
   const charName = String(targetChar?.name ?? '').trim();
   if (!charName) return;
   const es = c.extensionSettings;

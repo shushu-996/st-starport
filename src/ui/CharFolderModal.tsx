@@ -1,3 +1,4 @@
+import { characterByAvatar } from '../st/characterIndex';
 import { watchCompactViewport } from '../core/paperViewport';
 import { SearchBox, searchHandlesEscape } from './SearchField';
 import type { JSX } from 'preact';
@@ -13,6 +14,7 @@ import {
   foldersOfCard,
   getSmartFolderRecommendations,
   listCharFolders,
+  pickerFolders,
   moveCharFolderOrder,
   renameCharFolder,
   setCardsFolderMembership,
@@ -31,12 +33,12 @@ const MEMBER_PAGE = 60;
 export default function CharFolderModal() {
   const charsVersion = charsTick.value;
   const folderVersion = charFoldersTick.value;
-  const { folders, uncategorizedCount } = useMemo(listCharFolders, [charsVersion, folderVersion]);
   const { focusFolder, pickAvatar } = charFolderModalState.value;
   const [picking, setPicking] = useState(!!pickAvatar);
+  const { folders, uncategorizedCount } = useMemo(() => picking ? pickerFolders() : listCharFolders(), [picking, charsVersion, folderVersion]);
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState('');
-  const target = picking && pickAvatar ? ctx().characters?.find((c: { avatar: string }) => c.avatar === pickAvatar) : undefined;
+  const target = picking && pickAvatar ? characterByAvatar(ctx(), pickAvatar) : undefined;
   const [selectedFolder, setSelectedFolder] = useState(() => focusFolder ?? folders[0]?.name ?? '');
   const [showMembers, setShowMembers] = useState(Boolean(focusFolder));
   const [phone, setPhone] = useState(isPhone);

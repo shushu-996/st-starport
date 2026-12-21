@@ -64,7 +64,7 @@ function cached<T>(fn: (char: Any) => T): (char: Any) => T {
 export const envReportForView = cached(() => buildEnvReport());
 
 /** planFor for display (status bar, world button); the real switch still calls planFor fresh. */
-export const planForView = cached((char: Any) => planFor(char));
+export const planForView = cached((char: Any) => planFor(char, { checkStrayBooks: true, checkPlugins: false }));
 
 const buildSections = cached(buildSectionsNow);
 
@@ -72,7 +72,7 @@ function buildSectionsNow(char: Any): { sections: Section[]; issues: number } {
   const info = cardInfo(char);
   const scopes = currentBookScopes();
   const report = envReportForView(char);
-  const plan = planForView(char);
+  const plan = planFor(char, { checkStrayBooks: false, checkPlugins: true });
   const sections: Section[] = [];
   const bump = () => { statusTick.value++; };
 

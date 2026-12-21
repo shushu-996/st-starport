@@ -1,3 +1,5 @@
+import { characterIndex, invalidateCharacterIndex } from '../../st/characterIndex';
+import { invalidateWorldOwners, refreshCardWorld, invalidateExtraBooks, worldIndex } from './worldOwners';
 import { cachedPreset } from '../../st/presetSlots';
 import { activateChatPreset } from '../../st/presetSwitch';
 /**
@@ -52,15 +54,16 @@ export function allCharacters(): Any[] {
 }
 
 export function findChar(avatar: string): { char: Any; chid: number } | null {
-  const list: Any[] = ctx().characters ?? [];
-  const chid = list.findIndex((c) => c?.avatar === avatar);
-  return chid >= 0 ? { char: list[chid], chid } : null;
+  const c = ctx();
+  const chid = characterIndex(c, avatar);
+  return chid >= 0 ? { char: c.characters[chid], chid } : null;
 }
 
 export async function ensureFullCharacter(avatar: string): Promise<void> {
   const f = findChar(avatar);
   if (f?.char?.shallow && typeof ctx().unshallowCharacter === 'function') {
     await ctx().unshallowCharacter(f.chid);
+    refreshCardWorld(findChar(avatar)?.char);
     bump();
   }
 }
@@ -704,6 +707,7 @@ export async function setPrimaryWorld(avatar: string, previous: string, name: st
         wi?.setWorldInfoButtonClass?.(target.chid);
       }
     }
+    refreshCardWorld(live);
     if (name && attachedBooks(avatar).includes(name)) detachBook(avatar, name);
     if ((!name && live.data.character_book) || settings().cards[avatar]?.worldDetached)
       updateRecord(avatar, live.name, { worldDetached: !name || undefined });
@@ -748,6 +752,7 @@ export async function importCardWorld(avatar: string, { overwrite = false, quiet
     await wi.saveWorldInfo(name, wi.convertCharacterBook(structuredClone(book)), true);
     await wi.updateWorldInfoList();
     if (f.char.data?.extensions?.world !== name) await ctx().writeExtensionField(f.chid, 'world', name);
+    refreshCardWorld(findChar(avatar)?.char);
     if (settings().cards[avatar]?.worldDetached) updateRecord(avatar, f.char.name, { worldDetached: undefined });
     skipWorldPrompt(avatar);
     if (!quiet) {
@@ -766,20 +771,17 @@ export async function importCardWorld(avatar: string, { overwrite = false, quiet
 }
 
 /** Cards whose embedded lorebook could be imported without overwriting anything. */
-export function cardsMissingWorld(): CardInfo[] {
-  const deferSave = { dirty: false };
-  const fast = buildFastLookup(deferSave);
-  const out: CardInfo[] = [];
-  for (const char of allCharacters()) {
-    const d = char.data ?? {};
-    const bound: string = d.extensions?.world ?? '';
-    const facts = cardFacts(char, deferSave);
-    if (!facts?.book || (!bound && settings().cards[char.avatar]?.worldDetached)) continue;
-    const importName = bound || facts.bookName || `${char.name}'s Lorebook`;
-    const isMissing = bound ? !fast.worldSet.has(bound) : !fast.worldSet.has(importName);
-    if (isMissing) out.push(buildCardInfo(char, fast));
+export function cardsMissingWorld(): Pick<CardInfo, 'avatar' | 'name'>[] {
+  const s = settings();
+  const known = worldNameSet();
+  const out: Pick<CardInfo, 'avatar' | 'name'>[] = [];
+  for (const [avatar, { ch, bound, bookName, key }] of worldIndex(ctx().characters ?? []).embedded) {
+    if (!bound && s.cards[avatar]?.worldDetached) continue;
+    const saved = s.cardFacts?.[avatar];
+    if (key !== undefined && (saved?.key !== key || !saved.book)) continue;
+    const name = bound || (key === undefined ? bookName : saved?.bookName) || `${ch.name}'s Lorebook`;
+    if (!known.has(name)) out.push({ avatar, name: ch.name });
   }
-  if (deferSave.dirty) saveSettings();
   return out;
 }
 
@@ -1010,17 +1012,45 @@ let lastAvatar: string | null = null;
 
 export function installCardsWatch(): void {
   const c = ctx();
+  for (const ev of new Set([c.eventTypes.CHARACTER_PAGE_LOADED,
+    c.eventTypes.CHARACTER_DELETED, c.eventTypes.CHARACTER_RENAMED, c.eventTypes.CHARACTER_CREATED,
+    c.eventTypes.CHARACTER_DUPLICATED, c.eventTypes.CHARACTER_DATA_IMPORTED])) {
+    if (ev) c.eventSource.on(ev, () => {
+      invalidateCharacterIndex();
+      invalidateWorldOwners();
+      bump();
+    });
+  }
+  if (c.eventTypes.CHARACTER_EDITED) c.eventSource.on(c.eventTypes.CHARACTER_EDITED, (event: Any) => {
+    const ch = event?.detail?.character;
+    const current = ctx().characters?.[event?.detail?.id];
+    if (ch?.avatar && current === ch) refreshCardWorld(ch);
+    else invalidateWorldOwners();
+    invalidateExtraBooks();
+    bump();
+  });
   c.eventSource.on(c.eventTypes.CHAT_CHANGED, () => {
+    refreshCardWorld(currentCharacter());
     archiveTarget.value = null;
     bump();
     // 换卡时导入卡里的世界书、提示插件，由 autoapply.ts 做
     lastAvatar = String(currentCharacter()?.avatar ?? '') || null;
   });
-  for (const ev of [c.eventTypes.SETTINGS_UPDATED, c.eventTypes.WORLDINFO_SETTINGS_UPDATED, c.eventTypes.OAI_PRESET_CHANGED_AFTER, c.eventTypes.CHARACTER_EDITED]) {
-    if (ev) c.eventSource.on(ev, bump);
+  for (const ev of [c.eventTypes.SETTINGS_UPDATED, c.eventTypes.WORLDINFO_SETTINGS_UPDATED, c.eventTypes.OAI_PRESET_CHANGED_AFTER]) {
+    if (ev) c.eventSource.on(ev, () => {
+      if (ev !== c.eventTypes.OAI_PRESET_CHANGED_AFTER) {
+        worldSetCache = null;
+        invalidateExtraBooks();
+        refreshCardWorld(currentCharacter());
+      }
+      bump();
+    });
   }
   if (c.eventTypes.WORLDINFO_UPDATED) {
     c.eventSource.on(c.eventTypes.WORLDINFO_UPDATED, (worldName: unknown, worldData: unknown) => {
+      worldSetCache = null;
+      invalidateExtraBooks();
+      refreshCardWorld(currentCharacter());
       if (typeof worldName === 'string' && worldName.trim()) {
         const counts = computeWorldBookCounts(worldData);
         if (counts) {

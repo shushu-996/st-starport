@@ -1,3 +1,4 @@
+import { characterByAvatar } from '../../st/characterIndex';
 import { ImageOrderPending } from '../../core/imageOrder';
 import { canImportCachedVibes, lukerStyles, lukerVibeMode, type VibeBundle } from './lukerVibe';
 import { fetchDirectApi, proxyLoginConflict } from '../../core/tavernProxyAuth';
@@ -92,6 +93,8 @@ import {
   directorModeLabel,
   extractAllEntriesFromZip,
   extractBaiBaiMigrationData,
+  parseBaiBaiCharEntries,
+  type BaiBaiCharCandidate,
   extractGeneratedImageFromApiPayload,
   extractStoryBodyForDirector,
   findDuplicatePersonaAnchorKeys,
@@ -440,7 +443,7 @@ export function cardDirectorChoice(avatar: string): string {
 export function setCardDirectorChoice(avatar: string, choice: string): void {
   if (!avatar || cardDirectorChoice(avatar) === choice) return;
   const s = settings();
-  const card = ctx().characters?.find((c: Any) => c?.avatar === avatar);
+  const card = characterByAvatar(ctx(), avatar);
   const next = { ...(s.profiles[avatar] ?? { cardName: String(card?.name || avatar), v: 2 as const }), updatedAt: new Date().toISOString() };
   if (choice) next.directorChoice = choice;
   else delete next.directorChoice;
@@ -7863,6 +7866,55 @@ export function activeBaiBaiImageExtId(): string | null {
   return null;
 }
 
+function syncBaiBaiAnchors(candidates: BaiBaiCharCandidate[], overwrite: boolean, localOnly = false): number {
+  if (!candidates.length) return 0;
+  const c = ctx();
+  const s = settings();
+  const active = currentCharacter();
+  const activeUser = currentPersona();
+  const local = new Set(localOnly ? [] : parseBaiBaiCharEntries(c.chatMetadata?.baibai_image_char_tags).map(v => v.name));
+  const globalNames = new Set(localOnly ? [] : parseBaiBaiCharEntries(c.extensionSettings?.baibai_image_char_global).map(v => v.name));
+  const byCard = new Map<string, string>();
+  const byUser = new Map<string, string>();
+  const remember = (map: Map<string, string>, name: string, id: string) => {
+    if (id && name) map.set(name, map.has(name) && map.get(name) !== id ? '' : id);
+  };
+  if (!localOnly && candidates.some(v => globalNames.has(v.name) && !local.has(v.name))) {
+    for (const ch of c.characters ?? []) remember(byCard, String(ch?.name ?? '').trim(), ch?.avatar);
+    for (const [id, name] of Object.entries(c.powerUserSettings?.personas ?? {})) remember(byUser, String(name).trim(), id);
+  }
+  let changed = 0;
+  for (const cand of candidates) {
+    // Chat tags and the live plugin API can contain secondary story characters.
+    // A display name from that scope must never address an unrelated card.
+    const scoped = localOnly || local.has(cand.name) || !globalNames.has(cand.name);
+    const card = scoped ? (String(active?.name ?? '').trim() === cand.name ? active?.avatar : '') : byCard.get(cand.name);
+    const user = scoped ? (!card && activeUser && personaName(activeUser).trim() === cand.name ? activeUser : '') : byUser.get(cand.name);
+    const anchor = () => ({ ...cand, updatedAt: new Date().toISOString() });
+    if (card && (overwrite || (!s.deleted?.charAppearances?.[card] && !s.charAppearances[card]))) {
+      s.charAppearances[card] = anchor();
+      if (s.deleted?.charAppearances) delete s.deleted.charAppearances[card];
+      changed++;
+    }
+    if (user && (overwrite || (!s.deleted?.personaAppearances?.[user] && !s.personaAppearances[user]))) {
+      s.personaAppearances[user] = anchor();
+      if (s.deleted?.personaAppearances) delete s.deleted.personaAppearances[user];
+      changed++;
+    }
+  }
+  return changed;
+}
+
+function syncCurrentBaiBaiChat() {
+  const c = ctx();
+  if (!c.extensionSettings?.baibai_image || !c.chatMetadata?.baibai_image_char_tags) return;
+  const byName = new Map(parseBaiBaiCharEntries(c.chatMetadata.baibai_image_char_tags).map(v => [v.name, v]));
+  if (syncBaiBaiAnchors([...byName.values()], false, true)) {
+    saveSettings();
+    illustTick.value++;
+  }
+}
+
 export function inspectBaiBaiSnapshot(): BaiBaiMigrationBundle {
   const c = ctx();
   const es = c.extensionSettings ?? {};
@@ -7919,49 +7971,8 @@ export function syncFromBaiBaiImage(opts: { overwriteConfig?: boolean; silent?: 
     writeLocalIllustBackup(s.illust);
   }
 
-  // 自动匹配角色卡外貌锚点（严禁把同名候选批量克隆到多个同名人设上，尊重已删除墓碑）
-  let matchedChars = 0;
-  if (bundle.charCandidates.length > 0) {
-    const c = ctx();
-    const chars: Any[] = Array.isArray(c.characters) ? c.characters : [];
-    const pIds = personaIds();
-    const deletedChars = s.deleted?.charAppearances ?? {};
-    const deletedPersonas = s.deleted?.personaAppearances ?? {};
-    for (const cand of bundle.charCandidates) {
-      for (const ch of chars) {
-        if (ch?.avatar && String(ch.name ?? '').trim() === cand.name) {
-          if (!opts.overwriteConfig && deletedChars[ch.avatar]) continue;
-          if (opts.overwriteConfig || !s.charAppearances[ch.avatar]) {
-            s.charAppearances[ch.avatar] = {
-              name: cand.name,
-              subjectTag: cand.subjectTag,
-              tags: cand.tags,
-              outfitTags: cand.outfitTags,
-              updatedAt: new Date().toISOString(),
-            };
-            delete deletedChars[ch.avatar];
-            matchedChars++;
-          }
-        }
-      }
-      // 仅当全库只有唯一一个同名 User 人设时才做兜底关联；多个同名人设绝不批量串写（交由聊天存档独立绑定）
-      const matchingPids = pIds.filter((pid) => personaName(pid).trim() === cand.name);
-      if (matchingPids.length === 1) {
-        const pid = matchingPids[0];
-        if ((opts.overwriteConfig || !deletedPersonas[pid]) && (opts.overwriteConfig || !s.personaAppearances[pid])) {
-          s.personaAppearances[pid] = {
-            name: cand.name,
-            subjectTag: cand.subjectTag,
-            tags: cand.tags,
-            outfitTags: cand.outfitTags,
-            updatedAt: new Date().toISOString(),
-          };
-          delete deletedPersonas[pid];
-          matchedChars++;
-        }
-      }
-    }
-  }
+  // Full migration may match global entries only when their target is unambiguous.
+  let matchedChars = syncBaiBaiAnchors(bundle.charCandidates, Boolean(opts.overwriteConfig));
 
   // 无损同步柏宝绘全局角色固定外貌库 (`baibai_image_char_global`) 到星港全局角色锁脸库
   const bbiGlobalRoster = extractBaiBaiRosterEntries(ctx().extensionSettings?.baibai_image_char_global);
@@ -8309,7 +8320,7 @@ export function installBaiBaiAutoTakeover(): void {
   const c = ctx();
   if (c.eventTypes?.CHAT_CHANGED) {
     c.eventSource?.on(c.eventTypes.CHAT_CHANGED, () => {
-      if (isBaiBaiAutoSyncOn()) syncFromBaiBaiImage({ silent: true });
+      if (isBaiBaiAutoSyncOn()) syncCurrentBaiBaiChat();
     });
   }
 }

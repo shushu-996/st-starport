@@ -1,3 +1,5 @@
+import { characterByAvatar } from '../../st/characterIndex';
+import { indexedBookOwners, invalidateExtraBooks } from '../cards/worldOwners';
 /**
  * 全局 / 本卡专用（规则见 dev/角色档案重做-spec.md）。
  *
@@ -542,7 +544,7 @@ export function regexName(id: string): string {
 // ------------------------------------------- 世界书属于哪张卡、附加世界书 ---
 
 function findCharacter(avatar: string): Any | undefined {
-  return (ctx().characters ?? []).find((c: Any) => c.avatar === avatar);
+  return characterByAvatar(ctx(), avatar);
 }
 
 /** 挂在这张卡上的附加世界书（酒馆「附加世界书」）。 */
@@ -566,6 +568,7 @@ function setAttached(avatar: string, books: string[]): void {
     if (wi?.world_info) wi.world_info.charLore = lore;
     ctx().saveSettingsDebounced?.();
   }
+  invalidateExtraBooks();
   archiveVersion.value++;
 }
 
@@ -585,29 +588,9 @@ export function ownBooks(avatar: string): Set<string> {
 }
 
 /** 书名 → 用它的别的卡的名字（自带或附加；不含这张卡）。 */
-export function bookOwners(avatar: string): Map<string, string> {
-  const out = new Map<string, string>();
-  const chars: Any[] = ctx().characters ?? [];
-  for (const ch of chars) {
-    if (ch.avatar === avatar) continue;
-    const w = ch.data?.extensions?.world;
-    if (w && !out.has(w)) out.set(w, ch.name);
-  }
-  const lore = loaded.worldInfo?.world_info?.charLore ?? [];
-  if (!lore.length) return out;
-  const current = charaFileName(avatar);
-  const byFile = new Map<string, Any>();
-  for (const ch of chars) {
-    const file = charaFileName(ch.avatar);
-    if (!byFile.has(file)) byFile.set(file, ch);
-  }
-  for (const e of lore) {
-    if (e.name === current) continue;
-    const ch = byFile.get(e.name);
-    if (!ch) continue;
-    for (const b of e.extraBooks ?? []) if (!out.has(b)) out.set(b, ch.name);
-  }
-  return out;
+export function bookOwners(avatar: string, wanted?: string[]): Map<string, string> {
+  if (wanted && !wanted.length) return new Map();
+  return indexedBookOwners(ctx().characters ?? [], avatar, loaded.worldInfo?.world_info?.charLore, wanted);
 }
 
 /** 真正的全局世界书：正在聊的卡换掉的，按进卡前的算。 */

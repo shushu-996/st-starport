@@ -271,7 +271,7 @@ export function EditButton({ title, onClick }: { title: string; onClick: () => v
 export function GlobalWorldList() {
   void archiveVersion.value;
   const books = trueGlobalWorlds().sort((x, y) => x.localeCompare(y, 'zh-Hans-CN'));
-  const owners = bookOwners('');
+  const owners = bookOwners('', books);
   const [busy, setBusy] = useState(false);
   const run = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); } finally { setBusy(false); refreshEnv(); } };
   const keep = (w: string, owner: string) => run(async () => {

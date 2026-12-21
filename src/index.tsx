@@ -76,7 +76,7 @@ import { installStorePolicy } from './look/installStorePolicy';
 import { backCurrent, currentStack } from './ui/current/navigation';
 import { Shell, leaveShelfForLoadedChat, homeActive, navOpen, setNavOpen, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
 import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from './shell/nativeMode';
-import { archiveVersion, installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
+import { installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
 import { readGlobalWorldNames, syncWorldInfoSelectElement } from './st/worldInfoGlobal';
 import { afterSwitches, autoApplyOnSwitch } from './tools/env/autoapply';
 import { installEnvWatch, refreshEnv, scheduleRefreshEnv } from './tools/env/env';
@@ -831,7 +831,6 @@ async function init(): Promise<void> {
   for (const ev of ['CHATCOMPLETION_MODEL_CHANGED', 'CHATCOMPLETION_SOURCE_CHANGED', 'OAI_PRESET_CHANGED_AFTER', 'WORLDINFO_SETTINGS_UPDATED']) {
     const name = ctx().eventTypes[ev];
     if (name) es.on(name, () => {
-      if (ev === 'WORLDINFO_SETTINGS_UPDATED') archiveVersion.value++;
       refreshStatus();
       scheduleRefreshEnv();
     });
@@ -846,7 +845,6 @@ async function init(): Promise<void> {
           { triggerChange: false },
         );
       }
-      archiveVersion.value++;
     });
   }
 

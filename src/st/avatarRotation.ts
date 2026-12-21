@@ -1,3 +1,4 @@
+import { characterByAvatar } from './characterIndex';
 import { shellActive } from '../ui/views';
 import { signal } from '@preact/signals';
 import {
@@ -244,14 +245,14 @@ function installFloorAvatarPainter() {
 
 function speakerAvatar(c: Any, message: Any): string {
   if (message.original_avatar && message.original_avatar !== 'none') return String(message.original_avatar);
-  const characters = (c.characters ?? []) as Any[];
   if (message.force_avatar) {
     const forced = extractAvatarIdFromForceAvatar(message.force_avatar);
-    return characters.find((character) => character.avatar === forced)?.avatar ?? '';
+    return characterByAvatar(c, forced)?.avatar ?? '';
   }
   if (c.groupId) {
     const group = (c.groups as Any[] | undefined)?.find((entry) => String(entry.id) === String(c.groupId));
-    const matching = characters.filter((character) => group?.members?.includes(character.avatar) && character.name === message.name);
+    const matching = [...new Set<string>(group?.members ?? [])]
+      .map(id => characterByAvatar(c, id, false)).filter((ch): ch is Any => !!ch && ch.name === message.name);
     return matching.length === 1 ? matching[0].avatar : '';
   }
   const character = currentCharacter();

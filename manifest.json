@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.7.9-test.416.js",
-  "css": "dist/style-3.7.9-test.416.css",
+  "js": "dist/entry-3.7.10-test.417.js",
+  "css": "dist/style-3.7.10-test.417.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.7.9-test.416",
+  "version": "3.7.10-test.417",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "进卡和统计聊天时只读取与当前角色卡相关的人设，保留 Luker 的多人设绑定和存档人设锁定功能。"
+  "stn_whats_new": "减少进卡、本卡世界书、模型与 API、衣柜和分类操作的重复查询。柏宝绘聊天外貌只匹配当前角色，避免写入其他同名卡。"
 }

@@ -157,8 +157,9 @@ export async function saveCharacterGreetings(items: GreetingItem[], expectedAvat
       const th = getTH();
       const error = new Error(`HTTP ${res.status}`);
       const unambiguous = () => {
-        const matches = ctx().characters.filter((card: Any) => card?.name === charName);
-        return matches.length === 1 && matches[0].avatar === avatar && currentCharacter()?.avatar === avatar;
+        const current = currentCharacter();
+        return current?.avatar === avatar && current.name === charName &&
+          !ctx().characters.some((card: Any) => card !== current && card?.name === charName);
       };
       if (![404, 405, 501].includes(res.status) || !charName || !th?.getCharacter || !th?.replaceCharacter || !unambiguous()) throw error;
       const source = await th.getCharacter(charName);

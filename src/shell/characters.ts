@@ -1,3 +1,5 @@
+import { characterByAvatar, rememberCharacterPositions } from '../st/characterIndex';
+import { WorldOwners, publishWorldOwners } from '../tools/cards/worldOwners';
 /**
  * 三栏外壳：左栏「角色」列表的数据。全部读写酒馆自己的角色数据（置顶 = 酒馆的收藏，和标签一样与原版互通）。
  * 浏览/切换角色是"导航"，放在左栏；编辑角色是专注任务，用 overlay 打开酒馆原来的编辑页。
@@ -78,7 +80,7 @@ export function recentImports() {
   const chars: Any[] = ctx().characters ?? [];
   return chars.map((c, index) => ({
     index, avatar: c.avatar, name: String(c.name ?? ''), fav: isFav(c),
-    added: toTime(c.date_added ?? c.create_date), lastChat: toTime(c.date_last_chat),
+    added: toTime(c.date_added ?? c.create_date), get lastChat() { return toTime(c.date_last_chat); },
   })).sort((a, b) => Number(b.fav) - Number(a.fav) || b.added - a.added);
 }
 
@@ -91,7 +93,7 @@ function tagsFor(key: string): TagInfo[] {
 
 const TAVERN_HELPER_REQ = { name: 'JS-Slash-Runner', url: 'https://github.com/N0VI028/JS-Slash-Runner' };
 
-let charsListCache: { key: string; list: CharItem[] } | null = null;
+let charsListCache: { key: string; rawChars: Any[]; list: CharItem[] } | null = null;
 
 export function listCharacters(): CharItem[] {
   const c = ctx();
@@ -100,7 +102,7 @@ export function listCharacters(): CharItem[] {
   const installed = installedExtensions();
   const worldSet = worldNameSet();
   const cacheKey = `${charsTick.value}|${archiveVersion.value}|${rawChars.length}|${rawGroups.length}|${worldSet.size}|${installed.map((e) => `${e.id}:${e.enabled ? 1 : 0}`).join(',')}`;
-  if (charsListCache && charsListCache.key === cacheKey) return charsListCache.list;
+  if (charsListCache && charsListCache.rawChars === rawChars && charsListCache.key === cacheKey) return charsListCache.list;
 
   const s = settings() as Any;
   const auxField = String(c.powerUserSettings?.aux_field || 'character_version');
@@ -121,10 +123,14 @@ export function listCharacters(): CharItem[] {
   const thEnabled = extStatus(TAVERN_HELPER_REQ, installed).status === 'enabled';
   const deferSave = { dirty: false };
 
+  const owners = new WorldOwners(rawChars);
+  const positions = new Map<string, number>();
   const chars: CharItem[] = rawChars.map((ch: Any, i: number) => {
     const d = ch.data ?? {};
     const ext = d.extensions ?? {};
     const bound: string = ext.world ?? '';
+    owners.record(ch, bound, d);
+    positions.set(ch.avatar, i);
     const facts = cardFacts(ch, deferSave, s.cardFacts ??= {});
     const avatar = ch.avatar;
     let thumb: string | undefined;
@@ -154,6 +160,8 @@ export function listCharacters(): CharItem[] {
       hasLinks: !!s.cards?.[ch.avatar]?.links?.length,
     };
   });
+  publishWorldOwners(owners);
+  rememberCharacterPositions(rawChars, positions);
   if (deferSave.dirty) saveSettings();
 
   const groups: CharItem[] = rawGroups.map((g: Any) => ({
@@ -190,7 +198,7 @@ export function listCharacters(): CharItem[] {
     same.forEach((it, i) => { if (it.added) it.addedLabel = `${days[i]}${clash ? ' ' + time(it.added) : ''} 添加`; });
   }
   const list = [...chars, ...groups];
-  charsListCache = { key: cacheKey, list };
+  charsListCache = { key: cacheKey, rawChars, list };
   return list;
 }
 
@@ -302,8 +310,13 @@ export function createGroup(): void {
 // ------------------------------------------------------------ manage ---
 // 删除、导出、复制都用酒馆自己的接口 / 函数，和在角色面板里做的一样。
 
-function charOf(it: CharItem): Any | null {
-  return it.kind === 'character' ? ctx().characters?.[Number(it.ref)] ?? null : null;
+type CardRef = Pick<CharItem, 'kind' | 'ref' | 'key' | 'name'>;
+function charOf(it: CardRef): Any | null {
+  if (it.kind !== 'character') return null;
+  const c = ctx();
+  const direct = c.characters?.[Number(it.ref)];
+  const avatar = it.key.slice(2);
+  return direct?.avatar === avatar ? direct : characterByAvatar(c, avatar) ?? null;
 }
 
 /** A character as a PNG (card with picture) or JSON file, from ST's own export. Null (with a notice) when it fails. */
@@ -398,6 +411,8 @@ export async function setFavorite(items: CharItem[], fav: boolean): Promise<void
  * 单独绑在某段聊天上的查不到，删了也能从通知里撤销。
  */
 function ownWorlds(chars: Any[]): string[] {
+  const targets = new Set(chars.map(x => String(x.data?.extensions?.world ?? '')).filter(Boolean));
+  if (!targets.size) return [];
   const gone = new Set(chars.map((x) => charaFileName(x.avatar)));
   const used = new Set<string>(loaded.worldInfo?.selected_world_info ?? []);
   for (const ch of ctx().characters ?? []) if (!gone.has(charaFileName(ch.avatar)) && ch.data?.extensions?.world) used.add(ch.data.extensions.world);
@@ -406,20 +421,22 @@ function ownWorlds(chars: Any[]): string[] {
   const pu = ctx().powerUserSettings ?? {};
   for (const d of [pu, ...Object.values(pu.persona_descriptions ?? {})] as Any[]) if (d?.persona_description_lorebook || d?.lorebook) used.add(d.persona_description_lorebook || d.lorebook);
   const have = new Set(worldNames());
-  return [...new Set(chars.map((x) => String(x.data?.extensions?.world ?? '')))].filter((w) => w && have.has(w) && !used.has(w));
+  return [...targets].filter(w => have.has(w) && !used.has(w));
 }
 
 /**
  * Delete characters after one confirm. Uses ST's own deleteCharacter (it also cleans up ST's
  * per-character settings); chats are kept unless the box is ticked.
  */
-export async function deleteCharacters(items: CharItem[]): Promise<boolean> {
+export async function deleteCharacters(items: CardRef[]): Promise<boolean> {
   const c = ctx();
   const chars = items.map(charOf).filter(Boolean) as Any[];
   if (!chars.length || !c.Popup || !c.POPUP_TYPE) return false;
   // 同名的卡（比如复制出来的）后面带上文件名，免得删错
   const all: Any[] = c.characters ?? [];
-  const label = (x: Any) => (all.filter((y) => y.name === x.name).length > 1 ? `「${x.name}」(${x.avatar})` : `「${x.name}」`);
+  const labels = new Map(chars.slice(0, 5).map(x => [x.name, 0]));
+  for (const ch of all) if (labels.has(ch.name)) labels.set(ch.name, labels.get(ch.name)! + 1);
+  const label = (x: Any) => ((labels.get(x.name) ?? 0) > 1 ? `「${x.name}」(${x.avatar})` : `「${x.name}」`);
   const names = chars.slice(0, 5).map(label).join('、') + (chars.length > 5 ? ` 等 ${chars.length} 张` : '');
   const them = chars.length > 1 ? '它们' : '它';
   const worlds = ownWorlds(chars);
@@ -451,7 +468,7 @@ export function installCharactersWatch(): void {
   const c = ctx();
   const bump = () => { charsTick.value++; };
   for (const ev of [c.eventTypes.CHARACTER_PAGE_LOADED, c.eventTypes.CHARACTER_EDITED, c.eventTypes.CHARACTER_DELETED,
-    c.eventTypes.CHARACTER_RENAMED, c.eventTypes.CHAT_CHANGED, c.eventTypes.GROUP_UPDATED, c.eventTypes.APP_READY]) {
+    c.eventTypes.CHARACTER_RENAMED, c.eventTypes.CHARACTER_CREATED, c.eventTypes.CHARACTER_DUPLICATED, c.eventTypes.GROUP_UPDATED, c.eventTypes.APP_READY]) {
     if (ev) c.eventSource.on(ev, bump);
   }
   c.eventSource.on(c.eventTypes.CHAT_CHANGED, () => { if (shellActive.peek()) void rememberOpenChat(); });

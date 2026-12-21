@@ -371,7 +371,8 @@ function AddedRow({ it, current }: { it: Imported; current: boolean }) {
 /** Characters by when they were imported, newest first, grouped like the chat list. */
 function AddedList({ position }: { position: { limit: number; top: number } }) {
   void chatTick.value;
-  const items = useMemo(recentImports, [charsTick.value]);
+  const chars = ctx().characters;
+  const items = useMemo(recentImports, [charsTick.value, chars, chars?.length]);
   const [limit, setLimit] = useState(position.limit);
   const list = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);

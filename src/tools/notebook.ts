@@ -1,3 +1,4 @@
+import { characterIndex } from '../st/characterIndex';
 /**
  * 星港手账运行时能力层：
  * - 小剧场与指令备忘录 CRUD、分组管理、角色卡绑定、一键填入酒馆输入框 (`#send_textarea`)；
@@ -377,7 +378,7 @@ export async function jumpToQuoteFloor(item: QuoteMarkItem): Promise<boolean> {
       if (item.groupId) {
         await openGroup(item.groupId, item.chatId);
       } else if (item.charAvatar) {
-        const idx = (c.characters ?? []).findIndex((x: Any) => x?.avatar === item.charAvatar);
+        const idx = characterIndex(c, item.charAvatar);
         if (idx < 0) {
           toast('warning', `未找到角色卡「${item.charName}」，无法跳转原存档`);
           return false;

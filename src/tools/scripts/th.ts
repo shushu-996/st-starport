@@ -1,3 +1,4 @@
+import { characterByAvatar } from '../../st/characterIndex';
 import { cachedPreset, ensurePresetReady } from '../../st/presetSlots';
 /**
  * 酒馆助手（JS-Slash-Runner）脚本：读、开关。
@@ -205,7 +206,7 @@ function cardScriptsRaw(ch: Any): unknown {
 /** 某张卡带的脚本。不是正在聊的卡时只读。 */
 export function cardGroup(avatar: string): ThGroup | null {
   void thTick.value;
-  const ch = (ctx().characters ?? []).find((x: Any) => x.avatar === avatar);
+  const ch = characterByAvatar(ctx(), avatar);
   if (!ch) return null;
   if (currentChar()?.avatar === avatar) {
     const g = currentGroups('character')[0];

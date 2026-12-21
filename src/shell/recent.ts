@@ -1,3 +1,4 @@
+import { characterByAvatar, characterIndex } from '../st/characterIndex';
 /**
  * 三栏外壳：左栏的「最近聊天」。数据来自酒馆首页用的同一个接口 /api/chats/recent，
  * 置顶状态和酒馆首页共用 accountStorage 里的 pinnedChats，键和值的写法和酒馆的 PinnedChatsManager 一样。
@@ -105,8 +106,10 @@ export function buildRecentChatsFromRaw(raw: Any[], deps?: BuildRecentChatsDeps)
   const out: RecentChat[] = [];
   if (!Array.isArray(raw) || !raw.length) return out;
   const byGroup = new Map<string, Any>(groups.map((g: Any) => [g.id, g]));
-  const byAvatar = new Map<string, Any>(characters.map((x: Any) => [x.avatar, x]));
+  const source = c ?? { characters };
+  const byAvatar = new Map<string, Any | undefined>();
   for (const r of Array.isArray(raw) ? raw : []) {
+    if (r.avatar && !byAvatar.has(r.avatar)) byAvatar.set(r.avatar, characterByAvatar(source, r.avatar, false));
     const character = r.avatar ? byAvatar.get(r.avatar) : null;
     const group = r.group ? byGroup.get(r.group) : null;
     if (!character && !group) continue;
@@ -262,7 +265,7 @@ export async function openRecentChat(r: RecentChat): Promise<void> {
       await openGroup(r.group, r.chatId);
       return;
     }
-    const idx = c.characters.findIndex((x: Any) => x.avatar === r.avatar);
+    const idx = characterIndex(c, r.avatar);
     if (idx < 0) throw new Error('角色不存在');
     if (!canSwitchChat('single')) return;
     const task = recentTask(r);
@@ -299,7 +302,7 @@ export async function deleteRecentChat(r: RecentChat): Promise<void> {
       const gc = await stModule('/scripts/group-chats.js');
       await gc?.deleteGroupChatByName?.(r.group, r.chatId);
     } else {
-      const idx = (c.characters ?? []).findIndex((x: Any) => x.avatar === r.avatar);
+      const idx = characterIndex(c, r.avatar);
       const script = await stModule('/script.js');
       if (idx < 0 || !script?.deleteCharacterChatByName) throw new Error('找不到这张卡');
       await script.deleteCharacterChatByName(idx, r.chatId);

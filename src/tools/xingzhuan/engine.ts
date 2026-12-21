@@ -120,6 +120,7 @@ import {
   type FocusTargetHint,
   type TrialRunPlan,
 } from '../../core/xingzhuan/promptBuilder';
+import { waitForImportedAvatar } from './importedAvatar';
 import { characterMergeBody } from '../../st/characterMerge';
 import { currentPersona, personaDesc, personaName } from '../../st/personas';
 import {
@@ -2783,30 +2784,7 @@ async function importNewCardIntoTavern(
       ? `${reply.file_name.trim()}.png`
       : '';
 
-  const t0 = Date.now();
-  let newAvatar: string | null = null;
-  while (Date.now() - t0 < 12_000) {
-    const list = allCharacters().map((c) => String(c.avatar));
-    if (expectedAvatar && list.includes(expectedAvatar)) {
-      newAvatar = expectedAvatar;
-      break;
-    }
-    const added = list.find((a) => !beforeAvatars.has(a));
-    if (added) {
-      newAvatar = added;
-      break;
-    }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-
-  if (!newAvatar) {
-    await ctx().getCharacters?.();
-    const list = allCharacters().map((c) => String(c.avatar));
-    newAvatar =
-      (expectedAvatar && list.includes(expectedAvatar) ? expectedAvatar : null) ??
-      list.find((a) => !beforeAvatars.has(a)) ??
-      null;
-  }
+  const newAvatar = await waitForImportedAvatar(ctx, beforeAvatars, expectedAvatar);
 
   if (!newAvatar) return null;
 

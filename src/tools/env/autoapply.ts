@@ -104,9 +104,10 @@ export function planFor(char: Any, options = { checkStrayBooks: true, checkPlugi
   // Flag unrelated books for review only. Automatic switches should never
   // turn off a global book just because a different card happens to use it.
   if (options.checkStrayBooks && now.some(w => !(w in set))) {
-    const others = bookOwners(avatar);
     const mine = ownBooks(avatar);
-    for (const w of now) if (!(w in set) && others.has(w) && !mine.has(w)) plan.worldsOff.push(w);
+    const check = now.filter(w => !(w in set) && !mine.has(w));
+    const others = bookOwners(avatar, check);
+    for (const w of check) if (others.has(w)) plan.worldsOff.push(w);
   }
 
   // --- global regex: 本卡专用的照它

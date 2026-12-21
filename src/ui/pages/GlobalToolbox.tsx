@@ -1094,8 +1094,11 @@ function WorldsPage() {
     requestedWorldBook.value = null;
   }, [worldRequest]);
   const ov = tabMode === 'library' ? overview() : null;
-  const missing = cardsMissingWorld();
   const names = worldNames();
+  const orgCtrl = useOrganize('world');
+  const org = orgCtrl.on;
+  const missing = useMemo(() => org ? [] : cardsMissingWorld(),
+    [org, archiveVersion.value, charsTick.value, ctx().characters, ctx().characters?.length, names.length]);
   const back = GLOBAL_TAB_LABELS.worlds;
   const scopes = currentBookScopes();
   const globalBooks = trueGlobalWorlds().sort((a, b) => zhCompare(a, b));
@@ -1110,9 +1113,6 @@ function WorldsPage() {
   const activeWorld = selectedWorld && names.includes(selectedWorld)
     ? selectedWorld
     : (activeCardBook && names.includes(activeCardBook) ? activeCardBook : names[0] ?? null);
-  const orgCtrl = useOrganize('world');
-  const org = orgCtrl.on;
-
   const openWorldPick = (name: string) => {
     setSelectedWorld(name);
     if (!desktopLibSplit) setDetailName(name);

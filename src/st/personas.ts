@@ -1,3 +1,4 @@
+import { characterByAvatar } from './characterIndex';
 /**
  * 人设：建、改、复制、删、换头像。数据全在酒馆自己的地方，建出来的人设和在酒馆人设面板里建的一样：
  * - 名字：power_user.personas[头像文件名]
@@ -49,7 +50,7 @@ export function personaCards(id: string): { avatar: string; name: string }[] {
   };
   for (const x of conns) {
     if (x.type === 'character') {
-      const hit = chars.find((c) => c?.avatar === x.id);
+      const hit = characterByAvatar(ctx(), x.id);
       if (hit) pushChar(hit);
     }
   }
@@ -72,7 +73,7 @@ export async function syncLukerCharacterDedicatedPersona(
 ): Promise<void> {
   if (!personaId || !charAvatar) return;
   const c = ctx();
-  const rawChar = ((c.characters ?? []) as Any[]).find((ch) => ch?.avatar === charAvatar);
+  const rawChar = characterByAvatar(c, charAvatar);
   if (!rawChar) return;
   const pMod = loaded.personas ?? (await stModule('/scripts/personas.js'));
   const hasLukerApi = typeof pMod?.setCharacterDedicatedPersonaEntries === 'function';

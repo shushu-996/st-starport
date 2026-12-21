@@ -1,3 +1,4 @@
+import { characterByAvatar } from '../../st/characterIndex';
 import { signal } from '@preact/signals';
 import { computeSmartFolderSuggestions, normalizeFolderName, type SmartFolderSuggestion } from '../../core/charFolders';
 import { charsTick, listCharacters } from '../../shell/characters';
@@ -38,6 +39,27 @@ export function foldersOfCard(avatar: string, cards = settings().cards): string[
   const raw = cards?.[avatar]?.folders;
   if (!Array.isArray(raw)) return [];
   return raw.map(normalizeFolderName).filter(Boolean);
+}
+
+// Single-card picker never needs the full unclassified population. Read
+// assignments from the archive and retain counts for existing cards only.
+export function pickerFolders() {
+  const c = ctx();
+  const s = settings();
+  const buckets = new Map<string, Set<string>>();
+  for (const name of s.charFolders ?? []) {
+    const clean = normalizeFolderName(name);
+    if (clean) buckets.set(clean, new Set());
+  }
+  for (const avatar of Object.keys(s.cards)) {
+    const names = foldersOfCard(avatar, s.cards);
+    if (!names.length || !characterByAvatar(c, avatar, false)) continue;
+    for (const name of names) {
+      if (!buckets.has(name)) buckets.set(name, new Set());
+      buckets.get(name)!.add(avatar);
+    }
+  }
+  return { folders: Array.from(buckets, ([name, avatars]) => ({ name, count: avatars.size, avatars })), uncategorizedCount: 0 };
 }
 
 export function listCharFolders(): {
@@ -158,15 +180,13 @@ export function setCardsFolderMembership(avatars: string[], folderName: string, 
   if (!cleanFolder || !avatars.length) return;
   if (add) createCharFolder(cleanFolder);
   const now = new Date().toISOString();
-  let names: Map<string, string> | undefined;
-  const nameOf = (avatar: string) => {
-    names ??= new Map((ctx().characters ?? []).map((ch: Any) => [String(ch.avatar), String(ch.name ?? '')]));
-    return names.get(avatar);
-  };
+  const c = ctx();
+  const records = settings().cards;
+  const nameOf = (avatar: string) => characterByAvatar(c, avatar, false)?.name;
   let changed = false;
   for (const av of avatars) {
     if (!av) continue;
-    const set = new Set(foldersOfCard(av));
+    const set = new Set(foldersOfCard(av, records));
     if (set.has(cleanFolder) === add) continue;
     const rec = ensureCardRecord(av, nameOf);
     if (add) set.add(cleanFolder);
