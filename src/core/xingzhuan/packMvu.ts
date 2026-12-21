@@ -5,6 +5,7 @@ import runtime from './previewRuntime.js?raw';
 import frame from './statusFrame.js?raw';
 import {createBlankRegexRule,createBlankWorldEntry,normalizeCardToDraft,projectDraftToCardJson,type XingZhuanDraft} from './cardModel';
 import {simulate} from './mvu';
+import {cardScripts} from './cardScripts';
 
 type Obj=Record<string,unknown>;
 const marker='xz_mvu_v1';
@@ -37,15 +38,7 @@ function statusHtml(template:string) {
 }
 
 function attachScripts(ext:Obj,schema:string) {
-  const th=ext.tavern_helper ??= {};
-  if(!th || typeof th!=='object') throw Error('原卡酒馆助手格式不支持，已停止打包');
-  let scripts:Obj[];
-  if(Array.isArray(th)){
-    let pair=th.find(p=>Array.isArray(p)&&p[0]==='scripts');
-    if(!pair){pair=['scripts',[]];th.push(pair);}
-    scripts=pair[1];
-  } else scripts=((th as Obj).scripts ??= []) as Obj[];
-  if(!Array.isArray(scripts)) throw Error('原卡脚本列表格式无效');
+  const scripts=cardScripts(ext);
   const own=(name:string,content:string)=>{
     const old=scripts.find(s=>s[marker]===name);
     if(old) { old.content=content; return; }
@@ -106,5 +99,5 @@ export function packMvu(draft:XingZhuanDraft):XingZhuanDraft {
   const ext=(json.data as Obj).extensions as Obj;
   attachScripts(ext,input.schema);
   ext[marker]={schema:input.schema,initial:input.initial,rules:input.rules,status};
-  return normalizeCardToDraft(json);
+  return {...normalizeCardToDraft(json), pocket: draft.pocket};
 }

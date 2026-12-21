@@ -200,7 +200,8 @@ export const activeLooksSubMode = signal<LooksSubMode>('lib');
 export const requestedLooksSubMode = signal<LooksSubMode | null>(null);
 export const requestedLooksTopTab = signal<'library' | 'style' | 'layout' | null>(null);
 export const requestedPluginFocus = signal<{ target: string | HTMLElement | { pluginId: string }; seq: number } | null>(null);
-export const requestedSettingsFocus = signal<'formatting' | null>(null);
+export type SettingsFocus = 'formatting' | 'thinking';
+export const requestedSettingsFocus = signal<SettingsFocus | null>(null);
 let pluginFocusSeq = 0;
 
 export type PersonaSubTab = 'wardrobe' | 'weaver';
@@ -265,7 +266,7 @@ export function openStarPortExtensionSettings(target?: string | HTMLElement | { 
   openGlobal('plugins', options);
 }
 
-export function openStarPortSettings(focus?: 'formatting', options?: GlobalOpenOptions): void {
+export function openStarPortSettings(focus?: SettingsFocus, options?: GlobalOpenOptions): void {
   requestedSettingsFocus.value = focus ?? null;
   openGlobal('settings', options);
 }

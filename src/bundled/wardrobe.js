@@ -42,7 +42,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   takeoverChatPersonaSelector: true,
   showTopbarButton: false,
   showWandButton: true,
-  autoSwitchOnCharacterChat: true,
+  autoSwitchOnCharacterChat: false,
   autoGroupSameName: false,
   excludedAutoSameNames: [],
   autoCheckUpdate: true,
@@ -68,6 +68,7 @@ const state = {
   popupObserver: null,
   pendingNewChatPersonaChoice: null,
   lastLukerPromptedChatKey: '',
+  chatRevision: 0,
   batchAssignTarget: null, // null | { type: 'character', key: string, name: string } | { type: 'group', name: string }
   searchQuery: '',
   selectedAvatarId: null,
@@ -3826,9 +3827,10 @@ async function executeBatchDeletePersonas(singleId = null) {
   );
 }
 
-async function switchActivePersona(avatarId, { allowChatAutoLock = false, skipRefresh = false } = {}) {
+async function switchActivePersona(avatarId, { allowChatAutoLock = false, skipRefresh = false, stillCurrent } = {}) {
   if (!avatarId) return false;
   await probeHostModules();
+  if (stillCurrent && !stillCurrent()) return false;
   const target = currentChatPersonas([avatarId]).find((p) => p.avatarId === avatarId);
   const markRecentlyUsed = () => {
     try {
@@ -11298,17 +11300,19 @@ async function applyChosenPersonaForChat({
   autoBind = false,
   charName = '',
   lockToChatIfEnabled = true,
+  stillCurrent,
 } = {}) {
   if (!avatarId) return;
   await probeHostModules();
+  if (stillCurrent && !stillCurrent()) return;
 
   if (autoBind && charName) {
     await bindPersonaToCharacter(avatarId, charName, { skipRefresh: true });
   }
 
   const chosenChat = getContext().chatMetadata;
-  if (!await switchActivePersona(avatarId, { allowChatAutoLock: lockToChatIfEnabled, skipRefresh: true })) return;
-  if (getContext().chatMetadata !== chosenChat) return;
+  if (!await switchActivePersona(avatarId, { allowChatAutoLock: lockToChatIfEnabled, skipRefresh: true, stillCurrent })) return;
+  if (getContext().chatMetadata !== chosenChat || (stillCurrent && !stillCurrent())) return;
 
   if (presetId) {
     const pObj = currentChatPersonas([avatarId]).find((p) => p.avatarId === avatarId);
@@ -11755,14 +11759,20 @@ function observeHostPersonaPopups() {
 function onChatChanged() {
   chatRoster = null;
   document.getElementById('st_pw_chat_picker_modal')?.remove();
-  if (!shellActive.peek() && !state.pendingNewChatPersonaChoice) return;
-  // 部分宿主只发 CHAT_CHANGED。超时仅释放缓存，不阻塞聊天。
-  const load = {};
-  chatRoster = load;
-  setTimeout(() => { if (chatRoster === load) chatRoster = null; }, 1000);
-  recordCurrentOpenChatStats();
-  refreshAllViews();
+  const revision = ++state.chatRevision;
+  const shell = shellActive.peek();
   const settings = getSettings();
+  if (!settings.enabled) return;
+  const auto = settings.autoSwitchOnCharacterChat === true;
+  const picker = shell && settings.takeoverChatPersonaSelector;
+  if (shell) {
+    // 部分宿主只发 CHAT_CHANGED。超时仅释放缓存，不阻塞聊天。
+    const load = {};
+    chatRoster = load;
+    setTimeout(() => { if (chatRoster === load) chatRoster = null; }, 1000);
+    recordCurrentOpenChatStats();
+    refreshAllViews();
+  }
 
   // 1. 若用户在「开始新聊天？」确认框中预选了本次新档的 User：
   // 注意：不可立即清空 state.pendingNewChatPersonaChoice，因为宿主 loadPersonaForCurrentChat 内部先 await getUserAvatars() 后才弹出 askForPersonaSelection！
@@ -11789,12 +11799,14 @@ function onChatChanged() {
     return;
   }
 
-  if (!shellActive.peek() || (!settings.autoSwitchOnCharacterChat && !settings.takeoverChatPersonaSelector)) return;
+  if (!auto && !picker) return;
+  const activeChat = getContext();
+  if (activeChat.groupId || activeChat.chatMetadata?.persona) return;
   try {
     const currentChar = getCurrentCharacter();
     if (!currentChar?.name) return;
 
-    const personas = chatPersonas();
+    const personas = shell ? chatPersonas() : currentChatPersonas();
     const matchedList = personas.filter((p) =>
       p.meta.boundCharacters.some((c) => c.toLowerCase() === currentChar.name.toLowerCase())
     );
@@ -11811,21 +11823,33 @@ function onChatChanged() {
       const isLocked = Boolean(context.chatMetadata?.persona);
       const chatKey = `${currentChar.avatar || currentChar.name}::${context.chatId || ''}`;
       if (!hasUserMsg && !isLocked && state.lastLukerPromptedChatKey !== chatKey) {
-        if (matchedList.length >= 2 && settings.takeoverChatPersonaSelector) {
+        const metadata = context.chatMetadata;
+        const stillCurrent = () => {
+          const live = getContext();
+          return state.chatRevision === revision && !live.groupId && !live.chatMetadata?.persona &&
+            live.chatMetadata === metadata && currentChar.avatar === getCurrentCharacter()?.avatar &&
+            chatKey === `${currentChar.avatar || currentChar.name}::${live.chatId || ''}` &&
+            !(live.chat || []).some(m => m?.is_user);
+        };
+        if (matchedList.length >= 2 && picker) {
           state.lastLukerPromptedChatKey = chatKey;
           setTimeout(() => {
-            if (!shellActive.peek() || getContext().chatMetadata?.persona || currentChar.avatar !== getCurrentCharacter()?.avatar || chatKey !== `${currentChar.avatar || currentChar.name}::${getContext().chatId || ''}`) return;
+            if (!shellActive.peek() || !stillCurrent() || !getSettings().takeoverChatPersonaSelector) return;
             if (!document.querySelector('dialog.st-pw-chat-picker-dialog[open]')) {
               openStandaloneChatPersonaPickerModal(currentChar, matchedList);
             }
           }, 90);
           return;
         }
-        if (matchedList.length === 1 && settings.autoSwitchOnCharacterChat) {
-          state.lastLukerPromptedChatKey = chatKey;
+        if (matchedList.length === 1 && auto) {
+          const canSwitch = () => stillCurrent() && getSettings().enabled && getSettings().autoSwitchOnCharacterChat === true;
           setTimeout(() => {
-            if (!shellActive.peek() || getContext().chatMetadata?.persona || currentChar.avatar !== getCurrentCharacter()?.avatar || chatKey !== `${currentChar.avatar || currentChar.name}::${getContext().chatId || ''}`) return;
+            if (!canSwitch()) return;
+            const matches = currentChatPersonas().filter(p => p.meta.boundCharacters.length);
+            if (matches.length !== 1 || matches[0].avatarId !== matchedList[0].avatarId) return;
+            state.lastLukerPromptedChatKey = chatKey;
             void applyChosenPersonaForChat({
+              stillCurrent: canSwitch,
               avatarId: matchedList[0].avatarId,
               charName: currentChar.name,
               lockToChatIfEnabled: true,
@@ -11836,7 +11860,7 @@ function onChatChanged() {
       }
     }
 
-    if (!settings.autoSwitchOnCharacterChat) return;
+    if (!auto || (isLukerHost && !shell)) return;
     if (matchedList.length > 0 && !matchedList.some((p) => p.isActive)) {
       const names = matchedList.map((p) => p.name).join(' / ');
       globalThis.toastr?.info?.(

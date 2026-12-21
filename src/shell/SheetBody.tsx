@@ -49,6 +49,7 @@ import {
   openStarPortExtensionSettings,
   openStarPortPersonaWeaver,
   openStarPortPreset,
+  openStarPortSettings,
   openStarPortWardrobe,
   openStarPortWorldbook,
   requestedLooksSubMode,
@@ -189,6 +190,7 @@ export function executeShortcutAction(id: ShortcutActionId): void {
     case 'settings':
       recordRecentModule('settings');
       if (sub === 'formatting') openNativeFormatting();
+      else if (sub === 'thinking') openStarPortSettings('thinking');
       else setGlobalTab('settings');
       return;
     case 'backup':

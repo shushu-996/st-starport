@@ -43,3 +43,31 @@ it('only fills unique global matches and respects removals and saved anchors', (
   engine.syncFromBaiBaiImage({silent:true});
   expect(prefs.charAppearances['C.png'].tags).toContain('pink hair');
 });
+
+it('syncs other data without enabling or disabling native chat controls', () => {
+  for (const enabled of [undefined, false, true]) {
+    settings().illust = enabled === undefined ? {} : {enabled};
+    room.extensionSettings.baibai_image_char_global = [candidate('单卡','pink hair')];
+    engine.syncFromBaiBaiImage({silent:true,overwriteConfig:true});
+    expect(settings().illust?.enabled).toBe(enabled);
+    expect(settings().illust?.baibaiImportedAt).toBeTruthy();
+  }
+});
+
+it('only persists a real choice when changing illustration and voice settings', async () => {
+  const {updateTtsConfig} = await import('../tts/engine');
+  const {chatToolEnabled} = await import('../chatFeatures');
+  for (const enabled of [undefined, true, false]) {
+    if (enabled !== undefined) {
+      engine.updateIllustConfig({enabled});
+      updateTtsConfig({enabled});
+    }
+    engine.updateIllustConfig({steps: 23});
+    updateTtsConfig({volume: 0.4});
+    for (const tool of ['illust','tts'] as const) {
+      expect(settings()[tool]?.enabled).toBe(enabled);
+      expect(chatToolEnabled(tool, false)).toBe(enabled === true);
+      expect(chatToolEnabled(tool, true)).toBe(enabled !== false);
+    }
+  }
+});

@@ -581,6 +581,7 @@ export async function upsertCustomWritingEntry(
   if (input.id) {
     const idx = list.findIndex((c) => c.id === input.id);
     saved = {
+      ...list[idx],
       id: input.id,
       label: cleanLabel,
       role: input.role,
@@ -642,6 +643,8 @@ export async function importCustomWritingEntries(
     if (hitIdx !== undefined) {
       list[hitIdx] = {
         ...list[hitIdx],
+        group: cand.group,
+        sourceEnabled: cand.sourceEnabled,
         role: cand.role,
         placement,
         shortDesc: stripEmojiForEntry(cand.shortDesc).trim().slice(0, 80),
@@ -655,6 +658,8 @@ export async function importCustomWritingEntries(
       const created: CustomWritingEntry = {
         id: createXingZaiMessageId('xze'),
         label: cleanLabel,
+        group: cand.group,
+        sourceEnabled: cand.sourceEnabled,
         role: cand.role,
         placement,
         shortDesc: stripEmojiForEntry(cand.shortDesc).trim().slice(0, 80),
@@ -1329,6 +1334,10 @@ export async function openTavernCardInWriter(
     return false;
   }
 
+  if (existingId) {
+    const saved = await idbGet<StoredDraftRecord>(`${IDB_DOC_PREFIX}${existingId}`);
+    built.draft.workshop = saved?.draft.workshop;
+  }
   const restoredThread = existingId
     ? await loadCardThread(built.draft.draftId)
     : createEmptyXingZaiThread(built.draft.draftId);
@@ -2963,7 +2972,7 @@ export async function executeWritebackToTavern(
       };
       const wasOpenChat =
         c.characters?.[c.characterId]?.avatar === avatar ? c.characters[c.characterId].chat : null;
-      const pngFile = await buildExportedCardPngFile(mergedDraft, xzActiveCoverBlob.value);
+      const pngFile = await buildExportedCardPngFile(mergedDraft, xzActiveCoverBlob.value, false);
       await script.processDroppedFiles([pngFile], new Map([[pngFile, avatar]]));
       if (keep.chat) {
         await fetch('/api/characters/merge-attributes', {

@@ -23,7 +23,7 @@ import {
   type SelectionBoxRect,
 } from '../core/paraEdit';
 import { APP_NAME, chatBusy, ctx, peekSettings, saveSettings, settings, toast } from '../st/st';
-import { callDirectorModel, generateIllustrationForMessage, getIllustConfig } from './illust/engine';
+import { callDirectorModel, generateIllustrationForMessage, getIllustConfig, illustTick } from './illust/engine';
 import { getTtsConfig, speakSelectedPassage } from './tts/engine';
 import { addQuoteMarkFromChatFloor, openNotebook } from './notebook';
 
@@ -1025,9 +1025,15 @@ export function installParagraphQuickEdit(): void {
   // 3. 同楼多段划线待生图悬浮篮（自动高亮已选段落，支持一键单次 API 批量拆解全部生图词或直接批量出图）
   const syncMultiSelectionDom = () => {
     const q = multiSelectionQueue.value;
-    if (!shellActive.value && !chatToolEnabled('illust')) {
+    // Only a live basket needs to track the illustration settings.
+    if (!q.items.length) {
       multiBarEl?.remove();
-      document.querySelectorAll('#chat .stm-para-queued').forEach(el => el.classList.remove('stm-para-queued'));
+      return;
+    }
+    void illustTick.value;
+    if (!chatToolEnabled('illust', shellActive.value) || peekSettings().illust?.selectionPillEnabled === false) {
+      multiBarEl?.remove();
+      clearMultiSelectionQueue();
       return;
     }
     const dialogOpen = selectionIllustState.value.open;
@@ -1046,7 +1052,7 @@ export function installParagraphQuickEdit(): void {
       }
     }
 
-    if (q.items.length === 0 || dialogOpen) {
+    if (dialogOpen) {
       multiBarEl?.remove();
       return;
     }

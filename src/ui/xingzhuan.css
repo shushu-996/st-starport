@@ -21,7 +21,7 @@
   flex-direction: column;
 }
 
-.stm-xz-root {
+.stm-xz-root, dialog.stm-xz-modal {
   --xz-bg: var(--stnd-canvas, var(--g1, #111722));
   --xz-card: var(--g2, var(--stnd-bg2, #161d2b));
   --xz-soft: var(--g1, var(--stnd-bg1, rgba(127, 136, 154, 0.1)));
@@ -39,7 +39,9 @@
   --xz-red-bg: color-mix(in srgb, #e34656 12%, var(--xz-card));
   --xz-amber: color-mix(in srgb, #e59318 72%, var(--xz-ink));
   --xz-amber-bg: color-mix(in srgb, #e59318 13%, var(--xz-card));
+}
 
+.stm-xz-root {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2170,6 +2172,11 @@
   align-items: center;
   justify-content: center;
   padding: 14px;
+}
+
+dialog.stm-xz-modal {
+  --xz-card: var(--stnd-canvas, Canvas);
+  padding: 0;
 }
 
 .stm-xz-modal {

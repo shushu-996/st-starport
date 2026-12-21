@@ -151,7 +151,7 @@ function applyBodyClasses(): void {
   shellActive.value = shellOn.value;
 }
 
-// Local test build: identify the activation path without logging chat data
+// Identify the activation path in memory without logging chat data
 // or hooking any of the host's drawer events.
 type ShellSource = '扩展设置' | '星港常规设置' | '魔法棒菜单' | '斜杠命令' | '外部接口';
 export const shellActivation = signal('');

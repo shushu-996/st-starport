@@ -24,9 +24,9 @@ import {
 } from '../../tools/perfEngine';
 import { nativePerfOn, setNativePerfEnabled } from '../../tools/perfMode';
 import { refreshThinkFold, thinkFoldSupported, thinkTags } from '../../tools/thinkFold';
-import { CheckRow, NavRow, SegmentChoices, TextField } from '../common';
-import { meetsTarget, thinkingDefaults, thinkingModes, type ThinkingOptions } from '../../core/geminiThinking';
-import { readUsage } from '../../core/usage';
+import { CheckRow, NavRow } from '../common';
+import { GeminiThinkingFields } from './GeminiThinkingFields';
+import type { SettingsFocus } from '../views';
 import { openNativeFormatting } from '../../shell/drawers';
 import { Section } from './parts';
 
@@ -59,10 +59,11 @@ export function GeneralSettingsPage({
   focusBlock,
   onFocusHandled,
 }: {
-  focusBlock?: 'formatting' | null;
+  focusBlock?: SettingsFocus | null;
   onFocusHandled?: () => void;
 }) {
   const formatDetailsRef = useRef<HTMLDetailsElement>(null);
+  const thinkingRef = useRef<HTMLDivElement>(null);
   const [formatOpen, setFormatOpen] = useState(false);
 
   const readPuSnapshot = () => {
@@ -84,30 +85,10 @@ export function GeneralSettingsPage({
 
   const [pu, setPu] = useState(readPuSnapshot);
   const [nativeUsage, setNativeUsage] = useState(() => settings().recordNativeUsage === true);
-  const [thinking, setThinking] = useState(() => settings().geminiThinking ?? thinkingDefaults);
-  const [compare, setCompare] = useState(false);
-  const comparisons = new Map<string,{count:number;met:number;targets:number;tokens:number;reported:number;ms:number;timed:number}>();
-  if (compare && thinking.mode !== 'off') {
-    for (const message of ctx().chat) {
-      const u = readUsage(message.extra), g = u?.gemini;
-      if (!g || u.stopped || g.parameter==='未调整') continue;
-      const key = [u.model, thinkingModes[g.mode], {normal:'标准',strong:'加强',check:'仅统计'}[g.protect]].filter(Boolean).join(' · ');
-      const row = comparisons.get(key) ?? {count:0,met:0,targets:0,tokens:0,reported:0,ms:0,timed:0};
-      row.count++;
-      if (g.min || g.max) { row.targets++; if (meetsTarget(g)) row.met++; }
-      if (u.reasoning!=null) { row.reported++; row.tokens+=u.reasoning; }
-      if (g.firstTextMs!=null) { row.timed++; row.ms+=g.firstTextMs; }
-      comparisons.set(key,row);
-    }
-  }
-  const changeThinking = (patch: Partial<ThinkingOptions>) => {
-    const next = {...thinking,...patch};
-    settings().geminiThinking = next;
-    setThinking(next);
-    saveSettings();
-  };
   void chatOptionRevision.value;
   const autoWorld = chatOption('autoImportWorld', shellOn.value);
+  const [autoPersona, setAutoPersona] = useState(() =>
+    ctx().extensionSettings?.['st-persona-wardrobe']?.autoSwitchOnCharacterChat === true);
   const [switchToast, setSwitchToast] = useState(() => Boolean(settings().toastOnCardSwitch));
   const [paraMode, setParaMode] = useState<ParaEditTrigger>(() => getParaEditTrigger());
   const thinkOn = chatOption('thinkFold', shellOn.value);
@@ -115,11 +96,12 @@ export function GeneralSettingsPage({
   const [tagsDraft, setTagsDraft] = useState(() => (settings().thinkTags ?? DEFAULT_THINK_TAGS).join(', '));
 
   useEffect(() => {
-    if (focusBlock !== 'formatting') return;
-    setFormatOpen(true);
+    if (!focusBlock) return;
+    if (focusBlock === 'formatting') setFormatOpen(true);
+    const target = focusBlock === 'thinking' ? thinkingRef : formatDetailsRef;
     onFocusHandled?.();
     setTimeout(() => {
-      formatDetailsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      target.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }, 100);
   }, [focusBlock]);
 
@@ -210,7 +192,7 @@ export function GeneralSettingsPage({
             )}
             <CheckRow
               label="三栏界面"
-              detail={<>关闭后还原酒馆顶栏、输入栏和楼层布局。可从魔法棒继续打开星港工具。{shellActivation.value && <><br/>本页最近开启三栏的来源 · {shellActivation.value}</>}</>}
+              detail="关闭后还原酒馆顶栏、输入栏和楼层布局。可从魔法棒继续打开星港工具。"
               checked={shellOn.value}
               onChange={on => setShellEnabled(on, '星港常规设置')}
             />
@@ -231,6 +213,12 @@ export function GeneralSettingsPage({
               checked={compass.value.enabled}
               onChange={setCompassEnabled}
             />
+            <details class="stn-shell-diagnostics">
+              <summary>界面诊断</summary>
+              <small id="stn_shell_activation">{shellActivation.value
+                ? '本页最近开启三栏的来源 · ' + shellActivation.value
+                : '本页尚未开启三栏。'}</small>
+            </details>
             <FloatingQrSettings />
             <NavRow title="输入与快捷回复" sub="设置输入框旁的固定按钮、发图片、常用符号与快捷回复" onClick={() => openComposer('设置')} />
             <NavRow
@@ -242,6 +230,17 @@ export function GeneralSettingsPage({
           </Section>
 
           <Section title="角色切换与自动应用" hint="管理打开角色卡时的世界书导入与专属配置提示">
+            <CheckRow
+              label="人设衣柜自动切换"
+              detail="Luker 新聊天只有一个匹配人设时自动切换，不改已锁定的存档。其他酒馆仅提示匹配的人设。"
+              checked={autoPersona}
+              onChange={on => {
+                const wardrobe = (ctx().extensionSettings['st-persona-wardrobe'] ??= {});
+                wardrobe.autoSwitchOnCharacterChat = on;
+                setAutoPersona(on);
+                saveSettings();
+              }}
+            />
             <CheckRow
               label="自动导入角色卡内置世界书"
               detail="切换角色时自动导入并绑定卡内世界书（不会覆盖已有的同名世界书）"
@@ -311,52 +310,9 @@ export function GeneralSettingsPage({
           </Section>
         </div>
 
-        <div class="stn-page-group">
+        <div class="stn-page-group" ref={thinkingRef}>
           <Section title="Gemini 思考调节" hint="仅主聊天 · Neon、Carbon、Hydrogen、Helium 或指定别名">
-            <label class="stn-field">
-              <span class="stn-field-label">调节方式</span>
-              <select class="text_pole stn-select" value={thinking.mode} onChange={e=>changeThinking({mode:e.currentTarget.value as ThinkingOptions['mode']})}>
-                {Object.entries(thinkingModes).map(([k,v])=><option key={k} value={k}>{v}</option>)}
-              </select>
-            </label>
-            {thinking.mode!=='off' && <>
-              <small class="stn-field-hint">{({
-                params:'只请求低档位，不追加文字或请求用量。',
-                low:'请求低档位，可同时提醒模型保留预设栏目。',
-                soft:'请求低档位，并提示模型精简内部规划。',
-                direct:'请求低档位，直接从预设的首个可见栏目开始。',
-                prompt:'保留接口档位，仅提示模型精简内部规划。',
-                preset:'保留接口档位，按下方设置检查或保护可见栏目。',
-              })[thinking.mode]} 档位能否生效取决于宿主和中转。请勿与同类插件同时开启。</small>
-              {!['prompt','preset'].includes(thinking.mode) && <>
-                <span class="stn-field-label">自定义接口参数</span>
-                <SegmentChoices label="自定义接口参数" value={thinking.transport} options={[['standard','通用'],['google','Google']]} onSelect={transport=>changeThinking({transport})}/>
-              </>}
-              {['soft','prompt'].includes(thinking.mode) && <label class="stn-field">
-                <span class="stn-field-label">思考软目标（Token，0 不指定）</span>
-                <input type="number" min="0" class="text_pole stn-input" value={thinking.budget} onChange={e=>changeThinking({budget:Math.max(0,Math.floor(Number(e.currentTarget.value)))})}/>
-              </label>}
-              {thinking.mode!=='params' && <>
-                <span class="stn-field-label">预设篇幅保护</span>
-                <SegmentChoices label="预设篇幅保护" value={thinking.protect} options={[['check','仅统计'],['normal','标准'],['strong','加强']]} onSelect={protect=>changeThinking({protect})}/>
-              </>}
-              <TextField label="正文标签" value={thinking.tag} placeholder="留空自动识别，如 story-record" onInput={tag=>changeThinking({tag})}/>
-              <label class="stn-field">
-                <span class="stn-field-label">目标字数（0 跟随预设）</span>
-                <input class="text_pole stn-input" type="number" min="0" value={thinking.words} onChange={e=>changeThinking({words:Math.max(0,Math.floor(Number(e.currentTarget.value)))})}/>
-              </label>
-              <TextField label="额外模型别名" value={thinking.alias} placeholder="选填，完整匹配中转模型名" onInput={alias=>changeThinking({alias})}/>
-              {thinking.mode!=='params' && <CheckRow label="请求流式用量" detail="仅自定义兼容接口，不支持时请关掉。" checked={thinking.usage} onChange={usage=>changeThinking({usage})}/>}
-              <small class="stn-field-hint">用量记录开启时，可在「信息流 → 这一轮 → 回复」查看请求档位、正文首字时间和篇幅结果。</small>
-              <details onToggle={e=>setCompare(e.currentTarget.open)}>
-                <summary>本聊天方案对比</summary>
-                {!comparisons.size && <p class="stn-sec-note">暂无已完成的调节记录。原版界面需要开启用量记录。</p>}
-                {[...comparisons].map(([label,row])=><p class="stn-sec-note" key={label} style={{overflowWrap:'anywhere'}}>
-                  <b>{label} · {row.count} 轮</b><br/>
-                  篇幅达标 {row.targets ? row.met+'/'+row.targets : '—'} · 平均首字 {row.timed ? (row.ms/row.timed/1000).toFixed(1)+' 秒' : '—'} · 平均思考 {row.reported ? Math.round(row.tokens/row.reported)+' Token':'—'}
-                </p>)}
-              </details>
-            </>}
+            <GeminiThinkingFields />
           </Section>
         </div>
         <div class="stn-page-group">

@@ -5,10 +5,34 @@ import postcss from 'postcss';
 // Don't duplicate the full stylesheet or parse the CSSOM on a phone.
 export function nativeEntryCss() {
   const result = postcss.root();
+  function includeRule(rule, selector = rule.selector) {
+    const parent = rule.parent;
+    const copy = rule.clone({ selector });
+    if (parent.type === 'root') result.append(copy);
+    else if (parent.type === 'atrule' && parent.name === 'media' && parent.parent.type === 'root') {
+      result.append(parent.clone({ nodes: [copy] }));
+    }
+  }
   for (const file of ['style.css', 'look/look.css', 'shell/shell.css']) {
     const css = postcss.parse(readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'));
+    css.walkAtRules('keyframes', rule => {
+      if (rule.params === 'stn-think-spin') result.append(rule.clone());
+    });
     css.walkRules(rule => {
       const selector = rule.selector;
+      // Reuse the shared theme controls, including the larger mobile hit area,
+      // but never style another extension's buttons in the host form.
+      if (file === 'style.css') {
+        const button = selector.match(/^(?:\.stn-panel (?:\.stn-btn(?:-small)?(?::hover)?), \.stn-scope |:is\(\.stn-panel, \.stn-scope\) )?(\.stn-btn(?:-small)?(?::hover|::after)?)$/);
+        if (button) {
+          includeRule(rule, '#stn-composer-bar ' + button[1]);
+          return;
+        }
+        if (rule.parent.type === 'root' && rule.selectors.includes('.stn-scope')) {
+          includeRule(rule, '#stn-composer-bar');
+          return;
+        }
+      }
       // The main sheet sleeps when all StarPort panels are closed. Scope the
       // few shared progress rules to this task, never to the host's controls.
       if (file === 'style.css' && rule.parent.type === 'root' &&
@@ -16,10 +40,13 @@ export function nativeEntryCss() {
         result.append(rule.clone({ selector: '#stn-memory-progress ' + selector }));
         return;
       }
-      if (selector.startsWith('.stm-tts-mes-btn') || (rule.parent.type === 'root' &&
-          selector.startsWith(':is(.mes_text, .TH-streaming)') && selector.includes('custom-stn-think'))) result.append(rule.clone());
+      if (selector.startsWith('.stm-tts-mes-btn') ||
+          (selector.startsWith(':is(.mes_text, .TH-streaming)') && selector.includes('custom-stn-think'))) {
+        includeRule(rule);
+        return;
+      }
       if (selector === ':where(:root)') {
-        result.append(rule.clone({ selector: ':where(#stm_settings, #stn_settings)' }));
+        result.append(rule.clone({ selector: ':where(#stm_settings, #stn_settings, #stn-composer-bar)' }));
         return;
       }
       if (file === 'shell/shell.css') {
@@ -27,17 +54,13 @@ export function nativeEntryCss() {
         return;
       }
       if (!/^(?:(:is\(#stm_settings, #stn_settings\)|#stn_settings) |input\.stn-cb\b|\.stn-check-(?:text|row)\b)/.test(selector)) return;
-      const parent = rule.parent;
-      if (parent.type === 'root') result.append(rule.clone());
-      else if (parent.type === 'atrule' && parent.name === 'media' && parent.parent.type === 'root') {
-        result.append(parent.clone({ nodes: [rule.clone()] }));
-      }
+      includeRule(rule);
     });
   }
   const composer = postcss.parse(readFileSync(new URL('../src/tools/composer.css', import.meta.url), 'utf8'));
   composer.walkRules(rule => {
     if (rule.selector.includes('#stn-memory-progress') || rule.selector.includes('#stn-composer-entry') ||
-        rule.selector.includes('#stn-composer-bar')) result.append(rule.clone());
+        rule.selector.includes('#stn-composer-bar')) includeRule(rule);
   });
   const memory = postcss.parse(readFileSync(new URL('../src/ui/starmem.css', import.meta.url), 'utf8'));
   memory.walkRules(rule => {

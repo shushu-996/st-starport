@@ -1,3 +1,4 @@
+import { savedChatConfig } from '../../core/chatToolConfig';
 import { characterByAvatar } from '../../st/characterIndex';
 import { ImageOrderPending } from '../../core/imageOrder';
 import { canImportCachedVibes, lukerStyles, lukerVibeMode, type VibeBundle } from './lukerVibe';
@@ -509,10 +510,10 @@ export function updateIllustConfig(patch: Partial<IllustConfig>, opts: UpdateIll
   if (!opts.fromAutoApply) {
     next.updatedAt = new Date().toISOString();
   }
-  s.illust = next;
+  s.illust = savedChatConfig(next, patch.enabled ?? s.illust?.enabled);
 
   if (!opts.fromAutoApply) {
-    writeLocalIllustBackup(next);
+    writeLocalIllustBackup(s.illust);
     const liveTarget = currentLiveIllustTarget();
     if (s.baseline?.items?.illustTarget) {
       s.baseline.items.illustTarget = { before: liveTarget, after: liveTarget };
@@ -782,8 +783,8 @@ export async function saveIllustSettingsNow(): Promise<void> {
   const s = settings();
   const now = new Date().toISOString();
   const next: IllustConfig = { ...getIllustConfig(), updatedAt: now };
-  s.illust = next;
-  writeLocalIllustBackup(next);
+  s.illust = savedChatConfig(next, s.illust?.enabled);
+  writeLocalIllustBackup(s.illust);
   if (s.baseline?.items?.illustTarget) {
     const liveTarget = currentLiveIllustTarget();
     s.baseline.items.illustTarget = { before: liveTarget, after: liveTarget };
@@ -7946,13 +7947,13 @@ export function syncFromBaiBaiImage(opts: { overwriteConfig?: boolean; silent?: 
 
   if (shouldApplyConfig) {
     const now = new Date().toISOString();
-    s.illust = {
+    s.illust = savedChatConfig({
       ...getIllustConfig(),
       ...unlinkedApiFields(getIllustConfig(), bundle.illustPatch),
       ...bundle.illustPatch,
       baibaiImportedAt: now,
       updatedAt: now,
-    };
+    }, s.illust?.enabled);
     writeLocalIllustBackup(s.illust);
   }
 
@@ -8354,12 +8355,12 @@ export async function syncFromChatu8(
   }
 
   const nowC8 = new Date().toISOString();
-  s.illust = {
+  s.illust = savedChatConfig({
     ...getIllustConfig(),
     ...(shouldApplyCfg ? { ...unlinkedApiFields(getIllustConfig(), bundle.illustPatch), ...bundle.illustPatch } : {}),
     chatu8ImportedAt: nowC8,
     ...(shouldApplyCfg ? { updatedAt: nowC8 } : {}),
-  };
+  }, s.illust?.enabled);
   if (shouldApplyCfg) writeLocalIllustBackup(s.illust);
 
   // 无损同步智绘姬 Banana 角色预设库（含触发词别名、外貌描述与参考立绘图）到全局角色锁脸库

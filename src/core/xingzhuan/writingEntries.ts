@@ -47,7 +47,12 @@ export function formatWritingEntryPlacementLabel(placement?: WritingEntryPlaceme
   }
 }
 
-export interface WritingEntryItem {
+interface ImportOrigin {
+  group?: string;
+  sourceEnabled?: boolean;
+}
+
+export interface WritingEntryItem extends ImportOrigin {
   id: string;
   label: string;
   category: WritingEntryCategory;
@@ -62,7 +67,7 @@ export interface WritingEntryItem {
   relaxesZeroDegree?: boolean;
 }
 
-export interface CustomWritingEntry {
+export interface CustomWritingEntry extends ImportOrigin {
   id: string;
   label: string;
   role: WritingEntryRole;
@@ -72,7 +77,7 @@ export interface CustomWritingEntry {
   updatedAt: string;
 }
 
-export interface ImportedEntryCandidate {
+export interface ImportedEntryCandidate extends ImportOrigin {
   key: string;
   label: string;
   role: WritingEntryRole;
@@ -445,6 +450,8 @@ export function getAllWritingEntries(
     return {
       id: c.id,
       label: c.label,
+      group: c.group,
+      sourceEnabled: c.sourceEnabled,
       category: 'custom',
       role: c.role,
       placement,
@@ -631,8 +638,10 @@ function isDividerOrBoilerplateEntry(
 function resolvePresetOrderPlacementMap(parsed: Record<string, unknown>): {
   afterHistoryIds: Set<string>;
   orderIndexById: Map<string, number>;
+  enabledById: Map<string, boolean>;
 } {
   const afterHistoryIds = new Set<string>();
+  const enabledById = new Map<string, boolean>();
   const orderIndexById = new Map<string, number>();
   const rawOrderGroups = Array.isArray(parsed.prompt_order) ? parsed.prompt_order : [];
   const targetGroup =
@@ -647,6 +656,7 @@ function resolvePresetOrderPlacementMap(parsed: Record<string, unknown>): {
     const id = String((entry as Record<string, unknown>).identifier ?? '').trim();
     if (!id) return;
     orderIndexById.set(id, idx);
+    if (typeof entry.enabled === 'boolean') enabledById.set(id, entry.enabled);
     if (id === 'chatHistory') {
       hitChatHistory = true;
       return;
@@ -655,7 +665,7 @@ function resolvePresetOrderPlacementMap(parsed: Record<string, unknown>): {
       afterHistoryIds.add(id);
     }
   });
-  return { afterHistoryIds, orderIndexById };
+  return { afterHistoryIds, orderIndexById, enabledById };
 }
 
 /**
@@ -671,7 +681,12 @@ export function extractImportableEntriesFromJson(rawJsonText: string): ImportedE
 
   // 1. 酒馆聊天完成预设格式（prompts: Array<{ identifier, name, role, content, marker }>）
   if (Array.isArray(parsed.prompts)) {
-    const { afterHistoryIds, orderIndexById } = resolvePresetOrderPlacementMap(parsed);
+    const { afterHistoryIds, orderIndexById, enabledById } = resolvePresetOrderPlacementMap(parsed);
+    const toolkit = (parsed.extensions as { baibaiToolkit?: { presetPromptGroups?: {
+      groups?: { id: string; name: string; enabled?: boolean }[];
+      prompts?: Record<string, { groupId: string }>;
+    } } } | undefined)?.baibaiToolkit?.presetPromptGroups;
+    const groups = Array.isArray(toolkit?.groups) ? toolkit.groups : [];
     const indexedItems = parsed.prompts.map((item, idx) => ({ item, idx }));
     if (orderIndexById.size > 0) {
       indexedItems.sort((a, b) => {
@@ -702,6 +717,8 @@ export function extractImportableEntriesFromJson(rawJsonText: string): ImportedE
             : 'tail_system'
         : 'system';
       const role = inferImportedEntryRole(cleanedLabel, cleanedBody, id, placement);
+      const groupId = toolkit?.prompts?.[id]?.groupId;
+      const group = groups.find(g => g?.id && g.id === groupId);
       const firstLine =
         cleanedBody
           .split('\n')
@@ -716,6 +733,9 @@ export function extractImportableEntriesFromJson(rawJsonText: string): ImportedE
         prompt: cleanedBody,
         tokens: estimateTokens(cleanedBody),
         sourceKind: 'preset',
+        group: typeof group?.name === 'string' ? group.name : undefined,
+        sourceEnabled: group?.enabled !== false && (!orderIndexById.size || orderIndexById.has(id))
+          && (enabledById.get(id) ?? rec.enabled !== false),
       });
     });
   }
@@ -755,6 +775,7 @@ export function extractImportableEntriesFromJson(rawJsonText: string): ImportedE
         prompt: cleanedBody,
         tokens: estimateTokens(cleanedBody),
         sourceKind: 'worldbook',
+        sourceEnabled: typeof rec.enabled === 'boolean' ? rec.enabled : rec.disable !== true,
       });
     });
   }

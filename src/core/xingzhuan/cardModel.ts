@@ -2,6 +2,8 @@
  * 星撰 · 角色卡统一草稿模型、CCv2/CCv3 无损往返投影、世界书双向转换、正则离线试跑与三方冲突比对（纯逻辑层，零 DOM 依赖）。
  */
 
+import { pocketMarker, readPocket, type PocketConfig } from './pocket';
+
 export type XingZhuanModuleId = 'meta' | 'character' | 'worldbook' | 'rules' | 'greetings' | 'regex';
 
 export type WorldEntryPosition =
@@ -137,6 +139,8 @@ export const TRACKED_FIELD_LABELS: Record<TrackedCardFieldKey, string> = {
 export type CardFieldFingerprints = Record<TrackedCardFieldKey, string>;
 
 export interface XingZhuanDraft {
+  pocket?: PocketConfig;
+  workshop?: import('./workshop').WorkshopNotes;
   frontend?: {status:string;message:string;text:string};
   mvu?: import('./mvu').MvuDraft;
   draftId: string;
@@ -1039,6 +1043,7 @@ export function normalizeCardToDraft(
     coverChanged: false,
     ...coreParts,
     ...workbench,
+    pocket: readPocket(ext[pocketMarker]),
     baselineFingerprints: fp,
     importSelfFingerprints: fp,
     rawOriginal: root,

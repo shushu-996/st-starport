@@ -28,7 +28,7 @@ describe('searchGlobalResources', () => {
       kind: 'card',
       items: [{ targetId: 'duan.png', title: '段冷然' }],
     });
-    expect(searchGlobalResources('gemini', SOURCES)[0]).toMatchObject({
+    expect(searchGlobalResources('gemini', SOURCES).find(g => g.kind === 'preset')).toMatchObject({
       kind: 'preset',
       items: [{ targetId: '未定_Gemini_测试' }],
     });
@@ -68,6 +68,9 @@ describe('searchGlobalResources', () => {
       ['地址栏', 'looks:layout'],
       ['沉浸模式', 'looks:layout'],
       ['防卡', 'settings:perf'],
+      ['Gemini 思考调节', 'settings:thinking'],
+      ['Puppy-ThinkLess', 'settings:thinking'],
+      ['poppy thinkless', 'settings:thinking'],
       ['快捷发图', 'settings:perf'],
       ['高级格式化', 'settings:formatting'],
       ['扩展设置', 'plugins:manage'],

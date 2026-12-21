@@ -10,6 +10,7 @@
  */
 
 import { MvuWorkbench } from './XingZhuanMvu';
+import { WorkshopDialog, PocketWorkbench } from './XingZhuanWorkshop';
 import { SwitchRow } from '../common';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { WRITER_ASSISTANT_NAME, WRITER_NAME } from '../../core/name';
@@ -660,6 +661,7 @@ function PreviewAndLintPane({
         )}
       </div>
 
+      <PocketWorkbench key={draft.draftId} draft={draft} />
       <MvuWorkbench key={draft.draftId} draft={draft} />
       <TrialRunBox key={draft.draftId} draft={draft} />
     </>
@@ -911,6 +913,8 @@ function WritingEntriesDrawer({
   // 从酒馆预设 / 世界书 JSON 文件勾选导入候选状态
   const [importCandidates, setImportCandidates] = useState<ImportedEntryCandidate[] | null>(null);
   const [selectedImportKeys, setSelectedImportKeys] = useState<string[]>([]);
+  const [importGroup, setImportGroup] = useState('');
+  const importGroups = [...new Set(importCandidates?.flatMap(c => c.group ? [c.group] : []))];
   const presetFileRef = useRef<HTMLInputElement>(null);
 
   const allEntries = useMemo(() => getAllWritingEntries(customEntries), [customEntries]);
@@ -976,7 +980,8 @@ function WritingEntriesDrawer({
         return;
       }
       setImportCandidates(candidates);
-      setSelectedImportKeys(candidates.map((c) => c.key));
+      setImportGroup('');
+      setSelectedImportKeys(candidates.filter(c => c.sourceEnabled !== false).map(c => c.key));
       setActiveTab('custom');
     } catch (err) {
       toast('error', `解析 JSON 失败：${(err as Error)?.message ?? '格式错误'}`);
@@ -990,10 +995,13 @@ function WritingEntriesDrawer({
       toast('warning', '请至少勾选 1 条要导入的条目');
       return;
     }
+    const conflicts = picked.filter(c => customEntries.some(e => e.label === c.label));
+    if (conflicts.length && !await confirmText('更新已有条目？',
+      `这些条目的内容会被替换，并保留当前开关：${conflicts.map(c => c.label).join('、')}`, '更新并导入')) return;
     const count = await importCustomWritingEntries(picked, false);
     setImportCandidates(null);
     setSelectedImportKeys([]);
-    toast('success', `已导入 ${count} 条写作条目（默认关闭，按需点开即可生效）`);
+    toast('success', `已导入 ${count} 条写作条目，新条目默认关闭`);
   };
 
   return (
@@ -1091,6 +1099,10 @@ function WritingEntriesDrawer({
               识别到 {importCandidates.length} 条可导入条目（已选 {selectedImportKeys.length} 条）
             </span>
             <div class="stm-xz-row-actions">
+              <button type="button" data-stn-action="choice" class="stm-xz-btn sm ghost"
+                onClick={() => setSelectedImportKeys(importCandidates.filter(c => c.sourceEnabled !== false).map(c => c.key))}>
+                按原开关
+              </button>
               <button
                 type="button"
                 class="stm-xz-btn sm ghost"
@@ -1120,8 +1132,17 @@ function WritingEntriesDrawer({
               </button>
             </div>
           </div>
+          {importGroups.length > 0 && <div class="stm-xz-row-actions">
+            <select data-stn-part="field" class="stm-xz-input" value={importGroup} aria-label="筛选原预设分组"
+              onChange={e => setImportGroup(e.currentTarget.value)}>
+              <option value="">全部分组</option>
+              {importGroups.map(group => <option key={group} value={group}>{group}</option>)}
+            </select>
+            {importGroup && <button type="button" data-stn-action="choice" class="stm-xz-btn sm ghost"
+              onClick={() => setSelectedImportKeys(importCandidates.filter(c => c.group === importGroup).map(c => c.key))}>仅选本组</button>}
+          </div>}
           <div class="stm-xz-import-list">
-            {importCandidates.map((cand) => {
+            {importCandidates.filter(c => !importGroup || c.group === importGroup).map((cand) => {
               const checked = selectedImportKeys.includes(cand.key);
               return (
                 <label key={cand.key} class={`stm-xz-import-item ${checked ? 'is-checked' : ''}`}>
@@ -1138,7 +1159,7 @@ function WritingEntriesDrawer({
                   />
                   <div class="stm-xz-import-meta">
                     <div class="stm-xz-import-title-row">
-                      <b>{cand.label}</b>
+                      <b>{cand.group && `${cand.group} · `}{cand.label}</b>
                       <span data-stn-part="badge" class="stm-xz-token-pill">
                         {cand.placement !== 'system'
                           ? formatWritingEntryPlacementLabel(cand.placement)
@@ -1148,7 +1169,7 @@ function WritingEntriesDrawer({
                         · 约 {cand.tokens}T
                       </span>
                     </div>
-                    <span class="stm-xz-hint">{cand.shortDesc}</span>
+                    <span class="stm-xz-hint">{cand.sourceEnabled ? '原启用' : '原停用'} · {cand.shortDesc}</span>
                   </div>
                 </label>
               );
@@ -1278,7 +1299,7 @@ function WritingEntriesDrawer({
                         )}
                         <span class="stm-xz-entry-tok">~{entryTokens}T</span>
                       </div>
-                      <span class="stm-xz-entry-desc">{entry.shortDesc}</span>
+                      <span class="stm-xz-entry-desc">{entry.group && `${entry.group} · `}{entry.shortDesc}</span>
                     </div>
                   </SwitchRow>
                   <div class="stm-xz-entry-actions">
@@ -2084,6 +2105,7 @@ function XingZaiChatStage({
   const settingsRef = useRef<HTMLDivElement>(null);
   const [showChannelBox, setShowChannelBox] = useState(false);
   const [showTipsDrawer, setShowTipsDrawer] = useState(false);
+  const [workshopOpen, setWorkshopOpen] = useState(false);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editingMsgText, setEditingMsgText] = useState('');
@@ -2256,6 +2278,10 @@ function XingZaiChatStage({
 
   const chatHistory = (
     <div class="stm-xz-chat-history">
+      {workshopOpen && <WorkshopDialog draft={draft}
+        options={lastMessage?.role === 'assistant' ? lastMessage.options : undefined}
+        onClose={() => setWorkshopOpen(false)}
+        onCompose={text => { setWorkshopOpen(false); fillInputAndFocus(text); }} />}
       {/* 紧凑顶控卡：新手/熟手双模式 + 折叠式连接选择 + 四步引导条 */}
       <div ref={settingsRef} data-stn-part="card" class="stm-xz-card stm-xz-stage-head">
         {mobileStats && (
@@ -2292,6 +2318,8 @@ function XingZaiChatStage({
           </div>
 
           <div class="stm-xz-field-tools">
+            <button type="button" data-stn-action="choice" class="stm-xz-chip"
+              onClick={() => setWorkshopOpen(true)}>本卡工坊{draft.workshop && draft.workshop.step !== '自由共创' ? ' · '+draft.workshop.step : ''}</button>
             <button
               type="button"
               data-stn-action="choice" class={`stm-xz-chip ${showTipsDrawer || resolvedEntries.isManualWorkflowActive ? 'is-active' : ''}`}
@@ -2835,7 +2863,7 @@ function XingZaiChatStage({
 
         <details>
           <summary>专项创作与审稿</summary>
-          <p class="stm-xz-hint">点选后可编辑再发送。整卡审稿会发送全部创作字段，附件按原文发送，请留意模型上下文和费用。</p>
+          <p class="stm-xz-hint">整卡审稿包含人物、开场、规则与启用条目全文。正则只列目录，停用条目仅在聚焦时附正文。附件仍按原文发送。</p>
           <div class="stm-xz-chips">
             <button type="button" data-stn-action="choice" class="stm-xz-chip" onClick={()=>setInputText('【整卡审稿】对照人物动机、知情边界、时间线、开场白与世界书，列出冲突双方的字段或条目 ID、原文证据、影响和最小修改建议。先给审稿报告，等我确认再改。\n'+inputText)}>整卡审稿</button>
             <button type="button" data-stn-action="choice" class="stm-xz-chip" onClick={()=>fillInputAndFocus('分析所附小说或 Wiki，按章节、原文短引和出处整理人物与事件，区分原文事实、推断和矛盾。先列候选人物等我选定，只有选中的人物写主卡，其余保留为世界书素材。')}>资料拆卡</button>

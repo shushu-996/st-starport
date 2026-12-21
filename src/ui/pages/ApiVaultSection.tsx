@@ -4,6 +4,8 @@ import { ActionFeedback, type ActionResult } from '../common';
 import { useEffect, useState } from 'preact/hooks';
 import { sharedUrl } from '../../tools/studio/sharedApi';
 import { currentCharacter, toast } from '../../st/st';
+import { thinkingModes } from '../../core/geminiThinking';
+import { currentThinking, GeminiThinkingFields } from './GeminiThinkingFields';
 import { heldByCard, modelHolder } from '../../tools/env/setup';
 import { activeConnection, modelsApply, type ModelChoice } from '../../tools/model';
 import { apiAddressLabel, scanPluginApis, type ScannedApi } from '../../tools/studio/apiImport';
@@ -28,7 +30,7 @@ type Dialog =
   | { type: 'more' | 'mvu' | 'key'; entry: ApiVaultEntry }
   | { type: 'delete'; ids: string[] }
   | { type: 'scan'; items: ScannedApi[] }
-  | { type: 'legacy' };
+  | { type: 'legacy' | 'thinking' };
 
 function Plug({ active = false }: { active?: boolean }) {
   return <span class={`stm-api-v5-plug ${active ? 'active' : ''}`}>
@@ -223,6 +225,11 @@ export function ApiVaultSection(props: VaultProps) {
           <button type="button" class="link" onClick={() => props.onCardBinding(String(card.avatar))}>去改本卡 ›</button>
         </div>}
       </> : <small class="stm-api-v5-caption">切回聊天补全后可修改 API 配置。</small>}
+      <button type="button" data-stn-part="field" class="stm-api-v5-model-line"
+        aria-haspopup="dialog" onClick={() => setDialog({ type: 'thinking' })}>
+        <span>Gemini 思考调节</span><b>{thinkingModes[currentThinking().mode]}</b>
+        <small class="stm-inline-chev-text">设置与教程<RspChevron size={12} /></small>
+      </button>
     </div> : <p class="stm-api-v5-caption">{mode === 'embed'
       ? '供向量存储、记忆图等插件选用，不影响当前聊天连接'
       : '供向量检索、记忆重排等插件选用，不影响当前聊天连接'}</p>)}
@@ -301,6 +308,12 @@ export function ApiVaultSection(props: VaultProps) {
         <button data-stn-intent="delete" type="button" class="danger" onClick={() => setDialog({ type: 'delete', ids: selected })}>删除</button>
       </div>
     </div>}
+    {dialog?.type === 'thinking' && <ApiDialog title="Gemini 思考调节" onClose={close}>
+      <div class="stn-page-group">
+        <p class="stn-sec-note">只影响匹配模型的主聊天。修改自动保存，与常规设置同步。</p>
+        <GeminiThinkingFields />
+      </div>
+    </ApiDialog>}
     {dialog?.type === 'edit' && <ApiV5Editor initial={dialog.entry} mode={mode} onClose={close}
       purpose={libraryOnly === 'cc' ? 'director' : undefined}
       onStored={libraryOnly ? props.onStored : undefined} />}

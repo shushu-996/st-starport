@@ -9,6 +9,8 @@
  */
 
 import { SIDE_EFFECT_MACRO } from '../macros';
+import { workshopSteps } from './workshop';
+import { pocketMarker, pocketProtocol } from './pocket';
 import { WRITER_ASSISTANT_NAME, WRITER_NAME } from '../name';
 import type {
   XingZhuanDraft,
@@ -140,8 +142,10 @@ export function buildFullCardSnapshotForPrompt(
 ): string {
   if (full) {
     const {meta,character,habitat,rules,greetings,regexScripts,worldbook} = draft;
-    return JSON.stringify({meta,character,habitat,rules,greetings,regexScripts,
-      entries:worldbook.entries.map(({raw,...entry})=>entry)});
+    return JSON.stringify({meta,character,habitat,rules,greetings,
+      regexScripts: regexScripts.map(({id, scriptName, disabled}) => ({id, scriptName, disabled})),
+      entries: worldbook.entries.map(({raw, ...entry}) => entry.enabled || focusHint?.targetItemId === entry.id
+        ? entry : {id: entry.id, comment: entry.comment, enabled: false})});
   }
   const blocks: string[] = [];
   blocks.push(
@@ -188,8 +192,8 @@ export function buildFullCardSnapshotForPrompt(
     const wbLines = draft.worldbook.entries.map((e) => {
       const lamp = e.mode === 'always' ? '蓝灯常驻' : `绿灯触发(${e.keys.join(', ') || '无词'})`;
       const isFocused = focusHint?.targetItemId === e.id;
-      const bodyPreview = isFocused ? e.content : clipWithTailNote(e.content, 220);
-      return `- [id=${e.id} | 标题=${e.comment || `#${e.uid}`} | ${lamp}] ${bodyPreview}`;
+      const bodyPreview = isFocused ? e.content : e.enabled ? clipWithTailNote(e.content, 220) : '';
+      return `- [id=${e.id} | 标题=${e.comment || `#${e.uid}`} | ${e.enabled ? lamp : '已停用'}] ${bodyPreview}`;
     });
     blocks.push(`[本卡世界书（共 ${draft.worldbook.entries.length} 条）]\n${wbLines.join('\n')}`);
   }
@@ -328,7 +332,9 @@ export function buildUnifiedXingZaiMessages(input: UnifiedXingZaiPromptInput): C
     BEGINNER_GUIDE_STEPS.find((s) => s.id === currentStepId) ?? BEGINNER_GUIDE_STEPS[0];
 
   const reviewing = input.userMessage.trimStart().startsWith('【整卡审稿】');
-  const modeCharter = reviewing ? '本轮只审稿，按字段和原文证据给出问题与修订建议，不推进建卡步骤，不输出改稿提案。' :
+  const notes = input.draft.workshop;
+  const modeCharter = reviewing ? '本轮只审稿，按字段和原文证据给出问题与修订建议。正则仅有目录，未聚焦的停用条目不含正文，不推断缺失内容。不推进建卡步骤，不输出改稿提案。' :
+    notes && notes.step !== '自由共创' ? `本卡工坊 · ${notes.step}。本轮优先响应作者的具体请求。${workshopSteps[notes.step]}` :
     input.coachMode === 'beginner'
       ? `[当前协作档位：新手四步带飞模式（循序采访 + 贴心给选项 + 步进成卡）]
 当前整卡完成度：已完成 ${progress.completedCount}/4 步；本轮重点引导步骤：「${currentStepMeta.title}」（目标：${currentStepMeta.goal}）。
@@ -358,6 +364,9 @@ ${UNIFIED_PROTOCOL_SPEC}`;
     `<card_snapshot>\n${buildFullCardSnapshotForPrompt(input.draft, input.focusHint, reviewing)}\n</card_snapshot>`,
   ];
 
+  if (notes?.decisions.trim()) {
+    userParts.push(`<author_decisions>本卡已确认的创作设定，若和卡稿冲突请指出并先询问作者。\n${notes.decisions.trim()}\n</author_decisions>`);
+  }
   if (input.focusHint) {
     userParts.push(
       `<active_focus_hint>作者当前在编辑器中点选关注的板块：「${input.focusHint.targetFieldLabel}」（key="${input.focusHint.targetField}"${input.focusHint.targetItemId ? `, itemId="${input.focusHint.targetItemId}"` : ''}）。优先响应此板块，但若作者发言涉及全卡其他板块，请一并跨板块自由处理。</active_focus_hint>`,
@@ -1277,7 +1286,8 @@ export function buildTrialRunPlan(input: TrialRunInput): TrialRunPlan {
   const previous = input.previous ?? [];
   const scanHaystack = [chosenGreeting, ...previous.flatMap(t => [t.userMessage,t.replyText]), expandedUserMsg].join('\n').toLowerCase();
 
-  const enabledEntries = draft.worldbook.entries.filter((e) => e.enabled && e.content.trim());
+  const enabledEntries = draft.worldbook.entries.filter(e => e.enabled && e.content.trim()
+    && !(draft.pocket && (e.raw?.extensions as Record<string, unknown>)?.[pocketMarker]));
   const alwaysEntries = enabledEntries
     .filter((e) => e.mode === 'always')
     .sort((a, b) => a.order - b.order);
@@ -1313,6 +1323,7 @@ export function buildTrialRunPlan(input: TrialRunInput): TrialRunPlan {
       sysBlocks.push(`[${r.label}]\n${expand(r.content.trim())}`);
     }
   }
+  if (draft.pocket?.enabled) sysBlocks.push(pocketProtocol(draft.pocket));
 
   if (beforeCharEntries.length > 0) {
     sysBlocks.push(

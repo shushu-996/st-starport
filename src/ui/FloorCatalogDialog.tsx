@@ -1,5 +1,4 @@
 import { enterFullscreen, isIosTrt, isTrt, leaveReadingFullscreen, readingFullscreenLost } from './browserFullscreen';
-import { shellActive } from './views';
 import { SearchField } from './SearchField';
 /**
  * 星港 · 零 Token 楼层剧情目录、书签与轻触纯享阅读控制器
@@ -386,13 +385,6 @@ export function installReadingExperience(): void {
   let multiTap = false;
   let hadSelection = false;
   let downState: { x: number; y: number; t: number; btn: number } | null = null;
-  shellActive.subscribe(on => {
-    if (on) return;
-    clearTimeout(pendingRead);
-    pendingRead = undefined;
-    downState = null;
-    if (pureReadingActive.peek()) exitPureReading();
-  });
   document.addEventListener('pointerdown', (e) => {
     if (!tapPureReadingOn.peek()) return;
     handledTouch = false;

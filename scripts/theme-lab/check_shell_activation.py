@@ -62,24 +62,31 @@ with sync_playwright() as pw:
      window.state=()=>[document.querySelector('#stn_shell_switch').checked,document.body.classList.contains('stn-shell'),document.querySelector('#stn_shell_activation')?.textContent||''];
    }""",enabled)
    start(p)
+   def diagnosis(source):
+    p.evaluate("StarNavTools.openGlobal('settings')")
+    info=p.locator('.stn-shell-diagnostics')
+    info.wait_for(state='visible')
+    assert not info.evaluate('e=>e.open')
+    info.locator('summary').click()
+    assert source in info.inner_text(),info.inner_text()
+    info.locator('summary').click()
    old=p.evaluate('state()')
-   print(host,repr(enabled),old,flush=True)
    assert old[:2]==[enabled is True]*2
-   if enabled is True:assert '启动时' in old[2]
+   assert p.locator('#stm_settings #stn_shell_activation').count()==0
+   if enabled is True:diagnosis('启动时')
    if enabled is False:
     p.evaluate('StarNavTools.setShellEnabled(new Event("click"))')
     assert p.evaluate('state()')==[False,False,'']
     for action,source in [("document.querySelector('#stn_shell_switch').click()","扩展设置"),("document.querySelector('#stm_shell_button').click()","魔法棒菜单"),("slash({},'shell')","斜杠命令"),("StarNavTools.setShellEnabled(true)","外部接口")]:
      p.evaluate(action)
-     on=p.evaluate('state()')
-     assert on[:2]==[True,True] and source in on[2],on
+     assert p.evaluate('state()')[:2]==[True,True]
      p.evaluate('StarNavTools.setShellEnabled(false)')
-     assert p.evaluate('state()')==[False,False,on[2]]
-    p.evaluate("StarNavTools.openGlobal('settings')")
+     assert p.evaluate('state()')[:2]==[False,False]
+     diagnosis(source)
     label=p.get_by_text('三栏界面',exact=True).locator('visible=true').first
     label.click(timeout=3800)
-    assert '星港常规设置' in p.evaluate('state()')[2]
-    print(host,'5 activation paths OK',flush=True)
+    diagnosis('星港常规设置')
+    print(host,'5 activation paths, collapsed diagnosis OK',flush=True)
    assert not errors,errors
    p.close()
   for before, accept, fail in [(False,False,False),(False,True,False),(True,True,False),(True,True,True)]:

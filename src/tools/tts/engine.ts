@@ -4,6 +4,7 @@
  * - 支持「仅读引号台词 / 全文朗读 / 旁白+对话分音色」三档实时切换、单卡专属音色自动跟随、群像多角色按名分音色；
  * - 内置 1 句前瞻预合成（Prefetch）与最近 18 段音频内存环状缓存，句间衔接零卡顿，重复回听零额外开销。
  */
+import { savedChatConfig } from '../../core/chatToolConfig';
 import { fetchDirectApi } from '../../core/tavernProxyAuth';
 import { signal } from '@preact/signals';
 import { isErroredOrRateLimitedFloorMessage, isStoryChatMessage } from '../../core/illust';
@@ -176,9 +177,9 @@ export function updateTtsConfig(
   }
   next.savedApiVoiceIds = [...saved].filter(id => [next.defaultCharVoiceId, next.narratorVoiceId, next.userVoiceId].includes(id));
   if (next.provider !== previous.provider) stopTtsPlayback();
-  s.tts = next;
+  s.tts = savedChatConfig(next, patch.enabled ?? s.tts?.enabled);
   if (!opts.fromAutoApply) {
-    writeLocalTtsMirror(next);
+    writeLocalTtsMirror(s.tts);
   }
   // 正在播放时实时响应音量变化
   if ('volume' in patch && sharedAudio) {

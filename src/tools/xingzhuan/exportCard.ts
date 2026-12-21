@@ -16,6 +16,7 @@ import {
   isPngBytes,
 } from '../../core/xingzhuan/pngCardCodec';
 import { saveFiles } from '../../st/saveFile';
+import { projectPocketCard } from '../../core/xingzhuan/packPocket';
 
 async function rasterizeImageBlobToPngBytes(blob: Blob): Promise<Uint8Array> {
   if (typeof document === 'undefined') {
@@ -80,9 +81,11 @@ export async function normalizeCoverBlobToPngBytes(coverBlob: Blob | null | unde
 export async function buildExportedCardPngFile(
   draft: XingZhuanDraft,
   coverBlob: Blob | null | undefined,
+  includePocket = true,
 ): Promise<File> {
   const pngBytes = await normalizeCoverBlobToPngBytes(coverBlob);
-  const ccv3Payload = projectDraftToCardJson(draft, { forceCcv3: true, touchTimestamp: true });
+  const project = includePocket ? projectPocketCard : projectDraftToCardJson;
+  const ccv3Payload = project(draft, { forceCcv3: true, touchTimestamp: true });
   const ccv2Payload = {
     ...ccv3Payload,
     spec: 'chara_card_v2',
@@ -95,7 +98,7 @@ export async function buildExportedCardPngFile(
 }
 
 export function buildExportedCardJsonFile(draft: XingZhuanDraft): File {
-  const payload = projectDraftToCardJson(draft);
+  const payload = projectPocketCard(draft);
   const safeName = sanitizeCardFileName(draft.meta.name || '未命名角色');
   const jsonText = `${JSON.stringify(payload, null, 2)}\n`;
   return new File([jsonText], `${safeName}.json`, { type: 'application/json' });

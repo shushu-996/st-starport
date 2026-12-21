@@ -74,7 +74,7 @@ import { CompassHost } from './shell/CompassHost';
 import { compass, dismissCompass, initCompass } from './shell/compassSettings';
 import { installStorePolicy } from './look/installStorePolicy';
 import { backCurrent, currentStack } from './ui/current/navigation';
-import { Shell, preloadHomeGallery, leaveShelfForLoadedChat, homeActive, navOpen, setNavOpen, initShellState, leaveShell, setShellEnabled, shellOn, shellActivation } from './shell/Shell';
+import { Shell, preloadHomeGallery, leaveShelfForLoadedChat, homeActive, navOpen, setNavOpen, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
 import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from './shell/nativeMode';
 import { installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
 import { readGlobalWorldNames, syncWorldInfoSelectElement } from './st/worldInfoGlobal';
@@ -393,13 +393,6 @@ function addSettingsDrawer(): boolean {
   const lookCb = bind('stn_look_switch', () => lookOn.value, (v) => { if (v) void useBuiltInLook(); else setLook(false); });
   lookOn.subscribe((v) => { lookCb.checked = v; });
   const shellCb = bind('stn_shell_switch', () => shellOn.value, (v) => setShellEnabled(v, '扩展设置'));
-  const lastActivation = document.createElement('small');
-  lastActivation.id = 'stn_shell_activation';
-  shellCb.closest('label')?.querySelector('.stn-check-text')?.append(lastActivation);
-  shellActivation.subscribe(source => {
-    lastActivation.hidden = !source;
-    lastActivation.textContent = source ? '本页最近开启三栏的来源 · ' + source : '';
-  });
   shellOn.subscribe((v) => { shellCb.checked = v; lookCb.closest('label')?.toggleAttribute('hidden', !v); });
   const nativeCb = bind('stn_native_drawers', () => nativeDrawersOn.value, (v) => setNativeDrawersEnabled(v));
   nativeDrawersOn.subscribe((v) => { nativeCb.checked = v; });
@@ -562,6 +555,10 @@ function installTauriTavernBackBridge(): void {
       const close = Array.from(document.querySelectorAll<HTMLElement>('.stm-rsp-modal-head > .stn-titlebar-x')).at(-1);
       if (close) { close.click(); return true; }
     }
+    // These overlays can be launched from an independent workbench. Close
+    // the visible child before popping the page or delegating to the host.
+    if (charFolderModalState.peek().open) { closeCharFolderManager(); return true; }
+    if (gachaOpen.peek()) { closeGacha(); return true; }
     if (compass.peek().enabled && dismissCompass()) return true;
     const menuBack = handleHubMenuBack(prev);
     if (menuBack !== undefined) return menuBack;
@@ -571,8 +568,6 @@ function installTauriTavernBackBridge(): void {
       // TRT 2.5.1 用原生欢迎页是否可见判断能否退出。书架隐藏了它，
       // 直接转交会反复触发关闭聊天。原生浮层仍交给宿主优先处理。
       if (nativeLayerOpen()) return typeof prev === 'function' && Boolean(prev());
-      if (charFolderModalState.peek().open) { closeCharFolderManager(); return true; }
-      if (gachaOpen.peek()) { closeGacha(); return true; }
       if (navOpen.peek()) { setNavOpen(false); return true; }
       if (panelOpen.peek()) {
         if (currentStack.peek().length) void backCurrent();
