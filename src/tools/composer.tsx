@@ -162,7 +162,7 @@ function Composer({ initial }: { initial: Tab }) {
   }
   const btn = 'stn-btn stn-btn-small';
   const showImage = settings().chatVisionQuickBtn !== false;
-  return <ApiDialog title="输入与快捷回复" onClose={close}
+  return <ApiDialog className="stn-composer-dialog" title="输入与快捷回复" onClose={close}
     headerAction={showImage && <button type="button" class="link" data-stn-action="text"
       onClick={() => { close(); openImagePicker(); }}>
       <i class="fa-solid fa-image" aria-hidden="true" /> 发图片

@@ -757,6 +757,11 @@
 }
 
 /* 自动更新全局确认弹窗 */
+body:not(.stn-shell) .stm-pw-modal-backdrop {
+  box-sizing: border-box;
+  width: 100dvw;
+  height: 100dvh;
+}
 .stm-pw-modal-backdrop {
   position: fixed;
   inset: 0;

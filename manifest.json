@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.7.16-test.425.js",
-  "css": "dist/style-3.7.16-test.425.css",
+  "js": "dist/entry-3.7.17-test.426.js",
+  "css": "dist/style-3.7.17-test.426.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.7.16-test.425",
+  "version": "3.7.17-test.426",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "关闭三栏时，悬浮罗盘使用独立轻量样式，减少打开和切换原生预设、用户设置等面板时的卡顿。"
+  "stn_whats_new": "三栏关闭时，楼层插图、星声播放条、划词、阅读和快捷回复等使用轻量样式。修复人设衣柜等弹窗关闭后仍让完整样式持续生效的问题。"
 }

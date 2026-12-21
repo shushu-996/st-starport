@@ -1089,7 +1089,7 @@ export function SelectionIllustDialog() {
       setMobileText({plan:next,text:raw});
       setDrafts(previous=>previous.map((item,idx)=>idx===activeIdx?next:item));
     };
-    return <IllustMobileSheet title="划线生词微调" onClose={handleClose}
+    return <IllustMobileSheet className="stm-selection-dialog" title="划线生词微调" onClose={handleClose}
       footer={<>
         <button class="sp-im-btn" type="button" onClick={handleClose}>取消</button>
         <button class="sp-im-btn primary" style={{flex:'0 1 auto',whiteSpace:'normal',height:'auto',minHeight:34}} type="button" disabled={loading||!drafts.length}

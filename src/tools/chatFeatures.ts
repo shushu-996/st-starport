@@ -10,9 +10,6 @@ export function chatToolEnabled(tool: 'illust' | 'tts', shell = shellActive.peek
   return s.tts?.enabled ?? (shell || s.tts?.autoPlay === true);
 }
 
-// Inline art is below #chat, outside the two panel roots.
-export const inlineArtVisible = signal(false);
-
 type ChatOption = 'autoImportWorld' | 'thinkFold';
 export const chatOptionRevision = signal(0);
 

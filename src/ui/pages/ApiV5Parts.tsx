@@ -6,12 +6,13 @@ import { TitleBar } from '../TitleBar';
 import { type ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 
-export function ApiDialog({ title, children, footer, onClose, busy = false, headerAction, studioSheet, problem }: {
+export function ApiDialog({ title, children, footer, onClose, busy = false, headerAction, studioSheet, problem, className }: {
+  className?: string;
   headerAction?: ComponentChildren; studioSheet?: boolean; problem?: string;
   title: string; children: ComponentChildren; footer?: ComponentChildren; onClose: () => void; busy?: boolean;
 }) {
   return (
-    <CardDialog viewport={studioSheet} className={`stm-api-v5-dialog${studioSheet ? ' sp-illustration-sheet' : ''}`}
+    <CardDialog viewport={studioSheet} className={`stm-api-v5-dialog${className ? ' ' + className : ''}${studioSheet ? ' sp-illustration-sheet' : ''}`}
       title={title} busy={busy} onClose={onClose}>
       <div class="stm-api-v5-dialog-inner">
         <TitleBar dialog title={title} disabled={busy} onClose={onClose}>{headerAction}</TitleBar>

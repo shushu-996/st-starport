@@ -1,4 +1,4 @@
-import { chatToolEnabled, inlineArtVisible } from '../chatFeatures';
+import { chatToolEnabled } from '../chatFeatures';
 import { shellActive } from '../../ui/views';
 import { naiUnconfirmedHint } from '../../core/naiTransport';
 import { VersionCompare } from '../../ui/VersionCompare';
@@ -1570,8 +1570,6 @@ function syncFloorsSoon(delay: number, id?: number): void {
     const c = ctx();
     const cfg = getIllustConfig();
     document.querySelectorAll(selector).forEach(el => syncSingleMessageDom(el, c, cfg));
-    inlineArtVisible.value = !shellActive.peek() && !!document.getElementById('chat')?.querySelector?.(
-      '.' + MOUNT_CLS + ', .' + STATUS_MOUNT_CLS);
   }, delay);
 }
 
@@ -1601,7 +1599,6 @@ export function installIllustChatIntegration(): void {
     if (chatArtEnabled === enabled) return;
     chatArtEnabled = enabled;
     if (enabled) { syncAllChatIllustrationsSoon(); return; }
-    inlineArtVisible.value = false;
     if (syncTimer) clearTimeout(syncTimer);
     syncTimer = null;
     dirtyFloors.clear();

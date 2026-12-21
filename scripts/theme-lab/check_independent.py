@@ -126,6 +126,8 @@ def check_basket(browser,host):
     p.locator('.stm-sel-pill-multi').click()
     p.wait_for_selector('.stm-multisel-bar')
     assert p.locator('.stm-para-queued').count()
+    expect(p.locator('.stm-multisel-bar')).to_be_in_viewport()
+    assert p.evaluate("document.querySelector('link[rel=stylesheet]').sheet.disabled")
     p.evaluate("StarNavTools.openStarPaint()")
     p.wait_for_selector('.stm-illust-top-bar')
     p.locator('.stm-illust-top-bar input[role=switch]').first.evaluate('e=>e.click()')

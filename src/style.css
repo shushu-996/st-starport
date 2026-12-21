@@ -11298,6 +11298,22 @@ input.st-pw-themed-search:focus-visible {
   }
 }
 
+/* Luker mobile can give fixed children a transformed, zero-height root.
+   Anchor native floating controls to the visible viewport instead of its bottom. */
+@supports (height: 100dvh) {
+  body:not(.stn-shell) .stm-multisel-bar,
+  body:not(.stn-shell) .stm-voice-player.is-floating {
+    left: 50dvw;
+    top: calc(100dvh - env(safe-area-inset-bottom, 0px) - var(--stm-float-gap, 74px));
+    bottom: auto;
+    transform: translate(-50%, -100%);
+  }
+  body:not(.stn-shell) .stm-voice-player.is-floating { --stm-float-gap: 84px; }
+  @media (max-width: 640px) {
+    body:not(.stn-shell) .stm-voice-player.is-floating { --stm-float-gap: 72px; }
+  }
+}
+
 /* 角色总表的窄屏清单与配置抽屉 */
 :is(.stn-sheet-body, .stn-body):has(> .stn-ct-mobile, > .stn-dock-global > .stn-ct-mobile) {
   padding: 0;
