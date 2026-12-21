@@ -12,7 +12,7 @@ export interface Recipe {
   imported?: boolean;
   artistString: string; positivePrompt: string; qualityPrompt: string; negativePrompt: string;
   modelShort: string; sourceChannel: string; vibeBundleUrl: string; samplePage: number; samplePages: number;
-  remixOf: number | null; remixTitle: string; contributorName: string;
+  remixOf: number | null; remixTitle: string; contributorQq: string; contributorName: string;
   votes: { likes: number; dislikes: number; mine: number };
 }
 

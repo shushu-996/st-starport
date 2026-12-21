@@ -666,6 +666,7 @@ export interface CardFaceLockPrefs {
 }
 
 export interface StnSettings {
+  geminiThinking?: import('../core/geminiThinking').ThinkingOptions;
   shellThemePair?: { native:string; shell:string };
   floatingQrReleased?: Pick<import('../tools/floatingTargets').Ball,'selector'|'label'|'displayName'|'icon'|'activation'>[];
   floatingQr?: import('../tools/floatingTargets').Ball[];

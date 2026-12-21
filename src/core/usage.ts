@@ -9,6 +9,7 @@ import { readCompatUsage } from './legacyCompat';
 
 /** 每条回复的用量。存在 message.extra.stn_usage，也写进这个回复版本的 swipe_info[i].extra。 */
 export interface ReplyUsage {
+  gemini?: import('./geminiThinking').ThinkingResult;
   model: string;
   /** 发送：usage.prompt_tokens */
   input: number;

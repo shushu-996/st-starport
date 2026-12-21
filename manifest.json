@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.7.10-test.417.js",
-  "css": "dist/style-3.7.10-test.417.css",
+  "js": "dist/entry-3.7.11-test.418.js",
+  "css": "dist/style-3.7.11-test.418.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.7.10-test.417",
+  "version": "3.7.11-test.418",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "减少进卡、本卡世界书、模型与 API、衣柜和分类操作的重复查询。柏宝绘聊天外貌只匹配当前角色，避免写入其他同名卡。"
+  "stn_whats_new": "同步星绘批量删除画风、星渊按发布者筛选、Gemini 思考调节和正文篇幅核对。保留测试主题、角色库查询优化和柏宝绘同名卡修复。"
 }

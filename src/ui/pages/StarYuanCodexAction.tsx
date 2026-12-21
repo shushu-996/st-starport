@@ -37,10 +37,11 @@ const shelves = [['home','首页'], ['recommended','推荐区'], ['discarded','�
 const models = [['','全版本'], ['V5','V5'], ['V4.5','V4.5'], ['V4','V4'], ['V3','V3']] as const;
 const sections = [['styles','画风图鉴'], ['prompts','提示词库'], ['plaintext','明文串库']] as const;
 const vibes = [['','全部配方'], ['pkg','带 Vibe 包'], ['pure','不含 Vibe']] as const;
-const defaults = { shelf: 'home', section: 'styles', vibe: '', model: '' };
+const defaults = { shelf: 'home', section: 'styles', vibe: '', model: '', contributor: '' };
 const initialFilter = { ...defaults, q: '', page: 1 };
 // 只在本次法典登录期间记住列表位置。详情与历史另开一层，原网格保留在下面。
 let lastView = { filter: initialFilter, top: 0 };
+const contributors = new Map<string, string>();
 
 function Catalog({ preset, close }: { preset?: StylePreset; close: () => void }) {
   const token = session.value;
@@ -81,7 +82,13 @@ function Catalog({ preset, close }: { preset?: StylePreset; close: () => void })
       try {
         const params = new URLSearchParams({ ...filter, page: String(filter.page), pageSize: '12' });
         const data = await (await request('/api/codex/list?' + params, undefined, signal)).json();
-        if (!signal.aborted) { setItems(data.items); setTotal(data.total); }
+        if (signal.aborted) return;
+        // 法典目录只列分区前 24 位，补上这次登录浏览过的其他发布者。
+        for (const { qq, name } of data.contributors) contributors.set(qq, name);
+        for (const { contributorQq: id, contributorName } of data.items) {
+          if (id && !contributors.has(id)) contributors.set(id, contributorName);
+        }
+        setItems(data.items); setTotal(data.total);
       } catch (e) {
         if (!signal.aborted) { setItems([]); setTotal(0); setListError((e as Error).message); }
       } finally {
@@ -116,6 +123,7 @@ function Catalog({ preset, close }: { preset?: StylePreset; close: () => void })
   function login() {
     void run(async () => {
       const data = await (await request('/api/auth/login', { qq: qq.trim(), password })).json();
+      contributors.clear();
       lastView = { filter: initialFilter, top: 0 };
       setPassword(''); session.value = data.token;
     });
@@ -165,12 +173,13 @@ function Catalog({ preset, close }: { preset?: StylePreset; close: () => void })
   };
   const back = () => { setDetail(undefined); setNotice(''); setError(''); };
   const summary = [
+    filter.contributor && '发布者 · ' + contributors.get(filter.contributor),
     filter.model,
     filter.shelf !== defaults.shelf && shelves.find(([v]) => v === filter.shelf)?.[1],
     filter.section !== defaults.section && sections.find(([v]) => v === filter.section)?.[1],
     filter.vibe && vibes.find(([v]) => v === filter.vibe)?.[1],
   ].filter(Boolean).join(' · ');
-  const logout = () => { session.value = ''; lastView = { filter: initialFilter, top: 0 }; };
+  const logout = () => { session.value = ''; contributors.clear(); lastView = { filter: initialFilter, top: 0 }; };
   const syncing = progress && progress.done === progress.total;
   const feedback = progress
     ? <TaskProgress label={syncing ? '正在同步导入记录' : stopping ? '本套完成后停止' : '导入画风'} {...progress} />
@@ -221,7 +230,7 @@ function Catalog({ preset, close }: { preset?: StylePreset; close: () => void })
       <div class="sp-im-row sc-search">
         <SearchBox value={filter.q} onSearch={q => change({ q })} placeholder="搜索画风、画师或帖子" disabled={busy} />
         <button type="button" class="sp-im-btn" aria-haspopup="dialog" disabled={busy}
-          onClick={() => setDraft({shelf:filter.shelf, section:filter.section, vibe:filter.vibe, model:filter.model})}>
+          onClick={() => setDraft({shelf:filter.shelf, section:filter.section, vibe:filter.vibe, model:filter.model, contributor:filter.contributor})}>
           <i class="fa-solid fa-sliders" aria-hidden="true" /> 筛选
         </button>
       </div>
@@ -254,12 +263,18 @@ function Catalog({ preset, close }: { preset?: StylePreset; close: () => void })
     footer={<>
       <button type="button" class="sp-im-btn" data-stn-intent="reset" onClick={() => setDraft(defaults)}>重置</button>
       <button type="button" class="sp-im-btn primary" onClick={() => {
-        if (draft.shelf !== filter.shelf || draft.section !== filter.section || draft.model !== filter.model || draft.vibe !== filter.vibe) change(draft);
+        if (draft.shelf !== filter.shelf || draft.section !== filter.section || draft.model !== filter.model ||
+          draft.vibe !== filter.vibe || draft.contributor !== filter.contributor) change(draft);
         setDraft(undefined);
       }}>应用筛选</button>
     </>}>
     <SegmentChoices label="模型版本" options={models} value={draft.model} onSelect={model => setDraft({...draft, model})} />
     <SegmentChoices label="口碑分区" options={shelves} value={draft.shelf} onSelect={shelf => setDraft({...draft, shelf})} />
+    <select class="text_pole" aria-label="发布者" data-stn-searchable="" value={draft.contributor}
+      onChange={e => setDraft({...draft, contributor:e.currentTarget.value})}>
+      <option value="">全部发布者</option>
+      {[...contributors].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    </select>
     <div class="sp-im-row">
       <select class="text_pole" aria-label="配方分类" value={draft.section} onChange={e => setDraft({...draft, section:e.currentTarget.value})}>
         {sections.map(([v,label]) => <option key={v} value={v}>{label}</option>)}

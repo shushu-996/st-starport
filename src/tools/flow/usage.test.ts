@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { installUsage } from './usage';
 import { installFlowCapture } from './capture';
+import { thinkingDefaults } from '../../core/geminiThinking';
 
 let enabled = true;
 const host = vi.hoisted(() => ({
@@ -8,7 +9,7 @@ const host = vi.hoisted(() => ({
   eventSource: { on: vi.fn() },
   eventTypes: new Proxy({} as Record<string,string>, {get: (_,k) => k}),
 }));
-vi.mock('../../st/st', () => ({ctx:()=>host, settings:()=>({showBird:false}), loaded:{}}));
+vi.mock('../../st/st', () => ({ctx:()=>host, settings:()=>({showBird:false,geminiThinking:{...thinkingDefaults,mode:'params'}}), loaded:{}}));
 vi.mock('../../st/perf', () => ({slow:vi.fn()}));
 vi.mock('../../look/paperCompanion', () => ({installPaperCompanion:vi.fn(),pet:null}));
 vi.mock('../../look/paperLayout', () => ({paperStats:{value:false}}));
@@ -40,6 +41,31 @@ afterEach(async()=>{
   await emit('CHAT_CHANGED');
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it('只处理同一主提示词一次，原版停用用量时仍可单独调档',async()=>{
+  for (const active of [false,true]) {
+    enabled=active;
+    const prompt=[{role:'user',content:'写信'}];
+    await emit('GENERATION_STARTED','normal',{},false);
+    await emit('CHAT_COMPLETION_PROMPT_READY',{chat:prompt});
+    await emit('GENERATE_AFTER_DATA',{prompt},false);
+    const params={type:'normal',chat_completion_source:'custom',model:'gemini-4-carbon'};
+    const side={...params,messages:structuredClone(prompt)};
+    await emit('CHAT_COMPLETION_SETTINGS_READY',side);
+    expect(side).not.toHaveProperty('reasoning_effort');
+    const main={...params,messages:prompt.slice()};
+    await emit('CHAT_COMPLETION_SETTINGS_READY',main);
+    expect(main).toHaveProperty('reasoning_effort','low');
+    const repeat={...params,messages:prompt};
+    await emit('CHAT_COMPLETION_SETTINGS_READY',repeat);
+    expect(repeat).not.toHaveProperty('reasoning_effort');
+    await send('normal');
+    host.chat.push({mes:'写信'});
+    await emit('MESSAGE_RECEIVED',host.chat.length-1,'normal');
+    if (active) expect(host.chat.at(-1).extra.stn_usage.gemini.length).toBe(2);
+    else expect(host.chat.at(-1).extra).toBeUndefined();
+  }
 });
 
 it('excludes pre-send recall even when ACU shares the chat endpoint after prompt assembly',async()=>{

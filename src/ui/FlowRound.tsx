@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
+import { thinkingModes } from '../core/geminiThinking';
 import type { Category } from '../core/attribute';
 import { cacheBreak, costRows, PART_OF, sentParts, type CacheBreak, type CostRow, type Part } from '../core/costSplit';
 import { floorsText, unsentFloors } from '../core/budget';
@@ -664,6 +665,7 @@ export function OutputSection({ cap }: { cap: Capture }) {
   if (!u || (!u.output && u.wait == null)) return head(<p class="stn-sec-note">写完后显示。</p>);
   if (!r) return head(null);
   const { out, think: thinkTokens } = r;
+  const g = u.gemini;
   const text = Math.max(0, out - thinkTokens);
   const limit = cap.budget?.reply || 0;
   // 条：按最大回复长度画，看得出写满了多少
@@ -684,6 +686,13 @@ export function OutputSection({ cap }: { cap: Capture }) {
         <span><i class="stn-swatch" style={{ background: C_WRITE }} />正文回复 <b>{val(text)}</b></span>
         {limit > out && <span><i class="stn-swatch free" />未使用 <b>{val(limit - out)}</b></span>}
       </div>
+      {g && <div class="stn-sec-note" style={{overflowWrap:'anywhere'}}>
+        <b>Gemini · {thinkingModes[g.mode]}</b> · {g.parameter}{g.reminder ? ' · 已加提示' : ''}<br/>
+        响应头 {g.headersMs==null?'—':sec(g.headersMs)} · 正文首字 {g.firstTextMs==null?'—':sec(g.firstTextMs)} · 思考 {u.reasoning==null?'未上报':fmtInt(u.reasoning)+' Token'}
+        {g.budget ? ' / 软目标 '+g.budget : ''}<br/>
+        {g.tag || '正文'} {g.length} 字{g.min ? ' · 目标 '+g.min : ''}{g.max ? ' · 上限 '+g.max : ''} · {u.stopped?'已停止':!g.complete?'标签缺失或未闭合':g.length<g.min?'篇幅不足':g.max && g.length>g.max?'超过上限':g.min||g.max?'达标':'已统计'}
+        {g.warning && <div>{g.warning}</div>}
+      </div>}
     </>,
   );
 }

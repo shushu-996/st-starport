@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
-import { settings, saveSettings, type StylePreset } from '../../st/st';
-import { illustTick } from '../../tools/illust/engine';
-import { matchStylePreset } from '../../core/illust';
+import { settings, saveSettings, toast, type StylePreset } from '../../st/st';
+import { deleteStylePresets, getIllustConfig, illustTick } from '../../tools/illust/engine';
+import { BUILTIN_STYLE_PRESETS, matchStylePreset } from '../../core/illust';
 import { moveStyles, proposeStyleGroups, sortStyles, styleMembership, styleModelChoices, styleModelVersion, styleOrders, type StyleGroup, type StyleOrder } from '../../core/styleLibrary';
 import type { StyleShortcuts } from '../../core/styleShortcuts';
 import { IllustMobileSheet } from '../IllustMobileSheet';
@@ -88,7 +88,7 @@ export function useStyleLibrary(source: StylePreset[], mobile: boolean, query: s
   return { shown, toolbar };
 }
 
-type Mode = 'move' | 'auto' | 'groups';
+type Mode = 'move' | 'auto' | 'groups' | 'remove';
 function Organizer({mobile, items, groups, active, onClose, onChange}: {
   mobile:boolean; items:StylePreset[]; groups:StyleGroup[]; active:string;
   onClose:()=>void; onChange:(next:StyleGroup[], group?:string)=>void;
@@ -104,8 +104,11 @@ function Organizer({mobile, items, groups, active, onClose, onChange}: {
   const membership = styleMembership(groups);
   const auto = mode === 'auto';
   const manage = mode === 'groups';
+  const remove = mode === 'remove';
   const proposals = auto ? proposeStyleGroups(items, groups) : new Map<string,string>();
-  const rows = items.filter(p => (!auto || proposals.has(p.id)) && matchStylePreset(p,query,membership.get(p.id)));
+  const rows = items.filter(p => (!remove || !BUILTIN_STYLE_PRESETS.some(b => b.id === p.id))
+    && (!auto || proposals.has(p.id)) && matchStylePreset(p,query,membership.get(p.id)));
+  const selected = remove ? items.filter(p => picked.has(p.id)) : [];
   const all = rows.length > 0 && rows.every(p=>picked.has(p.id));
   const changeMode = (next:Mode) => {
     setMode(next);
@@ -143,10 +146,10 @@ function Organizer({mobile, items, groups, active, onClose, onChange}: {
   const nameInput = <input class={input} aria-label="分组名称" placeholder="输入分组名称" value={draft}
     onInput={e=>setDraft(e.currentTarget.value)}/>;
   const body = <>
-    <div data-stn-part="segments" class={mobile ? 'sp-im-seg blue' : 'stn-tabs'} role="tablist" aria-label="整理方式">
-      {([['move','批量移动'],['auto','一键分组'],['groups','管理分组']] as const).map(([id,label])=>
+    <div data-stn-part="segments" class={mobile ? 'sp-im-seg blue' : 'stn-tabs'} role="tablist" aria-label="整理方式" style={{flexWrap:'wrap'}}>
+      {([['move','批量移动'],['auto','一键分组'],['groups','管理分组'],['remove','批量删除']] as const).map(([id,label])=>
         <button type="button" key={id} role="tab" aria-selected={mode===id} aria-pressed={mode===id}
-          class={mode===id?'active':''} onClick={()=>{if(mode!==id) changeMode(id);}}>{label}</button>)}
+          style={{flex:'1 1 40%'}} class={mode===id?'active':''} onClick={()=>{if(mode!==id) changeMode(id);}}>{label}</button>)}
     </div>
     {manage ? <>
       <p class={hint}>分组在各生图通道间共用，删除分组会将组内画风移回未分组。</p>
@@ -175,8 +178,12 @@ function Organizer({mobile, items, groups, active, onClose, onChange}: {
           <button type="button" class={btn} data-stn-intent="delete" onClick={()=>{setEditing(g.name);setDeleting(true);setDraft('');}}>删除</button>
         </div>)}
       </>}
+    </> : remove && deleting ? <>
+      <p role="alert">确认删除以下 {selected.length} 套画风？删除后无法撤销。Vibe 素材会保留。</p>
+      {picked.has(getIllustConfig().activeStyleId) && <p class={hint}>当前使用的画风也在其中，删除后会切换到本通道的默认画风。</p>}
+      <ul>{selected.map(p=><li key={p.id} style={{overflowWrap:'anywhere'}}>{p.name}</li>)}</ul>
     </> : <>
-      <p class={hint}>{auto ? '仅处理当前列表中未分组的画风。优先按首个标签、名称前缀和画风关键词归类，可取消勾选。' : '勾选当前列表中的画风，批量移入已有分组或新建分组。'}</p>
+      <p class={hint}>{remove ? '仅列出可删除的画风。全选包含全部搜索结果，换关键词后仍保留已选项。' : auto ? '仅处理当前列表中未分组的画风。优先按首个标签、名称前缀和画风关键词归类，可取消勾选。' : '勾选当前列表中的画风，批量移入已有分组或新建分组。'}</p>
       <div class={row}>
         <SearchField class={input} type="search" aria-label="搜索待整理画风" placeholder="搜索画风、标签…" value={query} onSearch={v=>{setQuery(v);setLimit(60);}}/>
         <button type="button" class={btn} disabled={!rows.length} onClick={()=>toggle(rows.map(p=>p.id),!all)}>{all?'取消全选':'全选当前'}</button>
@@ -191,7 +198,15 @@ function Organizer({mobile, items, groups, active, onClose, onChange}: {
     </>}
   </>;
   const done = <button type="button" class={primary} onClick={onClose}>完成</button>;
-  const footer = manage ? (mobile ? <div class="sp-im-row" style={{justifyContent:'flex-end'}}>{done}</div> : done) : <>
+  const footer = remove ? <>
+    <button type="button" class={btn} onClick={()=>deleting ? setDeleting(false) : onClose()}>{deleting?'返回选择':'取消'}</button>
+    <button type="button" class={btn} data-stn-intent="delete" disabled={!selected.length} onClick={()=>{
+      if (!deleting) { setDeleting(true); return; }
+      const count = deleteStylePresets(selected.map(p=>p.id));
+      onClose();
+      toast('success', `已删除 ${count} 套画风`);
+    }}>{deleting?'确认删除':`删除 (${selected.length})`}</button>
+  </> : manage ? (mobile ? <div class="sp-im-row" style={{justifyContent:'flex-end'}}>{done}</div> : done) : <>
     {!auto && (create ? <>{nameInput}<button type="button" class={btn} onClick={()=>{setTarget('');setDraft('');}}>返回</button></>
       : <GroupChoice mobile={mobile} label="移入分组" value={target} select={setTarget} options={[
         {value:'+',label:'新建并移入'}, {value:'-',label:'移回未分组'},

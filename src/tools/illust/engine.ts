@@ -1556,54 +1556,39 @@ export function deleteIllustProfile(profileId: string): void {
 }
 
 export function deleteStylePreset(id: string): void {
+  deleteStylePresets([id]);
+}
+
+export function deleteStylePresets(ids: Iterable<string>): number {
   const s = settings();
+  const removed = new Set(Array.from(ids).filter(id =>
+    Object.hasOwn(s.stylePresets, id) && !BUILTIN_STYLE_PRESETS.some(p => p.id === id)));
+  if (!removed.size) return 0;
+  const active = getIllustConfig().activeStyleId;
   const shortcuts = s.styleShortcuts;
   if (shortcuts) {
-    shortcuts.recent = shortcuts.recent.filter(x => x !== id);
-    for (const group of shortcuts.groups ?? []) group.ids = group.ids.filter(x => x !== id);
-    shortcuts.favorites = shortcuts.favorites.filter(x => x !== id);
+    shortcuts.recent = shortcuts.recent.filter(x => !removed.has(x));
+    for (const group of shortcuts.groups ?? []) group.ids = group.ids.filter(x => !removed.has(x));
+    shortcuts.favorites = shortcuts.favorites.filter(x => !removed.has(x));
   }
-  delete s.stylePresets[id];
-  reassignDeletedVibeStyles(new Set([id]));
-  markDeleted('stylePresets', id);
-  if (getIllustConfig().activeStyleId === id) {
-    updateIllustConfig({ activeStyleId: BUILTIN_STYLE_PRESETS[0].id });
+  for (const id of removed) {
+    delete s.stylePresets[id];
+    markDeleted('stylePresets', id);
+  }
+  reassignDeletedVibeStyles(removed);
+  if (removed.has(active)) {
+    updateIllustConfig({ activeStyleId: activeStylePreset().id });
   } else {
     saveSettings();
     illustTick.value++;
   }
+  return removed.size;
 }
 
 /** 一键按外部来源清空同步进来的画师串预设（如一键清掉智绘姬自带的测试串），并写入删除墓碑防止回弹 */
 export function clearStylePresetsBySource(targetSource: 'chatu8' | 'baibai'): number {
-  const s = settings();
-  const map = s.stylePresets ?? {};
-  const toRemove: string[] = [];
-  for (const [id, item] of Object.entries(map)) {
-    if (!item) continue;
-    if (resolveStylePresetSource(item) === targetSource) {
-      toRemove.push(id);
-    }
-  }
-  if (!toRemove.length) return 0;
-  const removedSet = new Set(toRemove);
-  for (const group of s.styleShortcuts?.groups ?? []) group.ids = group.ids.filter(id => !removedSet.has(id));
-  const activeId = getIllustConfig().activeStyleId;
-  let removedActive = false;
-  for (const id of toRemove) {
-    delete map[id];
-    markDeleted('stylePresets', id);
-    if (id === activeId) removedActive = true;
-  }
-  reassignDeletedVibeStyles(removedSet);
-  if (removedActive) {
-    const remain = visibleStylePresets();
-    updateIllustConfig({ activeStyleId: remain[0]?.id ?? BUILTIN_STYLE_PRESETS[0].id });
-  } else {
-    saveSettings();
-    illustTick.value++;
-  }
-  return toRemove.length;
+  return deleteStylePresets(Object.values(settings().stylePresets)
+    .filter(item => resolveStylePresetSource(item) === targetSource).map(item => item.id));
 }
 
 /** 某个外部插件来源（柏宝绘 / 智绘姬）当前在星港里留下的导入数据统计 */

@@ -1,5 +1,6 @@
 import { shellActive } from '../../ui/views';
 import { isBackgroundRequest } from './requestKind';
+import { tuneThinking, thinkingResult, type ThinkingPlan } from '../../core/geminiThinking';
 import { readingChat } from '../chatReading';
 import { updateStatusText } from '../../look/paperMotion';
 import { paperStats, paperProfile } from '../../look/paperLayout';
@@ -61,6 +62,8 @@ export function setBirdOn(v: boolean): void { settings().showBird = v; saveSetti
 
 interface Gen {
   clock: GenClock;
+  gemini?: ThinkingPlan;
+  headersMs?: number;
   /** 这一轮的正文请求已经认领了（后面的请求算插件在后台发的） */
   claimed: boolean;
   // 保留生成事件时间用于关联提示词，等待时间从正文请求发出起算。
@@ -230,6 +233,7 @@ function wrapFetch(active: () => boolean): void {
     if (main) {
       main.claimed = true;
       beginReply(main, t0);
+      if (main.gemini) void p.then(() => { main.headersMs = Date.now() - t0; }, () => { main.requestFailed = true; });
       if (pet) void p.then(r => { main.requestFailed = !r.ok; }, error => {
         const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
         main.requestFailed = !signal?.aborted && error?.name !== 'AbortError';
@@ -346,9 +350,14 @@ async function onReceived(id: unknown, type: unknown): Promise<void> {
     splitClock(g.preparing ? { ...g.clock, start: promptAt } : g.clock, end);
   // 这一轮抓到的提示词（信息流「这一轮」）：用量也挂到它上面，花费明细要用
   const cap = captures.value.find((c) => c.targetFloor === i && c.genType !== 'preview' && c.time.getTime() >= g.startedAt - 2000);
+  const gemini = g.gemini && {
+    ...thinkingResult(g.gemini, g.streamBody || String(m.mes ?? '')),
+    headersMs:g.headersMs, firstTextMs:g.clock.writeAt == null ? undefined : g.clock.writeAt - g.clock.start,
+  };
   const write = (u: ReplyUsage | null, side?: ReplyUsage['side']) => {
     // 重新生成时酒馆会把上一版的附加信息带过来：插件在后台花的从零记（用量晚到时留着这期间记下的）
     const rec: ReplyUsage = { ...(u ?? blankUsage()), ...split, ...(g.stopped ? { stopped: true } : {}), ...(side ? { side } : {}) };
+    if (gemini) rec.gemini = gemini;
     if (!rec.output) {
       const syncTok = Number(m.extra?.token_count) || 0;
       if (syncTok > 0) rec.output = syncTok;
@@ -807,6 +816,25 @@ export function installUsage(active = () => true, recallKeys: () => readonly str
     if (active()) onStart(type, params, dry);
     else { cur = null; stopTicker(); }
   });
+  // 宿主在组装参数时会过滤数组，但保留消息对象。只处理经过主聊天组装的同一份提示词。
+  // 原生界面关闭用量记录后仍能调档，不启动计时、读响应或分析整段历史。
+  if (et.GENERATE_AFTER_DATA && et.CHAT_COMPLETION_SETTINGS_READY) {
+    const prompts = new WeakSet<object>();
+    es.on(et.GENERATE_AFTER_DATA, (data:Any, dry:boolean) => {
+      const cfg = settings().geminiThinking;
+      const first = data.prompt?.[0];
+      if (!dry && cfg && cfg.mode !== 'off' && first && typeof first === 'object') prompts.add(first);
+    });
+    es.on(et.CHAT_COMPLETION_SETTINGS_READY, (data:Any) => {
+      if (!prompts.delete(data.messages?.[0])) return;
+      const cfg = settings().geminiThinking;
+      if (!cfg) return;
+      const plan = tuneThinking(data, cfg);
+      if (cur && plan && !cur.stopped && !cur.claimed && mainPromptAt >= cur.startedAt) {
+        cur.gemini = plan;
+      }
+    });
+  }
   es.on(et.STREAM_TOKEN_RECEIVED, onToken);
   // 插件在回复前先找 AI（后台生成），它结束时酒馆也发「生成结束」。这一轮的请求还没发出去，就不是这一轮结束了
   es.on(et.GENERATION_ENDED, () => { if (cur?.claimed) onEnd(); });
