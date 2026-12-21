@@ -1,6 +1,6 @@
 {
   "name": "st-starport",
-  "version": "3.7.14",
+  "version": "3.7.15",
   "private": true,
   "type": "module",
   "description": "Personal UI & workflow utility bundle.",

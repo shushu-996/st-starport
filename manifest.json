@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.7.14-test.422.js",
-  "css": "dist/style-3.7.14-test.422.css",
+  "js": "dist/entry-3.7.15-test.423.js",
+  "css": "dist/style-3.7.15-test.423.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.7.14-test.422",
+  "version": "3.7.15-test.423",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "同步上游 3.7.14 的本卡工坊、悬浮球、小手机和 Gemini 设置。修复原版界面下的人设切换、星绘、星声、纯享阅读、符号栏、思考折叠和 TRT 返回。三栏开启来源收在常规设置的界面诊断里。"
+  "stn_whats_new": "同步正式版 3.7.15，保留测试主题和 .422 通过验证的独立功能修复。三栏开启来源仍在常规设置的「界面诊断」内，默认折叠。"
 }
