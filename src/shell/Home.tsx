@@ -608,8 +608,13 @@ export function HomeGallery() {
   }), sort), [all, records, filter, q, sort, charFoldersTick.value]);
 
   // Limit DOM work only. Bulk actions below still use the full filtered set.
-  const visible = shown.slice(0, limit);
-  const hasMore = visible.length < shown.length;
+  // Give the first two screens of phone covers a paint before laying out
+  // the rest of the page. Restoring a scroll position needs every row now.
+  const [firstPaint, setFirstPaint] = useState(() =>
+    phone && startAtTop && view === 'grid' && window.innerWidth <= 600 && shown.length > 12);
+  useEffect(() => { if (firstPaint) setFirstPaint(false); }, [firstPaint]);
+  const visible = shown.slice(0, firstPaint ? 12 : limit);
+  const hasMore = !firstPaint && visible.length < shown.length;
 
   useEffect(() => {
     if (!hasMore || !moreRef.current || typeof IntersectionObserver === 'undefined') return;

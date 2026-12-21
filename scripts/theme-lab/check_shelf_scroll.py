@@ -9,6 +9,14 @@ PREPARE = """view => {
   c.getThumbnailUrl = (kind, name) => kind === 'avatar'
     ? '/thumbnail?type=avatar&file=' + encodeURIComponent(name) : thumb(kind, name);
   localStorage.setItem('stn-shell-char-view', view);
+  const initial = new MutationObserver(() => {
+    const cards = document.querySelectorAll('.stn-hcard');
+    if (!cards.length) return;
+    window.firstCount = cards.length;
+    window.firstCard = cards[0];
+    initial.disconnect();
+  });
+  initial.observe(document.body, { childList:true, subtree:true });
   window.manifestReads = 0;
   const originalFetch = window.fetch;
   window.fetch = (...args) => {
@@ -48,17 +56,25 @@ def check(browser, host, view, width=390):
     start(page)
     page.wait_for_function('sharpInView()')
     assert page.evaluate('manifestReads') == 0
+    assert page.evaluate('firstCount') == (12 if width == 390 and view == 'grid' else 60)
     assert page.locator('.stn-hcard').count() == 60
+    assert page.evaluate("firstCard === document.querySelector('.stn-hcard')")
     changes = page.evaluate(SCROLL)
     assert not changes, changes
     page.wait_for_function('sharpInView()')
     page.evaluate("""() => {
       const shelf = document.querySelector('.stn-home-gallery');
-      window.firstCard = shelf.querySelector('.stn-hcard');
       shelf.scrollTop = shelf.scrollHeight;
     }""")
     page.wait_for_function("document.querySelectorAll('.stn-hcard').length >= 120")
     assert page.evaluate("firstCard === document.querySelector('.stn-hcard')")
+    if view == 'grid' and width == 390:
+        page.evaluate("document.querySelector('.stn-home-gallery').scrollTop = 3700")
+        page.wait_for_function('sharpInView()')
+        page.evaluate("StarNavTools.setShellEnabled(false)")
+        page.wait_for_selector('.stn-home-gallery', state='detached')
+        page.evaluate("StarNavTools.setShellEnabled(true)")
+        page.wait_for_function("document.querySelector('.stn-home-gallery')?.scrollTop === 3700")
     assert not errors, errors
     print(host, view, width, 'stable rows, idle upgrade, paging OK')
     page.close()
