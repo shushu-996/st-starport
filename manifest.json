@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.405.js",
-  "css": "dist/style-3.6.0-test.405.css",
+  "js": "dist/entry-3.6.0-test.406.js",
+  "css": "dist/style-3.6.0-test.406.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.405",
+  "version": "3.6.0-test.406",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "换模型时可选「使用并保存」，切回 API 时恢复保存的模型。「存当前」支持更新原连接的模型，也可另存副本。"
+  "stn_whats_new": "星港会分别记住每条 API 连接上次选用的模型，切回时自动恢复。点重连旁的「⋯」可保存为默认模型、编辑连接或另存副本。"
 }

@@ -9,6 +9,7 @@
  * 项的键：preset（预设名）/ model / w:书名（开 / 关）/ r:正则 id（开 / 关）。
  * 美化（cardLook.ts 自己换、自己换回）和人设（酒馆自己的「连接到角色」）不走这里。
  */
+import { connectionForModelPick, rememberConnectionModel } from '../studio/apiVault';
 import { afterSwitches } from './switchQueue';
 import { APP_NAME, charaFileName, ctx, currentCharacter, loaded, reloadChatSafe, saveSettings, settings, toast, type Any, type Baseline, type EnvProfile } from '../../st/st';
 import { readGlobalWorldNames, setStGlobalWorldBook } from '../../st/worldInfoGlobal';
@@ -481,7 +482,11 @@ export async function migratePresetModels(): Promise<void> {
  * 否则马上换。
  */
 export async function setGlobalModel(m: ModelChoice): Promise<void> {
-  return afterSwitches(() => applyGlobalModel(m));
+  const entry = connectionForModelPick(m.source);
+  return afterSwitches(async () => {
+    await applyGlobalModel(m);
+    if (entry && sameModel(globalValue('model') as ModelChoice | null, m)) rememberConnectionModel(entry, m.model);
+  });
 }
 
 async function applyGlobalModel(m: ModelChoice): Promise<void> {

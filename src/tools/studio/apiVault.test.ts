@@ -1008,3 +1008,62 @@ describe('API 连接的模型保存与切换', () => {
     expect(cm.profiles[0]).toEqual(current);
   });
 });
+
+describe('星港按连接记住最后一次主动选用的模型', () => {
+  it.each([false, true])('同地址连接分别记忆，重载后仍生效，保留酒馆默认值 managed=%s', async managed => {
+    const c = dependency.context;
+    const cm = c.extensionSettings.connectionManager;
+    const other = { ...current, id: 'other', name: 'Other', model: 'default-B' };
+    cm.profiles.push(other);
+    if (managed) {
+      mockSecretApi();
+      c.extensionSettings.starmap_api_connections_v5 = {profiles:{main:{managed},other:{managed}},legacyIds:{}};
+    }
+    c.SlashCommandParser = {commands:{profile:{callback: (_: unknown, name: string) => {
+      const target = cm.profiles.find((p: any) => p.name === name);
+      cm.selectedProfile = target.id;
+      c.chatCompletionSettings.custom_model = target.model;
+      return name;
+    }}}};
+    const v = await import('./apiVault');
+    const a = v.connectionForModelPick('custom')!;
+    expect(a.nativeProfileId).toBe('main');
+    v.rememberConnectionModel(a, 'last-A');
+    await v.ensureApiVaultLoaded();
+    expect(await v.switchNativeProfile('other')).toBe(true);
+    expect(c.chatCompletionSettings.custom_model).toBe('default-B');
+    v.rememberConnectionModel(a, 'late-result');
+    v.rememberConnectionModel(v.getActiveApiEntry()!, 'last-B');
+    expect(cm.profiles[0]).toEqual(current);
+    expect(other.model).toBe('default-B');
+    expect(c.saveSettings).not.toHaveBeenCalled();
+    vi.resetModules();
+    const fresh = await import('./apiVault');
+    await fresh.ensureApiVaultLoaded();
+    for (const [id, model] of [['main', 'last-A'], ['other', 'last-B']]) {
+      expect(await fresh.switchNativeProfile(id)).toBe(true);
+      expect(c.chatCompletionSettings.custom_model).toBe(model);
+    }
+    fresh.rememberConnectionModel(fresh.getActiveApiEntry()!, 'default-B');
+    expect(fresh.connectionModel(fresh.getActiveApiEntry()!)).toBe('default-B');
+  });
+
+  it('编辑默认模型或更换地址会使旧选择失效，保存失败则保留选择', async () => {
+    const c = dependency.context;
+    const v = await import('./apiVault');
+    await v.ensureApiVaultLoaded();
+    const a = v.getActiveApiEntry()!;
+    v.rememberConnectionModel(a, 'remembered');
+    c.saveSettings.mockResolvedValueOnce(false);
+    await expect(v.saveConnectionModel(a, 'remembered')).rejects.toThrow();
+    expect(v.connectionModel(a)).toBe('remembered');
+    expect(v.connectionModel({...a,url:'https://elsewhere.invalid'})).toBe(current.model);
+    expect(v.connectionModel({...a,secretId:'another'})).toBe(current.model);
+    const edited = await v.saveApiVaultEntry({...a,model:'new-default'});
+    expect(v.connectionModel(edited)).toBe('new-default');
+    v.rememberConnectionModel(edited, 'new-choice');
+    await v.saveConnectionModel(edited, 'new-choice');
+    expect(c.extensionSettings.starmap_api_connections_v5.profiles.main.lastChoice).toBeUndefined();
+    expect(v.getActiveApiEntry()?.model).toBe('new-choice');
+  });
+});

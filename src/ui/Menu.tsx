@@ -75,14 +75,14 @@ export interface MoreItem { intent?: CommandIntent; icon: string; text: string; 
  * 按钮常在会横向滚动、会裁切的容器里（表格、列表），所以电脑上用 fixed 坐标贴着按钮，下面放不下就往上弹。
  * 传了 children 就用它当按钮（比如表格里点角色的头像和名字打开），鼠标移上去显示 title 全文。
  */
-export function MoreMenu({ title, img, items, children }: { title: string; img?: string; items: MoreItem[]; children?: ComponentChildren }) {
+export function MoreMenu({ title, img, items, children, anchored = false, disabled = false }: { anchored?: boolean; disabled?: boolean; title: string; img?: string; items: MoreItem[]; children?: ComponentChildren }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<Record<string, string | number> | undefined>();
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const toggle = () => {
     const b = ref.current?.getBoundingClientRect();
-    if (b) {
+    if (b && !anchored) {
       const up = window.innerHeight - b.bottom < 40 + items.length * 36;
       // ⋯ 在一行最右边：菜单右边和按钮对齐往左弹；用别的内容当按钮（在一行最左边）：左边对齐往右弹
       const x: Record<string, string> = children ? { left: `${b.left}px`, right: 'auto' } : { right: `${window.innerWidth - b.right}px` };
@@ -93,7 +93,7 @@ export function MoreMenu({ title, img, items, children }: { title: string; img?:
   // 全局工具箱的窗口带 transform，fixed 是相对窗口算的：量一下实际位置，差多少挪多少；窄右栏内再做左右边界夹紧避免溢出
   useLayoutEffect(() => {
     const m = menuRef.current; const b = ref.current?.getBoundingClientRect();
-    if (!open || !m || !b || isPhone()) return;
+    if (!open || !m || !b || anchored || isPhone()) return;
     let r = m.getBoundingClientRect();
     const up = m.style.bottom && m.style.bottom !== 'auto';
     const dy = up ? (b.top - 4) - r.bottom : (b.bottom + 4) - r.top;
@@ -115,7 +115,8 @@ export function MoreMenu({ title, img, items, children }: { title: string; img?:
     }
   }, [open]);
   useEffect(() => {
-    if (!open) return;
+    if (disabled && open) setOpen(false);
+    if (!open || disabled) return;
     const scroll = (e: Event) => { if (!menuRef.current?.contains(e.target as Node)) setOpen(false); };
     window.addEventListener('scroll', scroll, true);
     const away = (e: PointerEvent) => { const t = e.target as Node; if (!ref.current?.contains(t) && !menuRef.current?.contains(t)) setOpen(false); };
@@ -123,15 +124,15 @@ export function MoreMenu({ title, img, items, children }: { title: string; img?:
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', esc, true);
     return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc, true); window.removeEventListener('scroll', scroll, true); };
-  }, [open]);
+  }, [open, disabled]);
   return (
     <div class="stn-more" ref={ref}>
       <button data-stn-part="icon" data-stn-action={children == null || typeof children === 'string' ? 'tool' : undefined}
-        type="button" class={children ? 'stn-more-trigger' : 'stn-iconbtn stn-more-btn'} aria-haspopup="menu" aria-expanded={open} title={children ? title : `「${title}」的更多操作`} aria-label={`「${title}」的更多操作`} onClick={(e) => { e.stopPropagation(); toggle(); }}>
+        type="button" disabled={disabled} class={children ? 'stn-more-trigger' : 'stn-iconbtn stn-more-btn'} aria-haspopup="menu" aria-expanded={open} title={children ? title : `「${title}」的更多操作`} aria-label={`「${title}」的更多操作`} onClick={(e) => { e.stopPropagation(); toggle(); }}>
         {children ?? <i class="fa-solid fa-ellipsis" />}
       </button>
-      {open && (
-        <Menu title={title} img={img} cls="stn-more-menu" menuRef={menuRef} style={pos} onClose={() => setOpen(false)}>
+      {open && !disabled && (
+        <Menu title={title} img={img} anchor={anchored ? ref : undefined} cls={anchored ? '' : 'stn-more-menu'} menuRef={menuRef} style={pos} onClose={() => setOpen(false)}>
           {items.map((it) => (
             <button data-stn-part="menu-item" data-stn-intent={it.intent} data-stn-action={it.danger ? 'danger' : undefined} key={it.text} type="button" role="menuitem" class={it.danger ? 'danger' : ''} onClick={() => { setOpen(false); it.onClick(); }}><i class={`fa-solid ${it.icon} fa-fw`} /> {it.text}</button>
           ))}

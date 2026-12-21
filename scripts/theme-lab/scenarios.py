@@ -10,7 +10,7 @@ MEMORY = ('mem-empty mem-start mem-people mem-find mem-knowing mem-tree mem-jump
           'mem-manage mem-dream mem-exclude mem-config mem-model mem-advanced mem-prompts mem-filter '
           'mem-position mem-preview mem-inject mem-recall mem-guide mem-wizard mem-placement mem-dock '
           'mem-save-as mem-budget mem-clock mem-algorithm mem-repair mem-search').split()
-STUDIO={'api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models','api-mvu':'models','thought':'looks','thought-library':'looks','thought-select':'looks',
+STUDIO={'api-remember':'models','api-same':'models','api-current':'models','api-pick':'models','api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models','api-mvu':'models','thought':'looks','thought-library':'looks','thought-select':'looks',
         'voice-system':'voice','voice-model':'voice','paint-library':'illust','paint-model':'illust','voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
         'font-library':'looks','typography':'looks','custom-css':'looks','theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex','regex-presets':'regex','regex-cards':'regex'}
 WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'worlds','world-select':'worlds'}
@@ -153,6 +153,42 @@ def studio_scene(tab,page):
                 tab.locator('.stm-ft-library').evaluate("e=>e.scrollIntoView({block:'start'})")
         if page=='thought-select':
             tab.locator('select[aria-label=搭配头像]').click()
+    elif page in ('api-current', 'api-same'):
+        if page=='api-same':
+            tab.evaluate("SillyTavern.getContext().chatCompletionSettings.openai_model='示例模型 1'")
+            tab.get_by_role('tab',name='模型绑定',exact=True).click()
+            tab.get_by_role('tab',name='API 连接',exact=True).click()
+        tab.locator('.stm-api-v5-live [aria-haspopup=menu]').click()
+        menu=tab.locator('[role=menu]').filter(has_text='另存副本').last
+        menu.wait_for()
+        assert menu.get_by_text('保存为默认模型',exact=True).count()==int(page=='api-current')
+        assert menu.locator('button.primary').count()==0
+    elif page=='api-remember':
+        tab.evaluate("""()=>{
+          const c=SillyTavern.getContext(), cm=c.extensionSettings.connectionManager;
+          const select=document.createElement('select');
+          select.id='model_openai_select';select.hidden=true;document.body.append(select);
+          c.SlashCommandParser={commands:{profile:{callback:(_,name)=>{
+            const p=cm.profiles.find(x=>x.name===name);
+            cm.selectedProfile=p.id;c.chatCompletionSettings.openai_model=p.model;
+            return name;
+          }}}};
+        }""")
+        tab.locator('.stm-api-v5-model-line').first.click()
+        picker=tab.locator('.stm-api-v5-dialog')
+        picker.locator('input').first.fill('google/gemini-4-carbon')
+        picker.get_by_text('使用模型',exact=True).click()
+        picker.wait_for(state='hidden')
+        rows=tab.locator('.stm-api-v5-row-button')
+        rows.nth(1).click()
+        tab.locator('.stm-api-v5-model-line b').get_by_text('示例模型 2',exact=True).wait_for()
+        rows.first.click()
+        tab.locator('.stm-api-v5-model-line b').get_by_text('google/gemini-4-carbon',exact=True).wait_for()
+        assert tab.evaluate("SillyTavern.getContext().extensionSettings.connectionManager.profiles[0].model")=='示例模型 1'
+        tab.locator('.stm-api-v5-live [aria-haspopup=menu]').click()
+        tab.get_by_role('menuitem',name='保存为默认模型').wait_for()
+    elif page=='api-pick':
+        tab.locator('.stm-api-v5-model-line').first.click()
     elif page in ('api-menu','api-edit'):
         tab.locator('.stm-api-v5-row .stm-api-v5-icon-button').first.click()
         if page=='api-edit':

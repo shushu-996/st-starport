@@ -213,6 +213,11 @@ html[data-stn-template=paper][data-stn-controls=shared]:is(html,#stn-shell-root)
    box-shadow:var(--stn-ui-shadow,none)!important;text-shadow:none!important;
    &:is([data-stn-part=menu]){
      background:var(--stn-ui-menu,var(--page-paper))!important;
+     /* Floating actions need a visible edge even when the theme leaves cards unframed. */
+     &.stn-action-pop{
+       outline:var(--stn-ui-menu-outline,1px solid var(--page-rule));
+       outline-offset:-1px;
+     }
      &:is(.st-ps-flat-popover,.stn-float-menu,.stm-overflow-menu,.st-pw-action-menu-items,.stn-ct-pop){
        border:1px solid var(--page-rule)!important
      }
