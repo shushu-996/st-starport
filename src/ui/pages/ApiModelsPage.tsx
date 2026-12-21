@@ -5,7 +5,7 @@ import { ctx, settings, toast, type Any } from '../../st/st';
 import { archiveVersion, presetNames, thumbnailUrl } from '../../tools/cards/cards';
 import { globalValue, heldByCard, presetModel, setCardItem, setGlobalModel, setPresetModel } from '../../tools/env/setup';
 import { stModelList, currentModel, modelsApply, presetBindsConnection, sameModel, withoutModelGuard, type ModelChoice } from '../../tools/model';
-import { apiLiveTick, apiModelHistory, ensureApiVaultLoaded, getActiveApiEntry, getLiveApiState, probeChatConfiguration } from '../../tools/studio/apiVault';
+import { apiLiveTick, apiModelHistory, ensureApiVaultLoaded, getActiveApiEntry, getLiveApiState, matchesLiveConnection, saveConnectionModel, probeChatConfiguration, type ApiVaultEntry } from '../../tools/studio/apiVault';
 import { getApiSourceMeta, getAvailableApiSources } from '../../tools/studio/apiSources';
 import { MvuApiConfigCard } from '../MvuApiConfigCard';
 import { openNativeDrawerFromSheet } from '../../shell/drawers';
@@ -27,13 +27,13 @@ const TABS: { key: ModelsTab; label: string }[] = [
 ];
 
 function ModelPicker({ target, onClose, onUse, saving }: {
-  target: ModelTarget; onClose: () => void; onUse: (model: ModelChoice | null) => void; saving: boolean;
+  target: ModelTarget; onClose: () => void; onUse: (model: ModelChoice | null, connection?: ApiVaultEntry) => void; saving: boolean;
 }) {
   const current = getLiveApiState();
   const active = getActiveApiEntry();
   const sources = getAvailableApiSources('cc');
   const [source, setSource] = useState(target.kind === 'global' ? current.source : target.model?.source || current.source);
-  const [selected, setSelected] = useState(target.model?.source === source ? target.model.model : target.kind === 'global' ? current.model : '');
+  const [selected, setSelected] = useState(target.model?.source === source ? target.model.model : target.kind === 'global' && heldByCard('model') === null ? current.model : '');
   const [query, setQuery] = useState('');
   const live = source === current.source ? current : getLiveApiState(source);
   const [models, setModels] = useState(() => apiModelHistory(live, true).ids);
@@ -86,6 +86,7 @@ function ModelPicker({ target, onClose, onUse, saving }: {
     }
   }
 
+  const connection = target.kind === 'global' && active && matchesLiveConnection(active, current) ? active : undefined;
   function useModel() {
     if (!model || !source) return;
     onUse({ source, model });
@@ -99,12 +100,15 @@ function ModelPicker({ target, onClose, onUse, saving }: {
       <button type="button" disabled={!model || Boolean(busy) || saving} onClick={() => void probe('test')}>
         {busy === 'test' ? '测试中…' : '测试连通'}
       </button>
-      <button type="button" class="primary" disabled={!model || Boolean(busy) || saving} onClick={useModel}>
-        {saving ? '应用中…' : '使用模型'}
+      <button type="button" class={connection ? '' : 'primary'} disabled={!model || Boolean(busy) || saving} onClick={useModel}>
+        {connection ? '仅使用' : '使用模型'}
       </button>
+      {connection && <button type="button" data-stn-intent="save" class="primary" disabled={!model || Boolean(busy) || saving}
+        onClick={() => onUse({ source, model }, connection)}>使用并保存</button>}
     </>}>
     <div class="stm-api-v5-model-picker">
       <p class="stm-api-v5-muted">{[live.meta.label, live.url.replace(/^https?:\/\//, '')].filter(Boolean).join(' · ')}</p>
+      {connection && <small>「使用并保存」会更新「{connection.name}」的模型，下次切回时生效。仅使用不会改动连接库。</small>}
       {target.kind !== 'global' && <label class="stm-api-v5-field">服务来源
         <select value={source} disabled={Boolean(busy) || saving} onChange={(event) => {
           const next = event.currentTarget.value;
@@ -155,7 +159,8 @@ export function ApiModelsPage() {
   const [saving, setSaving] = useState(false);
   useEffect(() => { void ensureApiVaultLoaded(); }, []);
   const enabled = modelsApply();
-  const globalModel = enabled ? (globalValue('model') as ModelChoice | null) ?? currentModel() : null;
+  const globalModel = enabled ? (globalValue('model') as ModelChoice | null)
+    ?? (heldByCard('model') === null ? currentModel() : null) : null;
   const cards: Extract<ModelTarget, { kind: 'card' }>[] = (ctx().characters ?? []).flatMap((character: Any) => {
     const model = settings().profiles[character.avatar]?.model;
     return model ? [{ kind: 'card', name: String(character.name), avatar: String(character.avatar), model }] : [];
@@ -168,7 +173,7 @@ export function ApiModelsPage() {
   const active = getActiveApiEntry();
   const globalTarget = () => setTarget({ kind: 'global', model: globalModel, name: '全局模型' });
 
-  async function assign(next: ModelTarget, model: ModelChoice | null) {
+  async function assign(next: ModelTarget, model: ModelChoice | null, connection?: ApiVaultEntry) {
     if (saving) return;
     setSaving(true);
     try {
@@ -177,7 +182,13 @@ export function ApiModelsPage() {
         if (next.kind === 'card') await setCardItem(next.avatar, next.name, 'model', model);
         if (next.kind === 'global' && model) {
           await setGlobalModel(model);
-          return sameModel(globalValue('model') as ModelChoice | null, model);
+          if (!sameModel(globalValue('model') as ModelChoice | null, model)) return false;
+          if (connection) {
+            try { await saveConnectionModel(connection, model.model); }
+            catch (error) { throw new Error('已使用模型，但未能更新连接。' + (error as Error).message); }
+            toast('success', `已更新「${connection.name}」的模型`);
+          }
+          return true;
         }
         return true;
       });
@@ -238,6 +249,6 @@ export function ApiModelsPage() {
     {tab === 'mvu' && <MvuApiConfigCard />}
     {target && <ModelPicker key={JSON.stringify([target.kind, target.name, active?.id, active?.secretId, live.source, live.url,
       live.vertexAuth, live.vertexRegion, live.azureDeployment, live.azureApiVersion, live.workersAccountId])} target={target} saving={saving} onClose={() => setTarget(null)}
-      onUse={(model) => void assign(target, model)} />}
+      onUse={(model, connection) => void assign(target, model, connection)} />}
   </div>;
 }

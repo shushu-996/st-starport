@@ -8,7 +8,7 @@ import { apiAddressLabel, scanPluginApis, type ScannedApi } from '../../tools/st
 import {
   apiLiveTick, apiVaultEntries, applyApiVaultEntry, auxiliaryApiEntries, deleteApiVaultEntries, listNaiConnections,
   canApplyApiEntryWithoutKey, ensureApiVaultLoaded, getActiveApiEntry, getApiDeletionBlocks, getApiDeletionSnapshotWarnings, getApiLibrarySort, getApiSourceMeta, getLiveApiSecretId, getLiveApiState, readApiEntryKey,
-  inferApiGroup, isLukerApiHost, legacyApiEntries, migrateLegacyApiEntries, reconnectLiveApi, saveApiVaultEntry, setApiLibrarySort,
+  connectionModelToSave, matchesLiveConnection, saveConnectionModel, inferApiGroup, isLukerApiHost, legacyApiEntries, migrateLegacyApiEntries, reconnectLiveApi, saveApiVaultEntry, setApiLibrarySort,
   type ApiLibrarySort, type ApiMode, type ApiVaultEntry,
 } from '../../tools/studio/apiVault';
 import { openNativeDrawerFromSheet } from '../../shell/drawers';
@@ -23,7 +23,7 @@ const PAGE_SIZE = 12;
 
 type Dialog =
   | { type: 'edit'; entry?: Partial<ApiVaultEntry> }
-  | { type: 'more' | 'mvu' | 'key'; entry: ApiVaultEntry }
+  | { type: 'more' | 'mvu' | 'key' | 'saveCurrent'; entry: ApiVaultEntry }
   | { type: 'delete'; ids: string[] }
   | { type: 'scan'; items: ScannedApi[] }
   | { type: 'legacy' };
@@ -142,12 +142,18 @@ export function ApiVaultSection(props: VaultProps) {
     }
   }
 
-  function saveCurrent() {
+  const currentModel = connectionModelToSave(live, hold !== null, libraryOnly ? null : props.globalModel);
+
+  function saveCopy() {
     void run(async () => {
       const secretId = await getLiveApiSecretId(live.source);
+      const now = getLiveApiState();
+      if (now.source !== live.source || now.url !== live.url || active?.id !== getActiveApiEntry()?.id) {
+        throw new Error('当前连接已变化，请重新保存。');
+      }
       setDialog({ type: 'edit', entry: {
         name: active ? `${active.name} (副本)` : `${live.meta.short} · ${live.model || '当前接口'}`,
-        source: live.source, model: live.model, url: live.url,
+        source: live.source, model: currentModel, url: live.url,
         group: active?.group || inferApiGroup(live.source, live.model, ''),
         secretId, vertexAuth: live.vertexAuth, vertexRegion: live.vertexRegion,
         apiKey: live.apiKey, azureDeployment: live.azureDeployment, azureApiVersion: live.azureApiVersion, workersAccountId: live.workersAccountId,
@@ -186,7 +192,7 @@ export function ApiVaultSection(props: VaultProps) {
           <button data-stn-intent="connect" type="button" disabled={!chatEnabled || busy || reconnecting} onClick={() => void reconnect()}>
             {reconnecting ? '连接中…' : '↻ 重连'}
           </button>
-          <button data-stn-intent="save" type="button" disabled={!chatEnabled || busy} onClick={saveCurrent}>存当前</button>
+          <button data-stn-intent="save" type="button" disabled={!chatEnabled || busy} onClick={() => active ? setDialog({ type: 'saveCurrent', entry: active }) : saveCopy()}>存当前</button>
         </div>
       </div>
       {connectionResult && <p class={`stm-api-v5-feedback ${connectionResult.error ? 'is-error' : 'is-success'}`}
@@ -277,6 +283,23 @@ export function ApiVaultSection(props: VaultProps) {
         <button data-stn-intent="delete" type="button" class="danger" onClick={() => setDialog({ type: 'delete', ids: selected })}>删除</button>
       </div>
     </div>}
+    {dialog?.type === 'saveCurrent' && <ApiDialog title={`保存到「${dialog.entry.name}」`} onClose={close} busy={busy}>
+      <div class="stm-api-v5-menu" data-stn-part="options">
+        {matchesLiveConnection(dialog.entry, live) && currentModel ? <>
+          <p>原模型：{dialog.entry.model || '未指定'}<br />{hold !== null ? '全局模型' : '当前模型'}：{currentModel}</p>
+          <button type="button" data-stn-intent="save" class="primary" disabled={busy} onClick={() => void run(async () => {
+            await saveConnectionModel(dialog.entry, currentModel);
+            toast('success', `已更新「${dialog.entry.name}」的模型`);
+            close();
+          })}>更新当前连接的模型</button>
+          <small>保留原地址和密钥，切回这条连接时使用保存的模型。</small>
+        </> : <p>当前接口与已保存的连接不一致，或模型为空。可编辑原连接或另存副本。</p>}
+        <button type="button" data-stn-part="menu-item" disabled={busy}
+          onClick={() => setDialog({ type: 'edit', entry: dialog.entry })}>编辑原连接</button>
+        <button type="button" data-stn-part="menu-item" data-stn-intent="save" disabled={busy} onClick={saveCopy}>另存副本</button>
+      </div>
+      {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
+    </ApiDialog>}
     {dialog?.type === 'edit' && <ApiV5Editor initial={dialog.entry} mode={mode} onClose={close}
       purpose={libraryOnly === 'cc' ? 'director' : undefined}
       onStored={libraryOnly ? props.onStored : undefined} />}

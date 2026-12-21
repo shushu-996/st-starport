@@ -622,7 +622,7 @@ async function nativeWriteTarget(mode: ApiMode, source: string) {
   list(); // Check before sending an explicitly supplied key to the host.
   function verify(entry: NativeProfile, profiles = list()) {
     const item = profiles.find(p => p.id === entry.id);
-    if (!item || item.name !== entry.name || item.mode !== mode || item.model !== entry.model ||
+    if (!item || item.name !== entry.name || resolveMode(item) !== mode || item.model !== entry.model ||
         resolveSource(item, mode) !== source || profileUrl(item, source, mode) !== profileUrl(entry, source, mode) ||
         item['secret-id'] !== entry['secret-id']) {
       throw new Error('酒馆原生连接库未读到这条配置，请检查连接管理器。');
@@ -650,6 +650,58 @@ async function nativeWriteTarget(mode: ApiMode, source: string) {
     }
   }
   return { cm, verify, persist };
+}
+
+/** A model choice must never rewrite the connection's credentials or convert a native profile to a managed one. */
+export function matchesLiveConnection(entry: ApiVaultEntry, live = getLiveApiState()): boolean {
+  return Boolean(entry.nativeProfileId && entry.nativeProfileId === manager()?.selectedProfile
+    && entry.source === live.source && modelEndpoint(entry.url) === modelEndpoint(live.url)
+    && metadata()?.detachedLiveList?.profileId !== entry.nativeProfileId);
+}
+
+/** A card override is temporary. Only the underlying global model belongs to the connection. */
+export function connectionModelToSave(live: { source: string; model: string }, held: boolean,
+  globalModel: { source: string; model: string } | null): string {
+  if (!held) return live.model;
+  return globalModel?.source === live.source ? globalModel.model : '';
+}
+
+export function saveConnectionModel(entry: ApiVaultEntry, value: string): Promise<void> {
+  return serializeMutation(async () => {
+    const model = value.trim();
+    if (!model || model.length > 512 || /[\r\n]/.test(model) || looksLikeServiceAccount(model) || model === entry.apiKey) {
+      throw new Error('请检查模型 ID，勿填入密钥或配置内容');
+    }
+    const { cm, verify, persist } = await nativeWriteTarget('cc', entry.source);
+    const profile = cm.profiles.find(p => p.id === entry.nativeProfileId);
+    if (!profile || manager() !== cm || ctx().mainApi !== 'openai' || !matchesLiveConnection(entry)
+      || resolveMode(profile) !== 'cc' || resolveSource(profile, 'cc') !== entry.source
+      || profileUrl(profile, entry.source, 'cc') !== entry.url || String(profile['secret-id'] ?? '') !== entry.secretId
+      || String(profile.model ?? '') !== entry.model) {
+      throw new Error('连接已变化，请重新选择连接后再保存模型。');
+    }
+    const previous = { ...profile };
+    const next: NativeProfile = { ...profile, model };
+    if (Array.isArray(profile.exclude) && profile.exclude.includes('model')) {
+      next.exclude = profile.exclude.filter(field => field !== 'model');
+    }
+    Object.assign(profile, next);
+    try {
+      verify(next);
+      await persist(next);
+    } catch (error) {
+      if (profile.model === model) {
+        if (Object.hasOwn(previous, 'model')) profile.model = previous.model;
+        else delete profile.model;
+      }
+      if (profile.exclude === next.exclude && next.exclude !== previous.exclude) profile.exclude = previous.exclude;
+      syncEntries();
+      throw error;
+    }
+    syncEntries();
+    verify(next);
+    queueProfileEvent('CONNECTION_PROFILE_UPDATED', previous, profile);
+  });
 }
 
 type SaveEntry = Omit<ApiVaultEntry, 'id' | 'updatedAt'> & { id?: string };
@@ -1205,6 +1257,16 @@ export async function switchNativeProfile(profileId: string, suppliedKey = '', e
         await selectNativeProfile(profile, true);
         selected = String(manager()?.selectedProfile ?? '') === profileId;
         if (!selected) throw new Error('酒馆未切换到所选连接');
+        // Native /model can keep the previous site's ID when discovery hasn't finished.
+        const source = resolveSource(profile, 'cc');
+        const model = String(profile.model ?? '').trim();
+        if (model && entry?.source === source && oai?.chat_completion_source === source && isRegisteredApiSource(source, 'cc')
+          && !(Array.isArray(profile.exclude) && profile.exclude.includes('model'))
+          && oai[def.modelField] !== model) {
+          if (source === 'custom') dispatchValue('#custom_model_id', model);
+          dispatchValue(def.modelSel, model);
+          oai[def.modelField] = model;
+        }
       }
       if (entry?.secretId && suppliedKey.trim() && !looksLikeServiceAccount(suppliedKey)) sessionKeys.set(entry.secretId, suppliedKey.trim());
       const state = metadata(true)!;

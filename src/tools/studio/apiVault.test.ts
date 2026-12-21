@@ -941,3 +941,70 @@ describe('Vertex service accounts and manual models', () => {
     expect(await v.probeChatConfiguration({...draft,source:'makersuite',apiKey:'fake'},'models')).toEqual(['gemini-test']);
   });
 });
+
+describe('API 连接的模型保存与切换', () => {
+  it('同源连接切回时恢复各自的模型，更新原条目且不动密钥、预设和其他排除项', async () => {
+    const c = dependency.context;
+    const cm = c.extensionSettings.connectionManager;
+    const first = cm.profiles[0];
+    Object.assign(first, { preset: '原预设', exclude: ['model', 'regex-preset'] });
+    const second = { ...current, id: 'other', name: 'Other', model: 'other-model' };
+    cm.profiles.push(second);
+    const v = await import('./apiVault');
+    await v.ensureApiVaultLoaded();
+    c.SlashCommandParser = { commands: { profile: { callback: (_: unknown, name: string) => {
+      cm.selectedProfile = name === second.name ? second.id : first.id;
+      return name; // Simulate a host retaining the old model during discovery.
+    } } } };
+    c.chatCompletionSettings.custom_model = 'new-model';
+    await v.saveConnectionModel(v.getActiveApiEntry()!, 'new-model');
+    expect(cm.profiles).toHaveLength(3);
+    expect(first).toEqual({ ...current, model: 'new-model', preset: '原预设', exclude: ['regex-preset'] });
+    expect(c.saveSettings).toHaveBeenCalledOnce();
+    expect(c.eventSource.emit).toHaveBeenCalledWith('updated', expect.objectContaining({model:current.model}), expect.objectContaining({model:'new-model'}));
+    expect(await v.switchNativeProfile(second.id)).toBe(true);
+    expect(c.chatCompletionSettings.custom_model).toBe('other-model');
+    expect(await v.switchNativeProfile(first.id)).toBe(true);
+    expect(c.chatCompletionSettings.custom_model).toBe('new-model');
+    expect(v.getActiveApiEntry()?.model).toBe('new-model');
+  });
+
+  it('星港连接只更新全局模型，保留本卡专用模型和手动列表', async () => {
+    const c = dependency.context;
+    const v = await import('./apiVault');
+    await v.ensureApiVaultLoaded();
+    const entry = await v.saveApiVaultEntry({ name: '自建', group: '常用', source: 'custom',
+      url: current['api-url'], model: 'old', apiKey: '', manualModels: ['a', 'b'] });
+    const cm = c.extensionSettings.connectionManager;
+    cm.selectedProfile = entry.nativeProfileId;
+    c.chatCompletionSettings.custom_model = 'card';
+    const live = v.getLiveApiState();
+    expect(v.connectionModelToSave(live, true, null)).toBe('');
+    expect(v.connectionModelToSave(live, true, { source: 'openai', model: 'other' })).toBe('');
+    const model = v.connectionModelToSave(live, true, { source: 'custom', model: 'global' });
+    await v.saveConnectionModel(entry, model);
+    expect(c.chatCompletionSettings.custom_model).toBe('card');
+    expect(v.getActiveApiEntry()).toMatchObject({ model: 'global', manualModels: ['a', 'b'], group: '常用' });
+    c.SlashCommandParser = { commands: { profile: { callback: () => entry.name } } };
+    expect(await v.switchNativeProfile(entry.nativeProfileId!)).toBe(true);
+    expect(c.chatCompletionSettings.custom_model).toBe('global');
+  });
+
+  it('保存失败时保留旧配置，切换地址或连接后拒绝写入', async () => {
+    const c = dependency.context;
+    const cm = c.extensionSettings.connectionManager;
+    const v = await import('./apiVault');
+    await v.ensureApiVaultLoaded();
+    const active = v.getActiveApiEntry()!;
+    c.saveSettings.mockResolvedValueOnce(false);
+    await expect(v.saveConnectionModel(active, 'new')).rejects.toThrow('未确认保存');
+    expect(cm.profiles[0]).toEqual(current);
+    c.chatCompletionSettings.custom_url = 'https://elsewhere.invalid';
+    await expect(v.saveConnectionModel(active, 'new')).rejects.toThrow('连接已变化');
+    c.chatCompletionSettings.custom_url = current['api-url'];
+    cm.selectedProfile = 'other';
+    await expect(v.saveConnectionModel(active, 'new')).rejects.toThrow('连接已变化');
+    expect(c.saveSettings).toHaveBeenCalledOnce();
+    expect(cm.profiles[0]).toEqual(current);
+  });
+});
