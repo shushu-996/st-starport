@@ -67,6 +67,7 @@ function resolveBlockTarget(block: Element): ChatSaveTarget {
   return currentChatOwnerTarget(resolveBlockChatId(block));
 }
 
+const renderedTitles = new WeakMap<HTMLElement, { rawName: string; alias: string; pinned: boolean }>();
 function refreshBlockTitleView(block: Element): boolean {
   const titleView = block.querySelector<HTMLElement>('.stm-chat-title-view');
   if (!titleView) return false;
@@ -77,6 +78,10 @@ function refreshBlockTitleView(block: Element): boolean {
   const pinned = isChatBranchPinned(target);
 
   block.classList.toggle('stm-branch-pinned', pinned);
+  const previous = renderedTitles.get(titleView);
+  if (previous && previous.rawName === rawName && previous.alias === alias &&
+      previous.pinned === pinned && titleView.childElementCount) return pinned;
+  renderedTitles.set(titleView, { rawName, alias, pinned });
   titleView.textContent = '';
 
   if (pinned) {
@@ -116,7 +121,7 @@ function reorder(entries: HTMLElement[], desired: HTMLElement[]) {
   slots.forEach((slot, i) => slot.replaceWith(desired[i]));
 }
 
-function refreshAndSortChatList(list: HTMLElement): void {
+function refreshAndSortChatList(list: HTMLElement, refreshExisting: boolean): void {
   if (sortingList || !shellActive.peek()) return;
   const wrappers = Array.from(list.children).filter((el): el is HTMLElement =>
     el.classList.contains('select_chat_block_wrapper') || el.classList.contains('select_chat_block'),
@@ -133,7 +138,10 @@ function refreshAndSortChatList(list: HTMLElement): void {
     const block = wrapper.classList.contains('select_chat_block')
       ? wrapper
       : wrapper.querySelector('.select_chat_block');
-    const pinned = block ? refreshBlockTitleView(block) : false;
+    const existing = block?.classList.contains(DONE);
+    if (block && !existing) enhance(block);
+    const pinned = !!block && (existing && !refreshExisting
+      ? block.classList.contains('stm-branch-pinned') : refreshBlockTitleView(block));
     const origOrder = Number(wrapper.dataset.stmOrigOrder ?? 0);
     return { wrapper, pinned, origOrder };
   });
@@ -152,7 +160,7 @@ function refreshAndSortChatList(list: HTMLElement): void {
 
 // ---------------------------------------------------------------- 菜单 ---
 
-function openMenu(block: Element, anchor: HTMLElement, list: HTMLElement): void {
+function openMenu(block: Element, anchor: HTMLElement): void {
   const rawName = block.querySelector('.select_chat_block_filename')?.textContent?.trim() ?? '存档';
   const cleanOrig = rawName.replace(/\.jsonl$/i, '');
   const target = resolveBlockTarget(block);
@@ -165,7 +173,6 @@ function openMenu(block: Element, anchor: HTMLElement, list: HTMLElement): void 
       icon: 'fa-thumbtack',
       run: () => {
         const nextPinned = toggleChatBranchPinned(target);
-        refreshAndSortChatList(list);
         toast('success', nextPinned ? '已置顶该存档分支' : '已取消存档分支置顶');
       },
     },
@@ -174,7 +181,6 @@ function openMenu(block: Element, anchor: HTMLElement, list: HTMLElement): void 
       icon: 'fa-tag',
       run: async () => {
         await promptEditChatAlias(target, cleanOrig);
-        refreshAndSortChatList(list);
       },
     },
     ...(alias
@@ -184,7 +190,6 @@ function openMenu(block: Element, anchor: HTMLElement, list: HTMLElement): void 
             icon: 'fa-eraser',
             run: () => {
               setChatAlias(target, '');
-              refreshAndSortChatList(list);
               toast('info', '已恢复显示原存档文件名');
             },
           },
@@ -199,7 +204,7 @@ function openMenu(block: Element, anchor: HTMLElement, list: HTMLElement): void 
 
 // ------------------------------------------------------------- 每一条 ---
 
-function enhance(block: Element, list: HTMLElement): void {
+function enhance(block: Element): void {
   if (block.classList.contains(DONE)) return;
   block.classList.add(DONE, 'stm-title-managed');
 
@@ -216,7 +221,7 @@ function enhance(block: Element, list: HTMLElement): void {
   more.addEventListener('click', (e) => {
     e.stopPropagation();
     e.preventDefault();
-    openMenu(block, more, list);
+    openMenu(block, more);
   });
 
   const meta = document.createElement('div');
@@ -249,16 +254,38 @@ export function installChatSaves(): void {
 }
 
 function watchSaves(list: HTMLElement) {
+  let dirty = false, refreshExisting = true, frame = 0;
+  let owner: ChatSaveTarget | undefined;
   const scan = () => {
-    if (sortingList) return;
-    for (const b of list.querySelectorAll('.select_chat_block')) enhance(b, list);
-    refreshAndSortChatList(list);
+    frame = 0;
+    if (!dirty || !shellActive.peek() || !list.isConnected || !list.getClientRects().length) return;
+    dirty = false;
+    const next = currentChatOwnerTarget('');
+    refreshAndSortChatList(list, refreshExisting || owner?.avatar !== next.avatar || owner?.group !== next.group);
+    owner = next;
+    refreshExisting = false;
+    // Sorting moved our own rows. Do not schedule a second pass for those moves.
+    observer.takeRecords();
   };
-  const observer = new MutationObserver(scan);
+  const request = () => {
+    if (dirty && !frame) frame = requestAnimationFrame(scan);
+  };
+  const observer = new MutationObserver(() => { dirty = true; request(); });
   observer.observe(list, { childList: true });
-  const stop = chatNotesTick.subscribe(scan);
+  // Host versions hide the list, the popup, or its backdrop. Leave a hidden
+  // list dirty until the host shows it, including a parent-only display change.
+  const visibility = new MutationObserver(request);
+  for (const el of [list, list.closest('#select_chat_popup'), list.closest('#shadow_select_chat_popup')]) {
+    if (el) visibility.observe(el, { attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });
+  }
+  const size = typeof ResizeObserver === 'function' ? new ResizeObserver(request) : null;
+  size?.observe(list);
+  const stop = chatNotesTick.subscribe(() => { dirty = refreshExisting = true; request(); });
   return () => {
     stop();
+    cancelAnimationFrame(frame);
+    size?.disconnect();
+    visibility.disconnect();
     observer.disconnect();
     const entries = Array.from(list.children).filter((n): n is HTMLElement =>
       n instanceof HTMLElement && n.dataset.stmOrigOrder !== undefined);

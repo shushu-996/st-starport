@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.7.17-test.426.js",
-  "css": "dist/style-3.7.17-test.426.css",
+  "js": "dist/entry-3.7.18-test.427.js",
+  "css": "dist/style-3.7.18-test.427.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.7.17-test.426",
+  "version": "3.7.18-test.427",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "三栏关闭时，楼层插图、星声播放条、划词、阅读和快捷回复等使用轻量样式。修复人设衣柜等弹窗关闭后仍让完整样式持续生效的问题。"
+  "stn_whats_new": "减少三栏下切换预设和用户设置时的样式计算，优化楼层、世界书、存档和换卡刷新。衣柜编辑器与缝合工作台改为按需加载。"
 }

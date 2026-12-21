@@ -19,13 +19,19 @@ import { ctx } from '../st/st';
 type Entries = Record<string, { key?: string[]; constant?: boolean }>;
 const books = new Map<string, Entries>();
 let activeList: HTMLElement | null = null;
+// Keep at most the current book. A close cancels pending work, while a
+// quick reopen can reuse the keys unless the host reports an edit.
+const pendingSummaries = new Set<HTMLElement>();
+let expiry = 0;
 let revision = 0;
 let loading = '';
 let failed = '';
-function invalidate() {
+function invalidate(clear = true) {
+  clearTimeout(expiry);
+  pendingSummaries.clear();
   revision++;
   loading = failed = '';
-  books.clear();
+  if (clear) books.clear();
 }
 
 function bookName(): string {
@@ -42,30 +48,31 @@ async function loadBook(name: string): Promise<void> {
     if (request !== revision || !activeList?.isConnected || bookName() !== name) return;
     books.clear();
     books.set(name, (data?.entries ?? {}) as Entries);
-    queue = null;
-    scan([]); // 数据加载完只更新摘要，无需重新检测样式。
   } catch {
     // Avoid retrying a missing book on each frame of a large list.
     if (request === revision) failed = name;
   } finally {
-    if (request === revision) loading = '';
+    if (request === revision) {
+      loading = '';
+      if (pendingSummaries.size) scan([]);
+    }
   }
 }
 
 /** 主要关键字：展开时从输入框读（可能是文本框，也可能是多选标签），收起时从世界书数据读。 */
-function keywords(entry: Element): string {
+function keywords(entry: Element, entries?: Entries): string {
   const field = entry.querySelector('[name="key"]');
   if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) return field.value.split(',').map((s) => s.trim()).filter(Boolean).join(', ');
   if (field instanceof HTMLSelectElement) return [...field.selectedOptions].map((o) => o.text.trim()).filter(Boolean).join(', ');
   const uid = entry.getAttribute('uid');
-  const keys = uid !== null ? books.get(bookName())?.[uid]?.key : undefined;
+  const keys = uid !== null ? entries?.[uid]?.key : undefined;
   return (keys ?? []).map((k) => String(k).trim()).filter(Boolean).join(', ');
 }
 
-function summary(entry: Element): string {
+function summary(entry: Element, entries?: Entries): string {
   const parts: string[] = [];
   const state = entry.querySelector<HTMLSelectElement>('select[name="entryStateSelector"]');
-  if (state?.value !== 'constant') parts.push(keywords(entry) || '没有关键词');
+  if (state?.value !== 'constant') parts.push(keywords(entry, entries) || '没有关键词');
   const pos = entry.querySelector<HTMLSelectElement>('select[name="position"]');
   const posText = pos?.selectedOptions[0]?.textContent?.trim() ?? '';
   const depth = entry.querySelector<HTMLInputElement>('input[name="depth"]');
@@ -77,14 +84,14 @@ function summary(entry: Element): string {
   return parts.join(' · ');
 }
 
-function refresh(entry: Element): void {
+function refresh(entry: Element, entries?: Entries): void {
   const el = entry.querySelector<HTMLElement>('.stn-wi-sum');
   if (!el) return;
-  const s = summary(entry);
+  const s = summary(entry, entries);
   if (el.textContent !== s) el.textContent = s;
 }
 
-function enhance(entry: HTMLElement): void {
+function enhance(entry: HTMLElement, entries?: Entries): void {
   // 摘要行：加在标题区里，一直都在（CSS 决定什么时候显示）
   const header = entry.querySelector<HTMLElement>(':scope > form > .inline-drawer > .inline-drawer-header');
   if (header && !header.querySelector(':scope > .stn-wi-sum')) {
@@ -92,7 +99,13 @@ function enhance(entry: HTMLElement): void {
     sum.className = 'stn-wi-sum';
     header.appendChild(sum);
   }
-  refresh(entry);
+  // Collapsed entries lack an editor. Wait for their keys without
+  // rebuilding their buttons or rendering a transient “没有关键词”.
+  if (!entries && loading && !entry.querySelector('[name="key"]')) pendingSummaries.add(entry);
+  else {
+    pendingSummaries.delete(entry);
+    refresh(entry, entries);
+  }
 
   // 「更多设置」：编辑区每次展开都是新生成的，所以每次都要检查
   const edit = entry.querySelector<HTMLElement>('.world_entry_edit');
@@ -139,7 +152,8 @@ function pumpQueue(): void {
   }
   if (checkPosition) { detectMoved(); checkPosition = false; }
   const name = bookName();
-  if (name && !books.has(name)) void loadBook(name);
+  const entries = books.get(name);
+  if (name && !entries) void loadBook(name);
 
   if (queue === null) {
     queue = new Set(activeList.querySelectorAll<HTMLElement>('.world_entry'));
@@ -149,12 +163,22 @@ function pumpQueue(): void {
   let processed = 0;
   for (const el of queue) {
     queue.delete(el);
-    if (activeList.contains(el)) enhance(el);
+    if (activeList.contains(el)) enhance(el, entries);
     processed += 1;
     if (queue.size && (processed >= ENHANCE_CHUNK || performance.now() >= until)) {
       frame = requestAnimationFrame(pumpQueue);
       return;
     }
+  }
+  if (loading) return;
+  for (const el of pendingSummaries) {
+    if (processed >= ENHANCE_CHUNK || (processed && performance.now() >= until)) {
+      frame = requestAnimationFrame(pumpQueue);
+      return;
+    }
+    pendingSummaries.delete(el);
+    if (activeList.contains(el)) refresh(el, entries);
+    processed++;
   }
 }
 
@@ -210,7 +234,7 @@ export function installWorldEntries(): void {
     scan([entry]);
     if (event.type === 'change' && field.matches('[name="key"]')) {
       clearTimeout(timer);
-      timer = window.setTimeout(() => { invalidate(); scan(); }, 1500);
+      timer = window.setTimeout(() => { timer = 0; invalidate(); scan(); }, 1500);
     }
   }
   function detach() {
@@ -225,7 +249,9 @@ export function installWorldEntries(): void {
     activeList?.removeEventListener('input', onEdit);
     activeList?.removeEventListener('change', onEdit);
     activeList = null;
-    invalidate();
+    invalidate(!shellActive.peek() || !!timer);
+    timer = 0;
+    if (books.size) expiry = window.setTimeout(() => invalidate(), 30_000);
   }
   function attach() {
     if (!shellActive.peek() || !openDrawers.peek().includes('worldinfo')) return;
@@ -236,6 +262,7 @@ export function installWorldEntries(): void {
       return;
     }
     waitForList.disconnect();
+    clearTimeout(expiry);
     if (lastList !== list) clearList(lastList);
     activeList = lastList = list;
     observer.observe(list, { childList: true, subtree: true });
@@ -259,12 +286,19 @@ export function installWorldEntries(): void {
     document.getElementById('WorldInfo')?.classList.remove('stn-wi-off');
   });
   const changed = (updated?: unknown) => {
-    if (!activeList) return;
-    if (typeof updated === 'string' && updated.trim().replace(/\.json$/i, '') !== bookName()) return;
+    if (!activeList && !books.size) return;
+    const name = typeof updated === 'string' ? updated.trim().replace(/\.json$/i, '') : '';
+    if (name && !books.has(name) && (!activeList || name !== bookName())) return;
+    clearTimeout(timer);
+    timer = 0;
     invalidate();
-    scan();
+    if (activeList) scan();
   };
   const c = ctx();
   c.eventSource?.on?.(c.eventTypes?.WORLDINFO_UPDATED || 'worldinfo_updated', changed);
   window.addEventListener('stm:resources-mutated', () => changed());
+  document.getElementById('world_editor_select')?.addEventListener('change', () => changed());
+  for (const k of ['CHAT_CHANGED', 'WORLDINFO_SETTINGS_UPDATED', 'WORLDINFO_RENAMED', 'WORLDINFO_DELETED']) {
+    if (c.eventTypes?.[k]) c.eventSource?.on?.(c.eventTypes[k], () => changed());
+  }
 }

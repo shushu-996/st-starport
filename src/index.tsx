@@ -79,7 +79,8 @@ import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from '
 import { installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
 import { readGlobalWorldNames, syncWorldInfoSelectElement } from './st/worldInfoGlobal';
 import { afterSwitches, autoApplyOnSwitch } from './tools/env/autoapply';
-import { installEnvWatch, refreshEnv, scheduleRefreshEnv } from './tools/env/env';
+import { computed } from '@preact/signals';
+import { installEnvWatch, onEnvVisibility, refreshEnv, scheduleRefreshEnv } from './tools/env/env';
 import { migrateAll, migrateGlobalModel, migratePresetModels } from './tools/env/setup';
 import { refreshStatus } from './shell/EnvStatus';
 import { captures, installFlowCapture } from './tools/flow/capture';
@@ -645,7 +646,7 @@ async function init(): Promise<void> {
   void withTimeout(installStore(), 5000, false, '读取工具箱存档').then((changed) => {
     if (changed) {
       migrateAll();
-      if (shellActive.peek() || panelOpen.peek() || sheetOpen.peek()) refreshEnv();
+      if (panelOpen.peek() || hubSheetOpen.peek()) refreshEnv();
       refreshStatus();
       bumpIllust();
       bumpTts();
@@ -677,7 +678,9 @@ async function init(): Promise<void> {
   installTTBackdrop();
   installKeep(() => shellActive.value || panelOpen.value || sheetOpen.value || settings().recordNativeUsage === true);
   installVarsWatch();
-  installEnvWatch(() => shellActive.peek() || panelOpen.peek() || sheetOpen.peek());
+  const envVisible = computed(() => panelOpen.value || hubSheetOpen.value);
+  installEnvWatch(() => envVisible.peek());
+  envVisible.subscribe(onEnvVisibility);
   // Keep the archive invalidation ahead of mounting the shelf on the way back.
   const es = ctx().eventSource;
   if (typeof es.makeFirst !== 'function') es.on(ctx().eventTypes.CHAT_CHANGED, leaveShelfForLoadedChat);

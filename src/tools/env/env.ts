@@ -271,6 +271,7 @@ let envVisible = () => true;
 
 /** 合并短时间内的多次环境刷新请求，避免保存预设/世界书时重复同步扫描主线程。 */
 export function scheduleRefreshEnv(delayMs = 120, chatChanged = false): void {
+  if (!envVisible()) { envReport.value = null; return; }
   if (chatSettling && !chatChanged) return;
   chatSettling = chatChanged;
   if (envRefreshTimer) clearTimeout(envRefreshTimer);
@@ -290,6 +291,18 @@ export function refreshEnv(): EnvReport {
   const r = buildEnvReport();
   envReport.value = r;
   return r;
+}
+
+// Opening a panel during a switch must not cancel the post-switch refresh.
+export function onEnvVisibility(visible: boolean): void {
+  if (visible) {
+    envReport.value = buildEnvReport();
+    return;
+  }
+  if (envRefreshTimer) clearTimeout(envRefreshTimer);
+  envRefreshTimer = null;
+  chatSettling = false;
+  envReport.value = null;
 }
 
 export function installEnvWatch(active = () => true): void {

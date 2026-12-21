@@ -81,7 +81,7 @@ it('checks search inputs across pages and dialogs for IME handling', () => {
 });
 
 it('keeps Starport results as the only suggestions in search fields and editable pickers', () => {
-  const files = import.meta.glob<string>(['../**/*.tsx','../bundled/stitcher.js','../bundled/wardrobe.js','../shell/drawerPolish.ts'],
+  const files = import.meta.glob<string>(['../**/*.tsx','../bundled/stitcher.js','../bundled/wardrobe.js','../bundled/wardrobeRuntime.js','../shell/drawerPolish.ts'],
     { eager:true, query:'?raw', import:'default' });
   const missing: string[] = [];
   for (const [file, source] of Object.entries(files)) {

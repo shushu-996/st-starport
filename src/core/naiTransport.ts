@@ -3,6 +3,8 @@ import { readLukerNaiProtocol, type LukerProtocol } from './lukerNaiCapabilities
 import { signal } from '@preact/signals';
 import { compareVersion } from './version';
 
+// The same /version response supplies the shell footer and protocol probe.
+export const hostPackageVersion = signal('');
 export const lukerNaiV5 = signal(false);
 export function supportsLukerV5(info:{lukerVersion?:string; gitRevision?:string}) {
   const version = String(info?.lukerVersion || '').replace(/^v/,'');
@@ -44,6 +46,7 @@ async function runLukerCheck() {
     if (!res.ok) throw Error();
     const info = await res.json();
     if (id !== checkId) return;
+    if (typeof info?.pkgVersion === 'string' && info.pkgVersion) hostPackageVersion.value = info.pkgVersion;
     const version = typeof info?.lukerVersion === 'string' ? info.lukerVersion.trim().slice(0,64) : '';
     const revision = typeof info?.gitRevision === 'string' && /^[a-f0-9]{7,40}$/i.test(info.gitRevision) ? info.gitRevision : '';
     const protocol = version ? await readLukerNaiProtocol() : 'unknown';

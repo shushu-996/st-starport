@@ -25,6 +25,7 @@ import { useLazyComponent, useLazyState } from '../ui/LazyMount';
 import { ActionFeedback } from '../ui/common';
 import { isStarPortTileActive, resolveStarPortRouteForDrawer, type RoutableDrawerKey } from '../core/topbarRoute';
 import { DRAWERS, drawerButtonHandlers, extButtonHandlers, extDrawers, openDrawer, openDrawers, openExt, type DrawerKey } from './drawers';
+import { hostPackageVersion } from '../core/naiTransport';
 import { ToolboxButton } from './EnvStatus';
 import { applyingCard, applyingPreset } from '../tools/env/autoapply';
 import { lookApplying } from '../look/cardLook';
@@ -459,12 +460,6 @@ export async function leaveShell(): Promise<void> {
   if (ok) setShellEnabled(false);
 }
 
-/** ST version for the left footer, read once from ST's own /version endpoint. */
-const stVersion = signal('');
-function loadVersion(): void {
-  fetch('/version').then((r) => r.json()).then((v: { pkgVersion?: string }) => { if (v?.pkgVersion) stVersion.value = v.pkgVersion; }).catch(() => { /* ignore */ });
-}
-
 /** 手机上：当前这张卡的入口（电脑上它们在导航条里）。 */
 
 /**
@@ -741,7 +736,7 @@ function LeftBody({ children }: { children: ComponentChildren }) {
 function LeftColumn() {
   void charsTick.value;
   const [q, setQ] = useState('');
-  const version = stVersion.value;
+  const version = hostPackageVersion.value;
   const phone = compact.value;
   const query = q.trim();
   const visible = !phone || navOpen.value;
@@ -1095,7 +1090,6 @@ export function initShellState(): void {
     if (ev) c.eventSource.on(ev, bumpPersona);
   }
   readOnline();
-  loadVersion();
   for (const ev of [c.eventTypes.ONLINE_STATUS_CHANGED, c.eventTypes.MAIN_API_CHANGED, c.eventTypes.CHATCOMPLETION_SOURCE_CHANGED, c.eventTypes.CONNECTION_PROFILE_LOADED]) {
     if (ev) c.eventSource.on(ev, () => setTimeout(readOnline, 0));
   }

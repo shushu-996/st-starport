@@ -10,7 +10,7 @@ import { syncWorldInfoSelectElement } from '../st/worldInfoGlobal';
 import './stitcher.css';
 import { detectDynamicMemoryWorldEntry } from '../core/ecosystem';
 import { matchHybridQuery } from '../core/hybridSearch';
-import { openStarPortPreset, openStarPortWorldbook } from '../ui/views';
+import { registerStitcherCommand } from './stitcherCommand';
 /**
  * st-prompt-stitcher — 预设与世界书缝合管理
  * Copyright (C) 2026 Wellilam
@@ -17242,40 +17242,6 @@ async function mountSettingsPanel() {
   return; // bundled inside StarNav
 }
 
-function registerSlashCommand() {
-  try {
-    const ctx = getContext();
-    const parser = ctx.SlashCommandParser;
-    const cmdClass = ctx.SlashCommand;
-    if (!parser?.addCommandObject || !cmdClass?.fromProps) return;
-    if (parser.commands?.stitcher) return;
-
-    parser.addCommandObject(
-      cmdClass.fromProps({
-        name: 'stitcher',
-        callback: async (_args, unnamed) => {
-          const m = String(unnamed || '').trim().toLowerCase();
-          const options = { asSheet: true };
-          if (m === 'manage' || m === 'sort' || m === 'order') {
-            openStarPortPreset(undefined, options);
-          } else if (m === 'manage_wb') {
-            openStarPortWorldbook(undefined, options);
-          } else if (m === 'wb' || m === 'worldbook') {
-            openStarPortWorldbook(undefined, { ...options, tab: 'stitch' });
-          } else if (m === 'convert') {
-            openStarPortPreset(undefined, { ...options, tab: 'convert' });
-          } else {
-            openStarPortPreset(undefined, { ...options, tab: 'stitch' });
-          }
-          return '';
-        },
-        helpString:
-          '打开预设与世界书缝合/排序管理（参数：manage / preset / worldbook / convert）',
-      })
-    );
-  } catch (_e) {}
-}
-
 function registerBackGestureAndEsc() {
   const onKeyDown = (ev) => {
     if (ev.key === 'Escape' && !ev.defaultPrevented && state.modalOpen && !document.querySelector('dialog.popup[open]') &&
@@ -17347,7 +17313,7 @@ async function initExtensionRuntime() {
 
   getSettings();
   await probeHostModules();
-  registerSlashCommand();
+  registerStitcherCommand();
   registerPickerEscape();
 
   const ctx = getContext();
@@ -17464,10 +17430,15 @@ export function onClean() {
 }
 
 
+let initializing;
 export async function ensureBundledStitcherInitialized() {
-  if (!state.initialized) {
-    await initExtensionRuntime();
-  }
+  if (initializing) return initializing;
+  if (state.initialized) return;
+  initializing = initExtensionRuntime().catch(error => {
+    state.initialized = false;
+    throw error;
+  }).finally(() => { initializing = undefined; });
+  return initializing;
 }
 
 // 只记录已经处理的绑定书；有草稿时先不消费新的默认值。

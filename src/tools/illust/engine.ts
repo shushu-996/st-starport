@@ -144,6 +144,8 @@ import {
   preparePreciseRefPngBase64FromSource,
   CHAT_GALLERY_ARCHIVE_META_KEY,
   collectAllMessageIllustrations,
+  hasGallerySlots,
+  mergeGalleryFloors,
   ILLUST_HISTORY_EXTRA_KEY,
   mergeChatGalleryIllustrations,
   pruneDeletedImageKeysFromChatArchive,
@@ -3178,25 +3180,29 @@ function writeChatGalleryArchiveRaw(c: Any, nextArchive: unknown): void {
  * 将当前聊天各楼层已有的插图（含各 Swipe 与历史版本）同步备份进 `chatMetadata.starmap_chat_gallery_archive`：
  * - 确保即便用户打开旧存档后立刻点酒馆「重新生成」（触发 `chat.pop()` 删掉旧楼对象），之前生过的图也不会从当前对话画廊消失。
  */
-export function backfillChatGalleryArchiveFromCurrentChat(): void {
+export function backfillChatGalleryArchiveFromCurrentChat(scope: 'all' | 'tail' = 'all'): boolean {
   const c = ctx();
   const chat: Any[] = Array.isArray(c?.chat) ? c.chat : [];
-  if (!chat.length || !c?.chatMetadata || typeof c.chatMetadata !== 'object') return;
-  const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+  if (!c?.chatMetadata || typeof c.chatMetadata !== 'object') return false;
   const prevRaw = c.chatMetadata[CHAT_GALLERY_ARCHIVE_META_KEY];
-  const prevLen = Array.isArray(prevRaw) ? prevRaw.length : 0;
-  let archive = prevRaw;
-  let touched = false;
-  chat.forEach((msg, floor) => {
-    const all = collectAllMessageIllustrations(msg, settings().thinkTags, origin);
-    if (all.length > 0) {
-      archive = upsertChatGalleryArchive(archive, floor, all.map((x) => x.item), origin);
-      touched = true;
-    }
-  });
-  if (touched && Array.isArray(archive) && archive.length !== prevLen) {
+  const prev = Array.isArray(prevRaw) ? prevRaw : [];
+  const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+  const floors: { floor: number; items: MessageIllustration[] }[] = [];
+  const start = scope === 'tail' ? Math.max(0, chat.length - 1) : 0;
+  for (let floor = start; floor < chat.length; floor++) {
+    const msg = chat[floor];
+    if (!hasGallerySlots(msg)) continue;
+    const items = collectAllMessageIllustrations(msg, settings().thinkTags, origin).map(x => x.item);
+    if (items.length) floors.push({ floor, items });
+  }
+  if (!floors.length) return prev.length > 0;
+  const archive = mergeGalleryFloors(prev, floors, origin);
+  // At the 300-picture limit, an eviction and an insertion keep the same length.
+  if (archive.length !== prev.length || archive.some((row, i) =>
+    row.floor !== prev[i]?.floor || row.item.imageUrl !== prev[i]?.item?.imageUrl || row.item.id !== prev[i]?.item?.id)) {
     writeChatGalleryArchiveRaw(c, archive);
   }
+  return true;
 }
 
 /** 列出当前对话画廊的全部插图（合并当前各楼层、历史 Swipe、重绘旧版本及重新生成前归档的历史图） */
@@ -3286,7 +3292,8 @@ export function handleMessageSwipedOrRegenerated(
   const c = ctx();
   const message = c.chat?.[messageId];
   if (!message) return;
-  if (c.chatMetadata && typeof c.chatMetadata === 'object') {
+  const hasPictures = hasGallerySlots(message);
+  if (hasPictures && c.chatMetadata && typeof c.chatMetadata === 'object') {
     const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
     const existingAll = collectAllMessageIllustrations(message, settings().thinkTags, origin);
     if (existingAll.length > 0) {
@@ -3299,14 +3306,14 @@ export function handleMessageSwipedOrRegenerated(
       writeChatGalleryArchiveRaw(c, nextArchive);
     }
   }
-  syncMessageIllustOnSwipeOrRegen(message, opts);
+  if (hasPictures) syncMessageIllustOnSwipeOrRegen(message, opts);
   detachMovedIllustrationJobs();
   if (floorErrors.value[messageId]) {
     const nextErr = { ...floorErrors.value };
     delete nextErr[messageId];
     floorErrors.value = nextErr;
   }
-  illustTick.value++;
+  notifyIllustWrite(messageId);
 }
 
 export function deleteMessageIllustration(messageId: number, illustId: string, imageUrl?: string): void {
@@ -3637,6 +3644,12 @@ export function pruneChatIllustrationsByImagePaths(paths: string[]): number {
 
 let reconcileRunning: Promise<number> | null = null;
 let lastFullReconcileAt = 0;
+let galleryRevision = 0;
+export function resetGalleryReconciliation(): void {
+  galleryRevision++;
+  reconcileRunning = null;
+  lastFullReconcileAt = 0;
+}
 const verifiedExistingUserImageAt = new Map<string, number>();
 const VERIFIED_IMAGE_TTL_MS = 5 * 60_000;
 
@@ -3649,6 +3662,15 @@ const VERIFIED_IMAGE_TTL_MS = 5 * 60_000;
 export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Promise<number> {
   const c = ctx();
   const chat: Any[] = Array.isArray(c.chat) ? c.chat : [];
+  const revision = galleryRevision;
+  const metadata = c.chatMetadata;
+  const chatId = c.getCurrentChatId?.() ?? c.chatId;
+  const group = c.groupId, character = c.characterId;
+  const current = () => {
+    const live = ctx();
+    return revision === galleryRevision && live.chatMetadata === metadata &&
+      (live.getCurrentChatId?.() ?? live.chatId) === chatId && live.groupId === group && live.characterId === character;
+  };
   const hasArchive = Array.isArray(c?.chatMetadata?.[CHAT_GALLERY_ARCHIVE_META_KEY]);
   if ((!chat.length && !hasArchive) || typeof fetch !== 'function') return 0;
 
@@ -3715,6 +3737,7 @@ export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Pr
     const batchSize = onlyUrls?.length ? 4 : 2;
 
     for (let i = 0; i < entries.length; i += batchSize) {
+      if (!current()) return 0;
       const batch = entries.slice(i, i + batchSize);
       const results = await Promise.allSettled(
         batch.map(async ([key, src]) => {
@@ -3725,6 +3748,7 @@ export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Pr
             credentials: 'same-origin',
             signal,
           });
+          if (!current()) return;
           if (resp.status === 404) {
             verifiedExistingUserImageAt.delete(key);
             missingPaths.push(key);
@@ -3736,12 +3760,12 @@ export async function reconcileMissingChatIllustrations(onlyUrls?: string[]): Pr
       void results;
     }
 
-    return missingPaths.length > 0 ? pruneChatIllustrationsByImagePaths(missingPaths) : 0;
+    return missingPaths.length > 0 && current() ? pruneChatIllustrationsByImagePaths(missingPaths) : 0;
   };
 
   if (onlyUrls?.length) return run();
   reconcileRunning = run().finally(() => {
-    reconcileRunning = null;
+    if (revision === galleryRevision) reconcileRunning = null;
   });
   return reconcileRunning;
 }

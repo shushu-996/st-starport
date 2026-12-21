@@ -81,6 +81,7 @@ import {
   pruneChatTimelineForCurrentFloors,
   readMessageIllustrations,
   reconcileMissingChatIllustrations,
+  resetGalleryReconciliation,
   refreshNaiSubscriptionQuota,
   removeIllustrationAndFile,
   setAutoGeneratePaused,
@@ -1594,11 +1595,28 @@ export function installIllustChatIntegration(): void {
   if (installed) return;
   installed = true;
 
+  let reconcileTimer: ReturnType<typeof setTimeout> | undefined;
+  function scheduleReconciliation(delay: number) {
+    clearTimeout(reconcileTimer);
+    if (!chatArtEnabled) return;
+    reconcileTimer = setTimeout(() => {
+      if (chatArtEnabled && !document.hidden) void reconcileMissingChatIllustrations();
+    }, delay);
+  }
+  function protectGallery() {
+    clearTimeout(reconcileTimer);
+    // Regenerate can pop the old reply before the first event. Protect it
+    // even for disabled chat art, without walking the rest of that chat.
+    const hasPictures = backfillChatGalleryArchiveFromCurrentChat(chatArtEnabled ? 'all' : 'tail');
+    if (hasPictures) scheduleReconciliation(700);
+  }
   function updateAvailability() {
     const enabled = chatToolEnabled('illust');
     if (chatArtEnabled === enabled) return;
     chatArtEnabled = enabled;
-    if (enabled) { syncAllChatIllustrationsSoon(); return; }
+    if (enabled) { protectGallery(); syncAllChatIllustrationsSoon(); return; }
+    clearTimeout(reconcileTimer);
+    resetGalleryReconciliation();
     if (syncTimer) clearTimeout(syncTimer);
     syncTimer = null;
     dirtyFloors.clear();
@@ -1682,9 +1700,9 @@ export function installIllustChatIntegration(): void {
           outfitJob?.abort();
           pendingAuto = null;
           autoTriggeredSwipeKeys.clear();
-          backfillChatGalleryArchiveFromCurrentChat();
+          resetGalleryReconciliation();
+          protectGallery();
           illustTick.value++;
-          setTimeout(() => { void reconcileMissingChatIllustrations(); }, 700);
         }
         if (k === 'USER_MESSAGE_RENDERED') {
           syncSessionForIncomingUserTurn();
@@ -1702,7 +1720,7 @@ export function installIllustChatIntegration(): void {
       syncSessionForIncomingUserTurn();
     });
   }
-  backfillChatGalleryArchiveFromCurrentChat();
+  if (!chatArtEnabled) protectGallery();
 
   if (et.MESSAGE_DELETED) {
     es?.on(et.MESSAGE_DELETED, () => {
@@ -1713,6 +1731,7 @@ export function installIllustChatIntegration(): void {
         if (Number(key.split('::').at(-2)) >= length) autoTriggeredSwipeKeys.delete(key);
       }
       pruneChatTimelineForCurrentFloors();
+      backfillChatGalleryArchiveFromCurrentChat('tail');
       syncAllChatIllustrationsSoon(30);
     });
   }
@@ -1727,8 +1746,8 @@ export function installIllustChatIntegration(): void {
   // 右滑新 Roll (MESSAGE_SWIPED) 时：先把旧 Swipe 的插图锁回旧槽位，再立即清掉顶层 message.extra 并在 0ms 内移除旧 DOM，防止旧图被酒馆克隆进新回复
   if (et.MESSAGE_SWIPED) {
     es?.on(et.MESSAGE_SWIPED, (mesId: unknown, meta?: { pendingGeneration?: boolean; previousSwipeId?: number }) => {
-      const id = Number(mesId);
-      if (Number.isFinite(id) && id >= 0) {
+      const id = typeof mesId === 'number' || (typeof mesId === 'string' && /^\d+$/.test(mesId)) ? Number(mesId) : NaN;
+      if (Number.isSafeInteger(id) && id >= 0) {
         if (meta?.pendingGeneration) {
           pendingAuto = null;
           lastGenerationStoppedAt = 0;
@@ -1745,7 +1764,7 @@ export function installIllustChatIntegration(): void {
           pendingGeneration: Boolean(meta?.pendingGeneration),
         });
       }
-      syncAllChatIllustrationsSoon(0);
+      syncFloorsSoon(0, id);
     });
   }
 
@@ -1767,7 +1786,6 @@ export function installIllustChatIntegration(): void {
         });
       }
       if (genType === 'regenerate' || genType === 'swipe') {
-        backfillChatGalleryArchiveFromCurrentChat();
         const lastIdx = liveChat.length - 1;
         for (const k of [...autoTriggeredSwipeKeys]) {
           if (k.startsWith(`${scopeKey}::${Math.max(0, lastIdx)}::`)) {
@@ -1784,8 +1802,8 @@ export function installIllustChatIntegration(): void {
               isRegenerate: genType === 'regenerate',
               pendingGeneration: true,
             });
-          }
-          syncAllChatIllustrationsSoon(0);
+          } else backfillChatGalleryArchiveFromCurrentChat('tail');
+          syncFloorsSoon(0, lastIdx);
         }
       }
     });
@@ -1991,12 +2009,10 @@ export function installIllustChatIntegration(): void {
   }
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        setTimeout(() => { void reconcileMissingChatIllustrations(); }, 500);
-      }
+      if (document.visibilityState === 'visible') scheduleReconciliation(500);
+      else clearTimeout(reconcileTimer);
     });
   }
-  setTimeout(() => { void reconcileMissingChatIllustrations(); }, 1200);
 
   syncAllChatIllustrationsSoon(80);
 }

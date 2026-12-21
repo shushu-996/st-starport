@@ -10,6 +10,7 @@ import { signal } from '@preact/signals';
 import { groupWardrobeFolders, formatPlayDuration, type WardrobeFolderNode } from '../core/ecosystem';
 import { switchUserAvatarSafely } from '../st/personas';
 import { ctx, loaded, saveSettings, stModule, toast, type Any } from '../st/st';
+import { registerStitcherCommand } from '../bundled/stitcherCommand';
 import { openGlobal } from '../ui/views';
 
 export const ecosystemTick = signal(0);
@@ -78,15 +79,16 @@ export function installBundledCompanionsIdleBoot(): void {
   setTimeout(() => {
     const standaloneWardrobeOn = Boolean(findActiveHostExtensionId('st-persona-wardrobe'));
     if (!standaloneWardrobeOn) {
-      void import('../bundled/wardrobe').then((m) => m.ensureBundledWardrobeInitialized({ backgroundHooks: true })).catch((e) => {
+      void import('../bundled/wardrobeRuntime').then((m) => m.ensureBundledWardrobeInitialized({ backgroundHooks: true })).catch((e) => {
         console.warn('[StarNav] bundled wardrobe idle boot skipped:', e);
       });
     }
     const standaloneStitcherOn = Boolean(findActiveHostExtensionId('st-prompt-stitcher'));
     if (!standaloneStitcherOn) {
-      void import('../bundled/stitcher').then((m) => m.ensureBundledStitcherInitialized()).catch((e) => {
-        console.warn('[StarNav] bundled stitcher idle boot skipped:', e);
-      });
+      registerStitcherCommand();
+      const c = ctx();
+      const ready = c.eventTypes?.APP_READY ?? c.event_types?.APP_READY;
+      if (ready) c.eventSource?.once?.(ready, registerStitcherCommand);
     }
   }, 1500);
 }

@@ -3652,6 +3652,22 @@ function stripHeavyFieldsForGalleryArchive(item: MessageIllustration): MessageIl
   };
 }
 
+// Most messages have no picture data. Check the actual slots before
+// normalizing story text or allocating gallery/anchor lookup structures.
+export function hasGallerySlots(message: Record<string, unknown> | null | undefined): boolean {
+  const extra = message?.extra as Record<string, unknown> | undefined;
+  const list = extra?.[ILLUST_EXTRA_KEY];
+  const history = extra?.[ILLUST_HISTORY_EXTRA_KEY];
+  if ((Array.isArray(list) && list.length) || (Array.isArray(history) && history.length)) return true;
+  if (Array.isArray(message?.swipe_info)) {
+    for (const swipe of message.swipe_info) {
+      const slot = swipe?.extra?.[ILLUST_EXTRA_KEY];
+      if (Array.isArray(slot) && slot.length) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * 收集单条消息上产生过的全部插图（供「插图画廊 · 当前对话」展示）：
  * - 优先包含当前激活 Swipe 在正文内生效的插图（`isHistory: false`）；
@@ -3732,7 +3748,18 @@ export function upsertChatGalleryArchive(
   sameOrigin?: string,
   maxEntries = 300,
 ): ArchivedChatGalleryItem[] {
-  const safeFloor = Number.isFinite(floor) && floor >= 0 ? Math.floor(floor) : 0;
+  return mergeGalleryFloors(existingRaw, [{ floor, items }], sameOrigin, maxEntries);
+}
+
+// Index the existing archive once per batch. Keep the old per-floor eviction
+// order, including a repeated URL that reappears after it has been evicted.
+export function mergeGalleryFloors(
+  existingRaw: unknown,
+  floors: Iterable<{ floor: number; items: readonly MessageIllustration[] }>,
+  sameOrigin?: string,
+  maxEntries = 300,
+): ArchivedChatGalleryItem[] {
+  let start = 0;
   const list = normalizeArchiveList(existingRaw);
   const indexByKey = new Map<string, number>();
   list.forEach((entry, idx) => {
@@ -3740,23 +3767,27 @@ export function upsertChatGalleryArchive(
     if (k) indexByKey.set(k, idx);
   });
 
-  for (const rawIt of items) {
-    for (const expanded of expandIllustrationGalleryEntries(rawIt, true)) {
-      const compact = stripHeavyFieldsForGalleryArchive(expanded.item);
-      if (!compact) continue;
-      const key = galleryImageDedupKey(compact.imageUrl, sameOrigin);
-      if (!key) continue;
-      const hitIdx = indexByKey.get(key);
-      if (hitIdx !== undefined) {
-        list[hitIdx] = { floor: safeFloor, item: compact };
-      } else {
-        indexByKey.set(key, list.length);
-        list.push({ floor: safeFloor, item: compact });
+  for (const { floor, items } of floors) {
+    const safeFloor = Number.isFinite(floor) && floor >= 0 ? Math.floor(floor) : 0;
+    for (const rawIt of items) {
+      for (const expanded of expandIllustrationGalleryEntries(rawIt, true)) {
+        const compact = stripHeavyFieldsForGalleryArchive(expanded.item);
+        if (!compact) continue;
+        const key = galleryImageDedupKey(compact.imageUrl, sameOrigin);
+        if (!key) continue;
+        const hitIdx = indexByKey.get(key);
+        if (hitIdx !== undefined && hitIdx >= start) {
+          list[hitIdx] = { floor: safeFloor, item: compact };
+        } else {
+          indexByKey.set(key, list.length);
+          list.push({ floor: safeFloor, item: compact });
+        }
       }
     }
+    start = Math.max(start, list.length - maxEntries);
   }
 
-  return list.length > maxEntries ? list.slice(list.length - maxEntries) : list;
+  return start ? list.slice(start) : list;
 }
 
 /**
@@ -3781,6 +3812,7 @@ export function mergeChatGalleryIllustrations(
   };
 
   chat.forEach((msg, floor) => {
+    if (!hasGallerySlots(msg)) return;
     for (const entry of collectAllMessageIllustrations(msg, opts?.extraThinkTags, opts?.sameOrigin)) {
       pushToFloor(floor, entry.item, entry.isHistory);
     }

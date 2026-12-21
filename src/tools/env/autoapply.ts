@@ -121,17 +121,24 @@ export function planFor(char: Any, options = { checkStrayBooks: true, checkPlugi
   }
 
   // --- plugins (reported; enabling needs a page reload)
-  if (!options.checkPlugins) return plan;
+  if (options.checkPlugins) plan.plugins = pluginNeeds(char);
+  return plan;
+}
+
+// The navigation badge already has the card's facts. Checking its plugins
+// must not also plan a model, persona, API, regex or lorebook switch.
+export function pluginNeeds(char: Any, info?: ReturnType<typeof cardInfo>): PluginNeed[] {
   const ext = char.data?.extensions;
   if (!char.shallow && !ext?.tavern_helper && !ext?.TavernHelper_scripts &&
-      !settings().cards?.[avatar]?.extensions?.length) return plan;
+      !settings().cards?.[char.avatar]?.extensions?.length) return [];
   const installed = installedExtensions();
-  for (const r of requiredExtensions(cardInfo(char))) {
+  const plugins: PluginNeed[] = [];
+  for (const r of requiredExtensions(info ?? cardInfo(char), installed)) {
     const st = extStatus(r.req, installed);
-    if (st.status === 'disabled' && st.match) plan.plugins.push({ id: st.match.id, name: st.match.name, status: 'disabled' });
-    if (st.status === 'missing') plan.plugins.push({ id: '', name: r.req.name, status: 'missing' });
+    if (st.status === 'disabled' && st.match) plugins.push({ id: st.match.id, name: st.match.name, status: 'disabled' });
+    if (st.status === 'missing') plugins.push({ id: '', name: r.req.name, status: 'missing' });
   }
-  return plan;
+  return plugins;
 }
 
 export function planHasChanges(p: ApplyPlan): boolean {

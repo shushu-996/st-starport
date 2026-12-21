@@ -17,14 +17,15 @@ function syncButton(btn: HTMLElement, mesId: number): void {
   const st = ttsPlaybackState.value;
   const active = st.mesId === mesId && st.status !== 'idle';
   const loading = active && st.status === 'loading';
-  btn.dataset.mesid = String(mesId);
+  if (btn.dataset.mesid !== String(mesId)) btn.dataset.mesid = String(mesId);
   btn.classList.toggle('fa-volume-high', !active);
   btn.classList.toggle('fa-stop', active && !loading);
   btn.classList.toggle('fa-spinner', loading);
   btn.classList.toggle('fa-spin', loading);
   btn.classList.toggle('stm-tts-active', active);
-  btn.title = active ? `停止朗读第 #${mesId} 楼` : `${VOICE_NAME}：朗读第 #${mesId} 楼`;
-  btn.setAttribute('aria-label', btn.title);
+  const title = active ? `停止朗读第 #${mesId} 楼` : `${VOICE_NAME}：朗读第 #${mesId} 楼`;
+  if (btn.title !== title) btn.title = title;
+  if (btn.getAttribute('aria-label') !== title) btn.setAttribute('aria-label', title);
 }
 
 function ensureFloorButton(mesEl: Element, cfg: ReturnType<typeof getTtsConfig>): void {
@@ -63,21 +64,46 @@ function ensureFloorButton(mesEl: Element, cfg: ReturnType<typeof getTtsConfig>)
 }
 
 let displaying = false;
-let syncTimer: ReturnType<typeof setTimeout> | null = null;
-export function syncTtsFloorButtonsSoon(delay = 30): void {
-  if (!chatToolEnabled('tts')) {
-    if (syncTimer) clearTimeout(syncTimer);
-    syncTimer = null;
-    if (displaying) document.querySelectorAll('#chat .' + BTN_CLS).forEach(btn => btn.remove());
-    displaying = false;
-    return;
-  }
-  if (syncTimer) clearTimeout(syncTimer);
+let syncTimer: ReturnType<typeof setTimeout> | undefined;
+let deadline = 0;
+let fullSync = false;
+const pending = new Set<number>();
+
+function floorId(raw: unknown): number | undefined {
+  const id = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id >= 0 ? id : undefined;
+}
+
+function updateAvailability(): void {
+  const on = chatToolEnabled('tts') && getTtsConfig().showFloorBtn;
+  if (on === displaying) return;
+  displaying = on;
+  if (on) { syncTtsFloorButtonsSoon(); return; }
+  clearTimeout(syncTimer);
+  syncTimer = undefined;
+  fullSync = false;
+  pending.clear();
+  document.querySelectorAll('#chat .' + BTN_CLS).forEach(btn => btn.remove());
+}
+
+// Preserve a pending rebuild across a burst of individual message events.
+// Invalid/missing IDs, history loads and renumbering still reconcile the list.
+export function syncTtsFloorButtonsSoon(delay = 30, id?: number): void {
+  if (!displaying) return;
+  if (id === undefined) fullSync = true;
+  else pending.add(id);
+  const next = Date.now() + delay;
+  if (syncTimer !== undefined && deadline <= next) return;
+  clearTimeout(syncTimer);
+  deadline = next;
   syncTimer = setTimeout(() => {
-    syncTimer = null;
+    syncTimer = undefined;
+    const selector = fullSync || pending.size > 32 ? '#chat > .mes' :
+      Array.from(pending, i => '#chat > .mes[mesid="' + i + '"]').join(',');
+    fullSync = false;
+    pending.clear();
     const cfg = getTtsConfig();
-    displaying = cfg.showFloorBtn && cfg.enabled;
-    document.querySelectorAll('#chat > .mes').forEach(el => ensureFloorButton(el, cfg));
+    if (selector) document.querySelectorAll(selector).forEach(el => ensureFloorButton(el, cfg));
   }, delay);
 }
 
@@ -87,27 +113,42 @@ export function installTtsChatIntegration(): void {
   installed = true;
 
   getTtsConfig();
-  shellActive.subscribe(() => syncTtsFloorButtonsSoon());
-  ttsTick.subscribe(() => syncTtsFloorButtonsSoon(15));
-  ttsPlaybackState.subscribe(() => syncTtsFloorButtonsSoon(0));
+  shellActive.subscribe(updateAvailability);
+  ttsTick.subscribe(updateAvailability);
+  let playing: number | undefined;
+  let loading = false;
+  ttsPlaybackState.subscribe(state => {
+    const next = state.status === 'idle' ? undefined : floorId(state.mesId);
+    const busy = state.status === 'loading';
+    if (next === playing && busy === loading) return;
+    if (playing !== undefined && playing !== next) syncTtsFloorButtonsSoon(0, playing);
+    if (next !== undefined) syncTtsFloorButtonsSoon(0, next);
+    playing = next;
+    loading = busy;
+  });
 
   const c = ctx();
   const es = c.eventSource;
   const et = c.eventTypes ?? {};
-
-  for (const k of ['CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MORE_MESSAGES_LOADED', 'MESSAGE_DELETED']) {
+  for (const k of ['CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED']) {
+    if (et[k]) es?.on(et[k], (id: unknown) => syncTtsFloorButtonsSoon(40, floorId(id)));
+  }
+  for (const k of ['MORE_MESSAGES_LOADED', 'MESSAGE_DELETED']) {
     if (et[k]) es?.on(et[k], () => syncTtsFloorButtonsSoon(40));
   }
+  let chatRevision = 0;
   if (et.CHAT_CHANGED) {
     es?.on(et.CHAT_CHANGED, () => {
+      chatRevision++;
       stopTtsPlayback();
       syncTtsFloorButtonsSoon(60);
     });
   }
   if (et.MESSAGE_SWIPED) {
     es?.on(et.MESSAGE_SWIPED, (mesId: unknown) => {
-      if (Number(mesId) === ttsPlaybackState.value.mesId) stopTtsPlayback();
-      syncTtsFloorButtonsSoon(40);
+      const id = floorId(mesId);
+      if (id === ttsPlaybackState.value.mesId) stopTtsPlayback();
+      syncTtsFloorButtonsSoon(40, id);
     });
   }
 
@@ -130,9 +171,10 @@ export function installTtsChatIntegration(): void {
       if (Date.now() - lastStoppedAt < 1200) return;
       const id = Number(mesId);
       if (!Number.isFinite(id) || id < 0) return;
+      const revision = chatRevision;
       // 等酒馆把这一楼渲染完再读，避免读到流式未完成的半截正文
       setTimeout(() => {
-        if (Date.now() - lastStoppedAt < 1200) return;
+        if (revision !== chatRevision || Date.now() - lastStoppedAt < 1200) return;
         const live = getTtsConfig();
         if (!live.enabled || !live.autoPlay || live.autoPlayPaused) return;
         const msg: Any = ctx().chat?.[id];
@@ -141,6 +183,4 @@ export function installTtsChatIntegration(): void {
       }, 450);
     });
   }
-
-  syncTtsFloorButtonsSoon(200);
 }

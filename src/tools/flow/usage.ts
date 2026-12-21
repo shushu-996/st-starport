@@ -19,7 +19,7 @@ import { effect, signal, untracked } from '@preact/signals';
 import { lookShown } from '../../look/look';
 import { getCompatStorage, readCompatUsage } from '../../core/legacyCompat';
 import { estimateTokens } from '../../core/text';
-import { floorStats, fmtDuration, fmtMoney, parseUsage, phaseOf, readSide, readTiming, readUsage, sideCost, splitClock, usageFrom, type FloorStat, type GenClock, type ReplyUsage } from '../../core/usage';
+import { floorStats, fmtDuration, fmtMoney, readUsageResponse, streamedReplyBody, phaseOf, readSide, readTiming, readUsage, sideCost, splitClock, usageFrom, type FloorStat, type GenClock, type ReplyUsage } from '../../core/usage';
 import { cacheBreak, type Price } from '../../core/costSplit';
 import { captures, flowFocus, mainPromptAt } from './capture';
 import { openView } from '../../ui/views';
@@ -192,8 +192,7 @@ export function priceFor(model: string): Price | null {
 
 function readFrom(res: Response): Promise<ReplyUsage | null> {
   if (!res.ok || !res.body) return Promise.resolve(null);
-  return res.clone().text().then((text) => {
-    const found = parseUsage(text);
+  return readUsageResponse(res.clone()).then((found) => {
     if (!found) return null;
     if (found.id) {
       if (seen.has(found.id)) return null;
@@ -270,9 +269,6 @@ function genIndex(g: Gen): number {
   return i >= g.startLen || ['swipe', 'regenerate', 'continue'].includes(g.type) ? i : -1;
 }
 
-/** 开头的 <think>…</think> 是思考，不算正文（酒馆会把它挪进思考块） */
-const THINK_HEAD = /^\s*<(think|thinking|reasoning)>[\s\S]*?(<\/\1>|$)/i;
-
 function onToken(text: unknown): void {
   const g = cur;
   if (!g || g.endAt) return;
@@ -283,7 +279,7 @@ function onToken(text: unknown): void {
     beginReply(g, mainPromptAt);
   }
   const raw = typeof text === 'string' ? text : '';
-  const body = raw.replace(THINK_HEAD, '').trim();
+  const body = streamedReplyBody(raw);
   g.streamBody = body;
   const len = body.length;
   const i = genIndex(g);
@@ -493,7 +489,7 @@ function completedTokens(m: Any, usage: ReplyUsage | null, tokens: number | null
   const reported = positiveTokenCount(usage?.output);
   if (reported) return T.liveTokens(reported);
   if (tokens == null) return '';
-  const body = String(m.mes ?? '').replace(THINK_HEAD, '').trim();
+  const body = streamedReplyBody(String(m.mes ?? ''));
   const cached = completedCounts.get(m);
   if (cached?.text === body) return T.liveAbout(T.liveTokens(cached.tokens));
   if (refine && body && !positiveTokenCount(m.extra?.token_count)) {

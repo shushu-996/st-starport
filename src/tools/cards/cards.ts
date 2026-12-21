@@ -269,9 +269,8 @@ function buildCardInfo(char: Any, fast?: FastLookup): CardInfo {
 }
 
 /** Everything this card needs, hand-filled first, then derived ones not already listed. */
-export function requiredExtensions(info: CardInfo): { req: RequiredExt; reason?: string; auto: boolean }[] {
+export function requiredExtensions(info: CardInfo, installed = installedExtensions()): { req: RequiredExt; reason?: string; auto: boolean }[] {
   const manual = (info.record?.extensions ?? []).map((req) => ({ req, auto: false }));
-  const installed = installedExtensions();
   const manualIds = new Set(manual.map((m) => matchExtension(m.req, installed)?.id ?? loose(m.req.name)));
   const auto = info.autoExts
     .filter((a) => !manualIds.has(matchExtension(a.req, installed)?.id ?? loose(a.req.name)))

@@ -8,6 +8,7 @@ import { paperMenu } from './scripts/paperMenu';
 import { paperTablet } from './scripts/paperTablet';
 import { transformWithEsbuild } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { paperRules } from './scripts/paperRules';
 import { paperGrain } from './scripts/paperGrain';
 
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
@@ -25,7 +26,7 @@ export default defineConfig({
     __STN_BUILD_MANIFEST__: JSON.stringify(isPublicEdition ? { version: buildVersion, homePage: manifest.homePage } : null),
     __PRIVATE_EDITION__: JSON.stringify(!isPublicEdition),
   },
-  css: { postcss: { plugins: [paperGrain,paperMenu,paperTablet,webkitMasks] } },
+  css: { postcss: { plugins: [paperGrain,paperMenu,paperTablet,webkitMasks,paperRules] } },
   plugins: [controlGate(), {
     // Vite 打 ES 库时不去空白（为了保留 /*#__PURE__*/ 注释）；整体压缩并开启原生 UTF-8，避免中文变成 6 字节 \uXXXX
     name: 'stn-minify-es',

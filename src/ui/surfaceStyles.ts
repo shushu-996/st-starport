@@ -1,3 +1,4 @@
+import { syncPaperRules } from './paperRules';
 import { setViewportSurfaceActive } from '../core/mobileViewportGuard';
 import { effect } from '@preact/signals';
 import { shellActive, sheetOpen } from './views';
@@ -40,6 +41,7 @@ export function installSurfaceStyles(panel: HTMLElement, shell: HTMLElement, ver
     setViewportSurfaceActive(active);
     const idle = !active;
     for (const link of links) {
+      if (link.sheet && active) syncPaperRules(link.sheet, document.documentElement);
       if (link.sheet && link.sheet.disabled !== idle) link.sheet.disabled = idle;
     }
     if (viewport?.sheet && viewport.sheet.disabled !== idle) viewport.sheet.disabled = idle;
@@ -62,6 +64,11 @@ export function installSurfaceStyles(panel: HTMLElement, shell: HTMLElement, ver
     if (!entry.isConnected) node.before(entry);
     update();
   }
+
+  const template = new MutationObserver(update);
+  template.observe(document.documentElement, {
+    attributes: true, attributeFilter: ['data-stn-template', 'data-stn-controls', 'data-stn-dock'],
+  });
 
   const head = new MutationObserver(records => {
     for (const r of records) {

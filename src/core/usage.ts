@@ -68,7 +68,7 @@ export interface FoundUsage {
  * 直连 Claude 时酒馆原样转发 Anthropic 的流：用量在 message_start（发送、缓存）和 message_delta（写了多少）里，
  * 换成和 OpenAI 一样的字段（发送 = 没缓存的 + 读缓存的 + 写进缓存的）。
  */
-export function parseUsage(text: string): FoundUsage | null {
+function usageCollector() {
   let found: FoundUsage | null = null;
   // Gemini streams report cumulative snapshots. The terminal frame may omit earlier fields.
   let geminiInput: number | null = null;
@@ -119,18 +119,67 @@ export function parseUsage(text: string): FoundUsage | null {
       found = { id, model: typeof o!.model === 'string' ? o!.model : '', usage: u };
     }
   };
+  function line(value: string) {
+    if (!value.startsWith('data:') || (!value.includes('"usage"') && !value.includes('"usageMetadata"'))) return;
+    try { take(JSON.parse(value.slice(5))); } catch { /* Malformed server event. */ }
+  }
+  return { take, line, result: () => found };
+}
+
+export function parseUsage(text: string): FoundUsage | null {
+  const collector = usageCollector();
   const t = text.trim();
   if (t.startsWith('{')) {
-    try { take(JSON.parse(t)); } catch { /* 不是一整段 JSON */ }
-    if (found) return found;
+    try { collector.take(JSON.parse(t)); } catch { /* 不是一整段 JSON */ }
+    if (collector.result()) return collector.result();
   }
-  for (const line of text.split('\n')) {
-    if (!line.startsWith('data:')) continue;
-    const data = line.slice(5).trim();
-    if (!data || data === '[DONE]' || (!data.includes('"usage"') && !data.includes('"usageMetadata"'))) continue;
-    try { take(JSON.parse(data)); } catch { /* 半行 */ }
+  for (const line of text.split('\n')) collector.line(line);
+  return collector.result();
+}
+
+// Consume the clone only. Keep incomplete lines across UTF-8 chunks, not a
+// second copy of the complete generated story. A few hosts label JSON as SSE.
+export async function readUsageResponse(response: Response): Promise<FoundUsage | null> {
+  if (!response.body?.getReader || !response.headers?.get('content-type')?.toLowerCase().includes('text/event-stream')) {
+    return parseUsage(await response.text());
   }
-  return found;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const collector = usageCollector();
+  let pending = '';
+  let format: 'json' | 'events' | undefined;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      pending += decoder.decode(value, { stream: !done });
+      if (!format && pending.trimStart()) format = pending.trimStart().startsWith('{') ? 'json' : 'events';
+      if (format === 'events') {
+        let start = 0, end: number;
+        while ((end = pending.indexOf('\n', start)) >= 0) {
+          collector.line(pending.slice(start, end));
+          start = end + 1;
+        }
+        pending = pending.slice(start);
+      }
+      if (done) break;
+    }
+    if (format === 'json') return parseUsage(pending);
+    collector.line(pending);
+    return collector.result();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+// Match only the opening tag and search for its literal closing tag. The
+// host may replace the text mid-stream, so no offsets from an older reply.
+const thoughtStart = /^\s*<(think|thinking|reasoning)>/i;
+const thoughtEnd = { think: /<\/think>/i, thinking: /<\/thinking>/i, reasoning: /<\/reasoning>/i };
+export function streamedReplyBody(text: string): string {
+  const start = thoughtStart.exec(text);
+  if (!start) return text.trim();
+  const close = thoughtEnd[start[1].toLowerCase() as keyof typeof thoughtEnd].exec(text);
+  return close ? text.slice(close.index + close[0].length).trim() : '';
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);

@@ -2,7 +2,7 @@ import { metaLine } from './metaLine';
 import { paperLayout, paperStats, paperProfile } from '../look/paperLayout';
 import { portraitDay } from '../core/portraitDate';
 import { installAvatarZoom } from './avatarZoom';
-import { isSeries, latestTwo, portraitSelector } from '../core/portraitSeries';
+import { isSeries, portraitSelector } from '../core/portraitSeries';
 /**
  * 手机上消息的排法（电脑上不动）：
  *
@@ -245,6 +245,7 @@ function layout(mes: Element, compactAvatar: boolean, messages?: any[]): void {
 let skyObserver: IntersectionObserver | undefined;
 let skyResize: ResizeObserver | undefined;
 const skyNodes = new Set<Element>();
+const rowSky = new WeakMap<Element, Element>();
 const topSkies = new Set<Element>();
 
 // A phone header can follow the visible turn without a body-wide :has()
@@ -257,7 +258,7 @@ function updateSkyHeader() {
   const state = skyObserver && topSkies.size ? 'top' : 'away';
   if (document.body.dataset.stnTurnSky !== state) document.body.dataset.stnTurnSky = state;
 }
-function syncTurnSky(chat: HTMLElement | null) {
+function syncTurnSky(chat: HTMLElement | null, changed?: Set<Element>) {
   if (!chat || !(phoneOn.peek() || desktopTurns.peek()) || !paperStats.peek() || !paperProfile.peek().turnSky || chat.hasAttribute('data-stn-portrait')) {
     skyObserver?.disconnect();
     skyResize?.disconnect();
@@ -285,7 +286,9 @@ function syncTurnSky(chat: HTMLElement | null) {
     });
     skyResize.observe(chat);
   }
-  for (const node of skyNodes) {
+  const old = changed ? Array.from(changed, mes => rowSky.get(mes)) : skyNodes;
+  for (const node of old) {
+    if (!node) continue;
     if (!chat.contains(node) || !node.closest('.mes[is_user=true]:not(.smallSysMes,[is_system=true])')) {
       skyObserver?.unobserve(node);
       skyNodes.delete(node);
@@ -293,7 +296,12 @@ function syncTurnSky(chat: HTMLElement | null) {
       node.remove();
     }
   }
-  for (const block of chat.querySelectorAll(':scope > .mes[is_user=true]:not(.smallSysMes,[is_system=true]) > .mes_block')) {
+  const user = '.mes[is_user=true]:not(.smallSysMes,[is_system=true])';
+  const rows = changed ?? chat.querySelectorAll(':scope > ' + user);
+  for (const row of rows) {
+    if (changed && (row.parentElement !== chat || !row.matches(user))) continue;
+    const block = row.querySelector(':scope > .mes_block');
+    if (!block) continue;
     let node = block.querySelector(':scope > .stn-turn-sky');
     if (!node) {
       node = document.createElement('div');
@@ -301,6 +309,7 @@ function syncTurnSky(chat: HTMLElement | null) {
       node.setAttribute('aria-hidden', 'true');
       block.prepend(node);
     }
+    rowSky.set(row, node);
     if (skyNodes.has(node)) continue;
     skyNodes.add(node);
     skyObserver?.observe(node);
@@ -309,7 +318,15 @@ function syncTurnSky(chat: HTMLElement | null) {
 }
 
 let hadLayout = false;
-function layoutAll(): void {
+let previousLast: Element | null = null;
+let previousPortraits = new Set<Element>();
+const changedRows = new Set<Element>();
+let layoutTimer: ReturnType<typeof setTimeout> | undefined;
+
+function layoutAll(changed?: Set<Element>): void {
+  clearTimeout(layoutTimer);
+  layoutTimer = undefined;
+  if (!changed) changedRows.clear();
   const enabled = needMesLayout.peek();
   if (!enabled && !hadLayout) return;
   hadLayout = enabled;
@@ -319,27 +336,49 @@ function layoutAll(): void {
   const small = enabled && alwaysSmallAvatars.value;
   const chat = document.getElementById('chat');
   if (chat) {
-    if (small || mode !== 'off') chat.dataset.stnPortrait = mode === 'off' ? 'small' : mode;
-    else delete chat.dataset.stnPortrait;
+    const portrait = mode === 'off' ? (small ? 'small' : undefined) : mode;
+    if (portrait !== chat.dataset.stnPortrait) {
+      if (portrait) chat.dataset.stnPortrait = portrait;
+      else delete chat.dataset.stnPortrait;
+    }
   }
   // Series render a separate header and keep the source avatar outside .ch_name.
   const series = isSeries(mode);
   const classic = !small && mode !== 'off' && !series;
-  const recent = classic ? latestTwo(Array.from(document.querySelectorAll('#chat > ' + portraitSelector))) : null;
-  for (const mes of document.querySelectorAll('#chat > .mes')) {
-    layout(mes, !series && (small || (!!recent && !recent.has(mes))) && mes.matches(portraitSelector), messages);
+  const recent = new Set<Element>();
+  if (classic) {
+    for (let el = chat?.lastElementChild; el && recent.size < 2; el = el.previousElementSibling) {
+      if (el.matches(portraitSelector)) recent.add(el);
+    }
   }
-  syncTurnSky(chat);
-  syncEditBars();
+  const last = enabled ? chat?.querySelector(':scope > .mes.last_mes') ?? null : null;
+  if (changed) {
+    if (previousLast !== last) {
+      if (previousLast) changed.add(previousLast);
+      if (last) changed.add(last);
+    }
+    for (const el of previousPortraits) if (!recent.has(el)) changed.add(el);
+    for (const el of recent) if (!previousPortraits.has(el)) changed.add(el);
+  }
+  previousLast = last;
+  previousPortraits = recent;
+  for (const mes of changed ?? document.querySelectorAll('#chat > .mes')) {
+    if (changed && mes.parentElement !== chat) continue;
+    layout(mes, !series && (small || (classic && !recent.has(mes))) && mes.matches(portraitSelector), messages);
+  }
+  syncTurnSky(chat, changed);
+  if (!changed || [...changed].some(m => m.querySelector('.edit_textarea, .stn-edit-bar'))) syncEditBars();
   slow('排消息', t0);
 }
 
-let queued = false;
 function layoutSoon(): void {
-  if (queued) return;
-  queued = true;
-  // 等酒馆把「最后一条」的标记挪好再排
-  setTimeout(() => { queued = false; layoutAll(); }, 0);
+  if (layoutTimer !== undefined || !changedRows.size) return;
+  // 等宿主移动 last_mes，新增和移除事件共用同一批。主题切换会取消这次局部刷新。
+  layoutTimer = setTimeout(() => {
+    const batch = changedRows.size <= 32 ? new Set(changedRows) : undefined;
+    changedRows.clear();
+    layoutAll(batch);
+  }, 0);
 }
 
 let installed = false;
@@ -396,12 +435,17 @@ export function installMesActions(): void {
     const p = paperStats.value ? paperProfile.value : undefined;
     return [mode,p?.replyFooter,p?.replyTools,p?.turnSky,bigAvatarLayoutMode.value,
       alwaysSmallAvatars.value,portraitDates.value].join(':');
-  }).subscribe(layoutAll);
+  }).subscribe(() => layoutAll());
   // 新消息、删消息、换聊天：酒馆会往 #chat 里加、删消息，「最后一条」也跟着变。
   // 只看消息本身的增删（星航状态栏那一行、别的插件放的东西不算），没在排的时候不看
-  const isMes = (n: Node) => n instanceof Element && n.classList.contains('mes');
+  const isMes = (n: Node): n is Element => n instanceof Element && n.classList.contains('mes');
   const messages = new MutationObserver((list) => {
-    if (needMesLayout.value && list.some((r) => [...r.addedNodes].some(isMes) || [...r.removedNodes].some(isMes))) layoutSoon();
+    if (!needMesLayout.peek()) return;
+    for (const record of list) {
+      for (const node of record.addedNodes) if (isMes(node)) changedRows.add(node);
+      for (const node of record.removedNodes) if (isMes(node)) changedRows.add(node);
+    }
+    layoutSoon();
   });
   needMesLayout.subscribe(on => {
     if (on) messages.observe(chat, { childList: true });

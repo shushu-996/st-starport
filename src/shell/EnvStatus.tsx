@@ -5,10 +5,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { computed, signal } from '@preact/signals';
 import { currentCharacter, loaded, reloadChatSafe, saveSettings, toast, type Any } from '../st/st';
-import { archiveVersion, cardInfo, currentPresetName, importCardWorld } from '../tools/cards/cards';
-import { enablePluginsAndReload, planFor } from '../tools/env/autoapply';
-import { currentBookScopes } from '../tools/flow/capture';
-import { buildEnvReport } from '../tools/env/env';
+import { archiveVersion, cardInfo, importCardWorld } from '../tools/cards/cards';
+import { planFor, pluginNeeds } from '../tools/env/autoapply';
 import { closePanel, openPanel, panelOpen } from '../ui/Panel';
 import { InspectorSidebarIcon } from '../ui/TitleBar';
 import { chatTick } from './Shell';
@@ -60,9 +58,6 @@ function cached<T>(fn: (char: Any) => T): (char: Any) => T {
   };
 }
 
-/** 给界面看的「这张卡现在和记住的比」：同一次变化里只算一遍（角色档案一次显示要用三次）。真要恢复、记住时照样现算。 */
-export const envReportForView = cached(() => buildEnvReport());
-
 /** planFor for display (status bar, world button); the real switch still calls planFor fresh. */
 export const planForView = cached((char: Any) => planFor(char, { checkStrayBooks: true, checkPlugins: false }));
 
@@ -70,9 +65,8 @@ const buildSections = cached(buildSectionsNow);
 
 function buildSectionsNow(char: Any): { sections: Section[]; issues: number } {
   const info = cardInfo(char);
-  const scopes = currentBookScopes();
-  const report = envReportForView(char);
-  const plan = planFor(char, { checkStrayBooks: false, checkPlugins: true });
+  // Only warnings are displayed here. Full details belong to the open toolbox.
+  const plugins = pluginNeeds(char, info);
   const sections: Section[] = [];
   const bump = () => { statusTick.value++; };
 
@@ -86,20 +80,7 @@ function buildSectionsNow(char: Any): { sections: Section[]; issues: number } {
   } else if (w.state === 'unbound') {
     wb.push({ level: 'warn', text: `卡里自带的世界书还没导入`, detail: `${w.embedded} 条`, action: { label: '导入并绑定', run: async () => { await importCardWorld(info.avatar); bump(); } } });
   } else wb.push({ level: 'info', text: w.state === 'detached' ? '主世界书已解绑，卡内原稿已保留' : '这张卡没有绑定主世界书' });
-  for (const b of w.extra) wb.push({ level: 'ok', text: `「${b}」已加载`, detail: '附加世界书，也绑在这张卡上' });
-  for (const b of scopes.chat) wb.push({ level: 'ok', text: `「${b}」已加载`, detail: '绑在当前这个聊天上' });
-  for (const b of scopes.persona) wb.push({ level: 'info', text: `「${b}」`, detail: '绑在你的用户人设上，所有卡都会用' });
-  // 全局世界书开不开是设置，不是问题（本卡专用的进卡时已经换好），只列出来
-  for (const b of scopes.global) wb.push({ level: 'info', text: `全局世界书「${b}」开着` });
   sections.push({ title: '世界书', lines: wb });
-
-  // ---- 预设
-  const pr: Line[] = [];
-  const cur = currentPresetName();
-  pr.push({ level: 'info', text: `「${cur}」` });
-  const presetRx = report.items.find((i) => i.id === 'rx:p');
-  if (presetRx) pr.push({ level: 'info', text: presetRx.name, detail: '预设自带的正则，跟着预设走' });
-  sections.push({ title: '预设', lines: pr });
 
   // ---- 正则
   const rx: Line[] = [];
@@ -113,7 +94,6 @@ function buildSectionsNow(char: Any): { sections: Section[]; issues: number } {
           await reloadChatSafe();
         } } });
   } else rx.push({ level: 'info', text: '这张卡没有自带正则' });
-  for (const g of report.items.filter((i) => i.scope === 'global' && i.kind === 'regex' && i.enabled)) rx.push({ level: 'info', text: `全局正则「${g.name}」开着`, detail: g.detail });
   sections.push({ title: '正则', lines: rx });
 
   // ---- 脚本
@@ -166,14 +146,9 @@ function buildSectionsNow(char: Any): { sections: Section[]; issues: number } {
 
   // ---- 插件
   const pl: Line[] = [];
-  const disabled = plan.plugins.filter((p) => p.status === 'disabled');
-  for (const p of plan.plugins) {
+  for (const p of plugins) {
     pl.push({ level: 'warn', text: `插件「${p.name}」${p.status === 'missing' ? '未安装' : '未启用'}` });
   }
-  if (disabled.length) {
-    pl.push({ level: 'info', text: `启用 ${disabled.length} 个插件后要刷新页面`, action: { label: '启用并刷新', run: () => enablePluginsAndReload(disabled.map((p) => p.id)) } });
-  }
-  if (!plan.plugins.length) pl.push({ level: 'ok', text: '需要的插件都已启用' });
   sections.push({ title: '插件', lines: pl });
 
   const issues = sections.reduce((n, s) => n + s.lines.filter((l) => l.level === 'warn').length, 0);
