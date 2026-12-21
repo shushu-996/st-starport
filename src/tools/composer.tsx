@@ -84,7 +84,9 @@ function sync() {
     const button = document.createElement('div');
     button.id = 'stn-composer-entry';
     button.className = 'fa-solid fa-keyboard interactable';
-    button.classList.toggle('stn-collapse-replies', p.showReplyBar === false || (shellActive.peek() && !p.showReplyBar));
+    // The checkbox treats a missing legacy preference as off in either layout.
+    // Scope the collapse to the keyboard entry so disabling it restores the bar.
+    button.classList.toggle('stn-collapse-replies', !p.showReplyBar);
     button.title = '输入与快捷回复';
     button.setAttribute('role', 'button');
     button.setAttribute('aria-label', button.title);

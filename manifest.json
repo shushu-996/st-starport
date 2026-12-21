@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.7.11-test.419.js",
-  "css": "dist/style-3.7.11-test.419.css",
+  "js": "dist/entry-3.7.13-test.420.js",
+  "css": "dist/style-3.7.13-test.420.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.7.11-test.419",
+  "version": "3.7.13-test.420",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "角色书架滑动时保留当前封面，停稳后再换高清图，修正列表滚动时高度变化。精简启动脚本，省去重复的版本请求，提前加载三栏首页。"
+  "stn_whats_new": "修复关闭三栏后快捷回复重复显示的问题。启用输入与快捷回复后，按「在输入框上方显示快捷回复」开关决定是否收纳，保留单独设置的符号栏。"
 }
