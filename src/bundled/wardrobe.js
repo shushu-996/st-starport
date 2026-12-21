@@ -1571,10 +1571,85 @@ function normalizeChatPayloadLines(rawPayload) {
 
 // 同一次进卡会连续触发换卡、开场白和聊天加载完成，宿主可能在事件间等待其他插件。
 // 只在这段时间复用统计和人设选择的名单，衣柜界面始终实时读取。
+// Only the current character holds Luker bindings. Standard connections and
+// older wardrobe links live on the persona side, so match those by avatar / name.
+// Do not copy inferred links into saved profiles when reading a chat.
+function currentChatPersonas(extraIds = []) {
+  const c = getContext();
+  const pu = c.powerUserSettings || globalThis.power_user || {};
+  const raw = c.groupId || c.characterId == null ? null : c.characters?.[c.characterId];
+  const group = c.groupId && c.groups?.find(g => String(g.id) === String(c.groupId));
+  const name = String(raw?.name || group?.name || '').trim();
+  const lower = name.toLowerCase();
+  const active = getActiveAvatarId();
+  const metadata = c.chatMetadata || globalThis.chat_metadata || {};
+  const globals = pu.personas || {};
+  const descriptions = pu.persona_descriptions || {};
+  const profiles = getSettings().profiles;
+  const dedicated = new Map();
+  for (const entry of extractLukerDedicatedPersonas(raw)) {
+    const item = typeof entry === 'string' ? { avatar: entry } : entry;
+    const id = String(item?.avatar || '').trim();
+    if (id) dedicated.set(id, item);
+    else if (item?.name) {
+      const globalId = Object.keys(globals).find(k => globals[k] === item.name &&
+        (!item.description || !descriptions[k]?.description || descriptions[k].description === item.description));
+      dedicated.set(globalId || `luker_dedicated__${name}__${item.name}.png`, item);
+    }
+  }
+
+  // Include users actually mentioned by this save, even after a binding changed.
+  const ids = new Set([...extraIds, active, pu.default_persona, metadata.persona,
+    metadata.user_avatar, metadata.tainted_persona, metadata.luker_last_user_persona?.avatar].filter(Boolean));
+  const names = new Set();
+  const addName = value => {
+    const key = String(value || '').trim().toLowerCase();
+    if (key && !IGNORED_HEADER_USER_NAMES.has(key)) names.add(key);
+  };
+  addName(c.name1);
+  addName(metadata.luker_last_user_persona?.name);
+  for (const m of c.chat || []) {
+    if (!m?.is_user || m.is_system) continue;
+    addName(m.name);
+    for (const ref of [m.force_avatar, m.extra?.persona || m.persona]) {
+      if (ref) ids.add(extractAvatarIdFromForceAvatar(ref));
+    }
+  }
+  const result = [];
+  const candidates = new Set([...Object.keys(globals), ...Object.keys(descriptions), ...dedicated.keys(), ...ids]);
+  for (const id of candidates) {
+    if (!id || typeof id !== 'string') continue;
+    const entry = dedicated.get(id);
+    const desc = descriptions[id] || {};
+    const links = profiles[id]?.boundCharacters;
+    const native = Array.isArray(desc.connections) && desc.connections.some(conn => c.groupId
+      ? conn?.type === 'group' && String(conn.id) === String(c.groupId)
+      : raw?.avatar && conn?.type === 'character' && conn.id === raw.avatar);
+    const soft = lower && Array.isArray(links) && links.some(n => String(n).trim().toLowerCase() === lower);
+    const bound = Boolean(entry || native || soft);
+    const display = String(globals[id] || entry?.name || (id === active && c.name1) || id);
+    if (!bound && !ids.has(id) && !names.has(display.trim().toLowerCase()) &&
+        !names.has(String(desc.title || '').trim().toLowerCase())) continue;
+    if (!entry && !Object.hasOwn(globals, id) && !native && !extraIds.includes(id) &&
+        id !== active && id !== metadata.persona && !profiles[id] && !state.diskAvatarSet?.has(id)) continue;
+    const isActive = id === active;
+    const meta = ensureProfileMeta(id);
+    result.push({
+      avatarId: id, name: display, isActive,
+      title: String(desc.title || entry?.title || ''),
+      description: String(desc.description || entry?.description || (isActive && pu.persona_description) || ''),
+      lorebook: String(desc.lorebook || entry?.lorebook || (isActive && pu.persona_description_lorebook) || ''),
+      get avatarUrl() { return resolvePersonaAvatarUrl(id); },
+      meta: { ...meta, boundCharacters: bound && name ? [name] : [] },
+    });
+  }
+  return result;
+}
+
 let chatRoster = null;
 function chatPersonas() {
   const load = chatRoster;
-  if (!load) return getHostPersonas();
+  if (!load) return currentChatPersonas();
   const c = getContext();
   const active = getActiveAvatarId();
   if (load.personas && load.active === active && load.characters === c.characters &&
@@ -1582,7 +1657,7 @@ function chatPersonas() {
       load.chatId === c.chatId) return load.personas;
   Object.assign(load, {
     active, characters: c.characters, characterId: c.characterId, groupId: c.groupId,
-    chatId: c.chatId, personas: getHostPersonas(),
+    chatId: c.chatId, personas: currentChatPersonas(),
   });
   return load.personas;
 }
@@ -2827,7 +2902,7 @@ function extractLukerDedicatedPersonas(rawChar) {
  * 1. 标准 SillyTavern 的 power_user.personas / persona_descriptions.connections
  * 2. Luker (funnycups/Luker) 的 character.data.extensions.luker.dedicated_personas（含 Character-Only 专属人设）
  */
-function getHostPersonas() {
+function getHostPersonas({ picker = false } = {}) {
   let context = null;
   try {
     context = getContext();
@@ -3068,9 +3143,9 @@ function getHostPersonas() {
       }
     }
 
-    meta.boundCharacters = [...mergedCharNames];
-    item.meta = meta;
-    item.resolvedChars = meta.boundCharacters.map((cName) => {
+    if (!picker) meta.boundCharacters = [...mergedCharNames];
+    item.meta = picker ? { ...meta, boundCharacters: [...mergedCharNames] } : meta;
+    item.resolvedChars = item.meta.boundCharacters.map((cName) => {
       const found = charByNameLower.get(cName.toLowerCase());
       return {
         name: cName,
@@ -3167,9 +3242,8 @@ function materializeAllSameNameGroups(personas) {
  * 2. 同时合并用户创建的「自定义分组」；当开启 settings.autoGroupSameName 时，>=2 个同名的 User 自动归为同名分组（或并入已有同名自定义组）。
  * 3. 既没绑角色也没进任何分组的 User 归入「未分组」。
  */
-function buildUnifiedPersonaGroups(personas) {
+function buildUnifiedPersonaGroups(personas, hostChars = getHostCharacters()) {
   const settings = getSettings();
-  const hostChars = getHostCharacters();
   const charByNameLower = new Map(hostChars.map((c) => [c.name.toLowerCase(), c]));
   const currentChar = getCurrentCharacter();
 
@@ -3752,8 +3826,7 @@ async function executeBatchDeletePersonas(singleId = null) {
 async function switchActivePersona(avatarId, { allowChatAutoLock = false, skipRefresh = false } = {}) {
   if (!avatarId) return false;
   await probeHostModules();
-  const personas = getHostPersonas();
-  const target = personas.find((p) => p.avatarId === avatarId);
+  const target = currentChatPersonas([avatarId]).find((p) => p.avatarId === avatarId);
   const markRecentlyUsed = () => {
     try {
       const meta = ensureProfileMeta(avatarId);
@@ -10669,7 +10742,7 @@ function mountWardrobePickerWidget(
     return s;
   };
 
-  const initialPersonas = getHostPersonas();
+  const initialPersonas = currentChatPersonas(connectedIds);
   const initialBoundSet = computeBoundSet(initialPersonas);
   let activeTab = initialBoundSet.size > 0 ? 'char_bound' : 'all';
 
@@ -10735,11 +10808,13 @@ function mountWardrobePickerWidget(
     });
   }
 
-  function renderWidget(searchOnly = false) {
-    const personas = getHostPersonas();
+  function renderWidget(searchOnly = false, local = currentChatPersonas(connectedIds)) {
+    const boundSet = computeBoundSet(local);
+    if (activeTab === 'char_bound' && !boundSet.size) activeTab = 'all';
+    const scoped = activeTab === 'char_bound';
+    const personas = scoped ? local : getHostPersonas({ picker: true });
     const activePersona = personas.find((p) => p.isActive) || null;
-    const boundSet = computeBoundSet(personas);
-    const { customGroups } = buildUnifiedPersonaGroups(personas);
+    const { customGroups } = buildUnifiedPersonaGroups(personas, []);
     const sortBy = settings.sortBy || 'default';
     const viewMode = settings.viewMode || 'standard';
     const q = searchQuery.trim().toLowerCase();
@@ -11022,7 +11097,7 @@ function mountWardrobePickerWidget(
               : ''
           }
           <button type="button" class="st-pw-filter-pill ${activeTab === 'all' ? 'active' : ''}" data-picker-tab="all">
-            全部 (${personas.length})
+            全部${scoped ? '' : ' (' + personas.length + ')'}
           </button>
           ${
             chattedCount > 0
@@ -11196,7 +11271,7 @@ function mountWardrobePickerWidget(
     });
   }
 
-  renderWidget();
+  renderWidget(false, initialPersonas);
 }
 
 async function applyChosenPersonaForChat({
@@ -11218,7 +11293,7 @@ async function applyChosenPersonaForChat({
   if (getContext().chatMetadata !== chosenChat) return;
 
   if (presetId) {
-    const pObj = getHostPersonas().find((p) => p.avatarId === avatarId);
+    const pObj = currentChatPersonas([avatarId]).find((p) => p.avatarId === avatarId);
     if (pObj) {
       await applyPersonaSnapshotPreset(pObj, presetId, { skipRefresh: true });
     }
@@ -11337,7 +11412,7 @@ function enhanceAskForPersonaSelectionDialog(dlg) {
         setTimeout(async () => {
           ensureProfileMeta(choice.avatarId).lastUsedAt = Date.now();
           if (choice.presetId && !choice.appliedFallback) {
-            const pObj = getHostPersonas().find((p) => p.avatarId === choice.avatarId);
+            const pObj = currentChatPersonas([choice.avatarId]).find((p) => p.avatarId === choice.avatarId);
             if (pObj) await applyPersonaSnapshotPreset(pObj, choice.presetId, { skipRefresh: true });
           }
           saveSettings();
@@ -11401,7 +11476,7 @@ function enhanceAskForPersonaSelectionDialog(dlg) {
           try {
             ensureProfileMeta(avatarId).lastUsedAt = Date.now();
             if (presetId) {
-              const pObj = getHostPersonas().find((p) => p.avatarId === avatarId);
+              const pObj = currentChatPersonas([avatarId]).find((p) => p.avatarId === avatarId);
               if (pObj) await applyPersonaSnapshotPreset(pObj, presetId, { skipRefresh: true });
             }
             saveSettings();
@@ -11505,7 +11580,7 @@ function enhanceNewChatConfirmDialog(dlg) {
   });
 
   function renderNewChatBox() {
-    const personas = getHostPersonas();
+    const personas = currentChatPersonas([chosenAvatarId]);
     const activePersona = personas.find((p) => p.isActive) || personas[0] || null;
     const displayPersona =
       (chosenAvatarId && personas.find((p) => p.avatarId === chosenAvatarId)) || activePersona;

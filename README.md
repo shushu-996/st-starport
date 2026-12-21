@@ -1,6 +1,8 @@
 # StarPort
 
-[星港 3.7.9-test.415 更新说明](docs/release-3.7.9.md)
+[星港 3.7.9-test.416 更新说明](docs/release-3.7.9.md)
+
+进卡和统计聊天时只读取与当前角色卡相关的人设，保留 Luker 的多人设绑定和存档人设锁定功能。
 
 [星港 3.7.8 更新说明](docs/release-3.7.8.md)
 

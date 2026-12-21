@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.7.9-test.415.js",
-  "css": "dist/style-3.7.9-test.415.css",
+  "js": "dist/entry-3.7.9-test.416.js",
+  "css": "dist/style-3.7.9-test.416.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.7.9-test.415",
+  "version": "3.7.9-test.416",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "减少三栏书架进入聊天时的重复刷新，防止连点切错角色。打字时保留悬浮罗盘，可直接打开 API。原版界面按已保存的设置使用星绘、星声、星忆、输入助手、压图、段落精修和轻触纯享，不必打开三栏。 同步 3.7.8 的星忆进度修复。"
+  "stn_whats_new": "进卡和统计聊天时只读取与当前角色卡相关的人设，保留 Luker 的多人设绑定和存档人设锁定功能。"
 }

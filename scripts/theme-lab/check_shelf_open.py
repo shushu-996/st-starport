@@ -9,11 +9,16 @@ SETUP = """() => {
   delete first.data.extensions.world;
   c.characterId = undefined;
   c.extensionSettings.starmap_tools.shellEnabled = true;
-  window.cardReads = window.cardWrites = 0;
+  window.cardReads = window.otherCardReads = window.cardWrites = 0;
   const data = first.data;
   c.characters = Array.from({length:600}, (_,i) => ({
     ...first, name:'角色'+i, avatar:i+'.png', date_last_chat: Date.now()-1000*i,
-    get data() { cardReads++; return data; },
+    get data() {
+      cardReads++;
+      const currentCard = c.characters[c.characterId];
+      if (currentCard && this !== currentCard) otherCardReads++;
+      return data;
+    },
     json_data:JSON.stringify({data:{description:'测试'.repeat(200),extensions:{}}}),
   }));
   c.chat = c.chat.slice(0,1);
@@ -76,21 +81,78 @@ def check(browser, host):
     assert reads < 500, f'{reads} context reads suggest another pass over all 600 characters'
     assert not page.evaluate("document.body.classList.contains('stn-home')")
     card_reads = page.evaluate('openReads')
-    assert card_reads < 800, f'{card_reads} card reads during one chat load'
+    assert card_reads < 100, f'{card_reads} card reads during one chat load'
+    other_card_reads = page.evaluate('otherCardReads')
+    assert other_card_reads == 0, f'{other_card_reads} reads of other cards during one chat load'
     if host == 'luker':
         # JSON-only dedicated bindings must survive the optimization.
-        page.evaluate('''async () => {
+        bindings_json = page.evaluate('''async () => {
           const c = hostContext;
           const people = [{name:'专属甲',avatar:'a.png',description:'甲'},
                           {name:'专属乙',avatar:'b.png',description:'乙'}];
           const card = c.characters[c.characterId];
+          const other = c.characters[c.characterId === 0 ? 1 : 0];
+          other.name = card.name;
+          other.json_data = JSON.stringify({data:{extensions:{luker:{dedicated_personas:[
+            {avatar:'other.png', name:'同名卡专属', description:'另一张卡'}
+          ]}}}});
+          c.powerUserSettings.personas['soft.png'] = '衣柜候选';
+          c.powerUserSettings.personas['native.png'] = '原生绑定';
+          c.powerUserSettings.persona_descriptions['native.png'] = {connections:[{type:'character',id:card.avatar}]};
+          c.extensionSettings['st-persona-wardrobe'].profiles['soft.png'] = {boundCharacters:[card.name]};
           card.json_data = JSON.stringify({data:{extensions:{luker:{dedicated_personas:people}}}});
           c.chatId = '存档二';
+          c.chatMetadata = {};
           await emitHost('CHAT_CHANGED', c.chatId);
+          return card.json_data;
         }''')
         picker = page.locator('#st_pw_chat_picker_modal')
         picker.wait_for(state='visible')
-        assert all(name in picker.inner_text() for name in ('专属甲', '专属乙'))
+        assert all(name in picker.inner_text() for name in ('专属甲', '专属乙', '衣柜候选', '原生绑定'))
+        assert '同名卡专属' not in picker.inner_text()
+        other_card_reads = page.evaluate('otherCardReads')
+        assert other_card_reads == 0, f'{other_card_reads} reads of other cards while opening the Luker picker'
+        picker.get_by_text('专属乙', exact=True).click()
+        page.wait_for_function("hostContext.chatMetadata.persona === 'b.png'")
+        assert page.evaluate('cardWrites') == 0
+        assert page.evaluate('hostContext.characters[hostContext.characterId].json_data') == bindings_json
+        page.evaluate('''async () => {
+          const c = hostContext;
+          // Use a different archive ID so prompt deduplication cannot mask a missing lock check.
+          c.chatId = '已锁定存档';
+          c.chatMetadata = {persona: c.chatMetadata.persona};
+          await emitHost('CHAT_CHANGED', c.chatId);
+          await emitHost('CHAT_LOADED', {detail:{id:c.characterId,character:c.characters[c.characterId]}});
+        }''')
+        page.wait_for_timeout(200)
+        assert not picker.is_visible()
+        assert page.evaluate("hostContext.chatMetadata.persona === 'b.png'")
+        page.evaluate('''async () => {
+          const c = hostContext;
+          c.chat.push({is_user:true, name:'专属乙', force_avatar:'User Avatars/b.png', mes:'你好'});
+          await emitHost('MESSAGE_SENT', 1);
+          await emitHost('GENERATION_ENDED');
+        }''')
+        assert page.evaluate('''() => {
+          const c = hostContext;
+          const key = c.characters[c.characterId].avatar+'::'+c.chatId;
+          return c.extensionSettings['st-persona-wardrobe'].profiles['b.png'].usageStats.chats[key].userMsgs === 1;
+        }''')
+        assert page.evaluate('otherCardReads') == 0
+        page.evaluate('''async () => {
+          const c = hostContext;
+          c.chat.pop();
+          c.chatMetadata = {};
+          c.chatId = '另一档';
+          await emitHost('CHAT_CHANGED', c.chatId);
+        }''')
+        picker.wait_for(state='visible')
+        picker.locator('[data-picker-tab="all"]').click()
+        assert '同名卡专属' in picker.inner_text()
+        picker.locator('[data-picker-tab="char_bound"]').click()
+        assert '同名卡专属' not in picker.inner_text()
+        picker.get_by_text('专属甲', exact=True).click()
+        page.wait_for_function("hostContext.chatMetadata.persona === 'a.png'")
         assert page.evaluate('cardWrites') == 0
     assert not errors, errors
     print(host, 'cancel, retry, reorder, double tap, shelf cleanup OK, context reads', reads, 'card reads', card_reads)
