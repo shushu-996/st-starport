@@ -10,7 +10,7 @@ MEMORY = ('mem-empty mem-start mem-people mem-find mem-knowing mem-tree mem-jump
           'mem-manage mem-dream mem-exclude mem-config mem-model mem-advanced mem-prompts mem-filter '
           'mem-position mem-preview mem-inject mem-recall mem-guide mem-wizard mem-placement mem-dock '
           'mem-save-as mem-budget mem-clock mem-algorithm mem-repair mem-search').split()
-STUDIO={'api-remember':'models','api-same':'models','api-current':'models','api-pick':'models','api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models','api-mvu':'models','thought':'looks','thought-library':'looks','thought-select':'looks',
+STUDIO={'plugin-workbench':'plugins','plugin-settings':'plugins','plugin-detail':'plugins','api-remember':'models','api-same':'models','api-current':'models','api-pick':'models','api-menu':'models','api-edit':'models','api-batch':'models','api-new':'models','api-mvu':'models','thought':'looks','thought-library':'looks','thought-select':'looks',
         'voice-system':'voice','voice-model':'voice','paint-library':'illust','paint-model':'illust','voice-library':'voice','voice-options':'voice','paint-connect':'illust','paint-director':'illust',
         'font-library':'looks','typography':'looks','custom-css':'looks','theme-controls':'looks','theme-layout':'looks','scripts-list':'scripts','persona-filter':'personas','regex-filter':'regex','regex-presets':'regex','regex-cards':'regex'}
 WORKBENCH = {'preset-group':'presets','world-entry':'worlds','order-menu':'worlds','world-select':'worlds'}
@@ -153,6 +153,48 @@ def studio_scene(tab,page):
                 tab.locator('.stm-ft-library').evaluate("e=>e.scrollIntoView({block:'start'})")
         if page=='thought-select':
             tab.locator('select[aria-label=搭配头像]').click()
+    elif page in ('plugin-settings','plugin-detail','plugin-workbench'):
+        assert not tab.get_by_role('tab', name='扩展功能设置').count()
+        assert not tab.locator('.stm-ext-settings-host').count()
+        if page=='plugin-detail':
+            tab.get_by_role('button',name='搜索已安装扩展').click()
+            tab.locator('.stm-rsp-plugins-page .stm-rsp-search-box input').fill('表情')
+            tab.get_by_role('button',name='角色表情',exact=True).wait_for()
+            assert not tab.get_by_role('button',name='图像生成',exact=True).count()
+        else:
+            tab.get_by_text('其他设置',exact=True).first.click()
+        heading=tab.locator('.stm-rsp-plugins-page .stm-acc-heading').first
+        assert heading.evaluate("e=>getComputedStyle(e).backgroundImage==='none'"), '折叠标题不应绘制选中标记'
+        if page!='plugin-detail':
+            inspector=tab.get_by_role('button',name='请求查看器',exact=True)
+            wb=tab.get_by_role('button',name='文本转语音',exact=False)
+            if tab.evaluate('window.demoLuker'):
+                assert inspector.count()==1 and wb.count()==1
+                inspector.click()
+                assert tab.evaluate('window.demoInspector===1')
+                if page=='plugin-workbench':
+                    wb.click()
+                    tab.wait_for_function('window.demoWorkbench===1')
+                    return
+            else:
+                assert inspector.count()==0 and wb.count()==0
+        panel=tab.get_by_role('button',name='角色表情',exact=True)
+        panel.click()
+        slot=tab.locator('.stm-plugin-slot')
+        slot.locator('#demo-expression').click()
+        assert tab.evaluate("window.demoDelegated===1")
+        assert not slot.locator('.inline-drawer-header:visible').count()
+        if page=='plugin-settings':
+            tab.keyboard.press('Escape')
+            slot.wait_for(state='detached')
+            assert tab.locator('#demo-native > #extensions_settings #demo-expression:checked').count()==1
+            assert not tab.locator('.stm-rsp-plugins-page .inline-drawer').count()
+            assert tab.locator('.stm-rsp-plugins-page .stn-navrow').filter(has_text='星港').count()==0
+            tab.locator('.stm-rsp-plugins-page .stm-rsp-row-main').first.click()
+            tab.locator('.stm-plugin-slot #demo-self').wait_for()
+            tab.locator('.stm-rsp-modal .stn-dialog-bar button').first.click()
+            slot.wait_for(state='detached')
+            assert tab.locator('#demo-native > #extensions_settings2 #demo-self').count()==1
     elif page in ('api-current', 'api-same'):
         if page=='api-same':
             tab.evaluate("SillyTavern.getContext().chatCompletionSettings.openai_model='示例模型 1'")
@@ -244,6 +286,27 @@ def show_scene(tab,page,host):
           // these two disposable drawers to test host event ownership.
           document.querySelectorAll('#top-settings-holder select:not([multiple])').forEach(e=>e.inert=false);
         }""")
+    if page in ('plugin-settings','plugin-detail','plugin-workbench'):
+        tab.evaluate("""luker=>{
+          const host=document.createElement('div'); host.id='demo-native'; host.hidden=true;
+          const drawer=(name,body)=>`<div class="inline-drawer"><div class="inline-drawer-header inline-drawer-toggle"
+            style="background:linear-gradient(black,white)"><b>${name}</b></div><div class="inline-drawer-content" style="display:none">${body}</div></div>`;
+          host.innerHTML=`<div id="extensions_settings"><div id="expressions_container" class="extension_container">
+            ${drawer('角色表情','<label><input type="checkbox" id="demo-expression">启用角色表情</label>')}</div>
+            ${drawer('图像生成','选择生成方式')}</div><div id="extensions_settings2"><div id="stm_settings">
+            ${drawer('星港','<label id="demo-self">星港设置</label>')}</div></div>`;
+          document.body.append(host);
+          window.demoLuker=luker;
+          window.demoInspector=window.demoWorkbench=window.demoDelegated=0;
+          if(luker){
+            host.insertAdjacentHTML('beforeend','<div id="account_controls"><div id="request_inspector_button">Inspector</div></div>');
+            host.querySelector('#extensions_settings').insertAdjacentHTML('beforeend',
+              '<div class="lns-root-entry"><div class="lns-entry"><b class="lns-title">文本转语音</b><div role="button" class="lns-open-wb">Open in Workbench</div></div></div>');
+            host.querySelector('#request_inspector_button').onclick=()=>window.demoInspector++;
+            host.querySelector('.lns-open-wb').onclick=()=>window.demoWorkbench++;
+          }
+          document.addEventListener('click',e=>{if(e.target.id==='demo-expression')window.demoDelegated++});
+        }""", host=='luker')
     tab.evaluate('([m,p])=>lab.show(m,p)',[scene,page])
     tab.wait_for_timeout(400)
     if page in ('left-choices','right-choices') and tab.evaluate('lab.shortcuts()'):

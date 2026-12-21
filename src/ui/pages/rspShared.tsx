@@ -121,7 +121,7 @@ export function RspModal({
         aria-label={title}
         onClick={(e) => {
           // Native extension buttons may use delegated click listeners on document.
-          if (!pluginHeader || !(e.target instanceof Element && e.target.closest('.stm-plugin-slot'))) e.stopPropagation();
+          if (!(e.target instanceof Element && e.target.closest('.stm-plugin-slot'))) e.stopPropagation();
         }}
       >
         <TitleBar dialog class="stm-rsp-modal-head" title={title} disabled={busy} onClose={onClose} />

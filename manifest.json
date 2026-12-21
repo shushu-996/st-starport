@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.407.js",
-  "css": "dist/style-3.6.0-test.407.css",
+  "js": "dist/entry-3.6.0-test.409.js",
+  "css": "dist/style-3.6.0-test.409.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.407",
+  "version": "3.6.0-test.409",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "同步正式版 3.7.2 的公共控件、星撰、星绘、星忆和星轨更新。星港会记住每条 API 连接上次选用的模型，切回时自动恢复。点重连旁的「⋯」可保存为默认模型、编辑连接或另存副本。"
+  "stn_whats_new": "扩展设置合并到同一列表。「其他设置」支持 Luker 请求查看器及工作台入口，移除折叠标题多余的星线。"
 }

@@ -62,7 +62,6 @@ export type ShortcutActionId =
   | 'scripts:presets'
   | 'scripts:cards'
   | 'plugins:manage'
-  | 'plugins:ext-settings'
   | 'settings:formatting'
   | 'settings:perf'
   | 'backup:main'
@@ -134,8 +133,7 @@ export const FEATURE_SHORTCUTS: readonly FeatureShortcutDef[] = [
   { id: 'scripts:cards', title: '角色卡自带脚本', parent: '脚本', desc: '管理角色卡运行授权与卡内前端脚本', icon: 'fa-address-card', keywords: '角色卡脚本 卡内脚本 授权运行' },
 
   // 扩展
-  { id: 'plugins:manage', title: '扩展查重、更新与 Git 安装', parent: '扩展', desc: '同类插件查重、拉取更新、分类备注与粘贴链接安装扩展', icon: 'fa-puzzle-piece', keywords: '扩展 插件 查重 冲突 更新插件 安装插件 git 卸载' },
-  { id: 'plugins:ext-settings', title: '扩展功能设置面板', parent: '扩展', desc: '在星港内直接展开第三方扩展自己的设置项', icon: 'fa-sliders', keywords: '扩展设置 插件设置 第三方扩展面板 扩展功能' },
+  { id: 'plugins:manage', title: '扩展设置、查重与更新', parent: '扩展', desc: '点击扩展名称查看设置，支持分类、查重、更新和 Git 安装', icon: 'fa-puzzle-piece', keywords: '扩展 插件 插件设置 扩展功能 第三方扩展面板 查重 冲突 更新插件 安装插件 git 卸载' },
 
   // 常规设置 / 备份 / 手账
   { id: 'settings:perf', title: '性能防卡、删楼防跳与快捷发图', parent: '常规设置', desc: '百楼防卡防烫、早期楼层折叠、删楼锁定、发图压图与思维链折叠', icon: 'fa-bolt', keywords: '防卡 性能 加速 卡顿 楼层窗口 思维链 折叠 think 删楼 锁定 识图 压缩图片 413 快捷发图 图标 图片按钮 发送键' },
@@ -359,7 +357,7 @@ export function searchGlobalResources(
         kind: 'plugin',
         key: `plugin:${p.id}`,
         title: p.name,
-        subtitle: p.enabled ? '已启用 · 跳转扩展页' : '已停用 · 跳转扩展页',
+        subtitle: p.enabled ? '已启用 · 查看详情' : '已停用 · 查看详情',
         badge: '扩展',
         icon: 'fa-puzzle-piece',
         targetId: p.id,

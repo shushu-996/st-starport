@@ -70,7 +70,7 @@ describe('searchGlobalResources', () => {
       ['防卡', 'settings:perf'],
       ['快捷发图', 'settings:perf'],
       ['高级格式化', 'settings:formatting'],
-      ['扩展设置', 'plugins:ext-settings'],
+      ['扩展设置', 'plugins:manage'],
     ];
     for (const [query, expectedShortcut] of cases) {
       const group = searchGlobalResources(query, SOURCES).find((g) => g.kind === 'shortcut');

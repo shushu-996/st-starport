@@ -104,7 +104,6 @@ import {
   requestedDrawerRow,
   requestedLooksSubMode,
   requestedLooksTopTab,
-  requestedPluginFocus,
   requestedPreset,
   requestedSettingsFocus,
   requestedWardrobeTarget,
@@ -117,7 +116,6 @@ import {
   type PresetTab,
   type WorldbookTab,
 } from '../views';
-import { ExtensionSettingsHost } from '../ExtensionSettingsHost';
 import { GeneralSettingsPage } from './GeneralSettingsPage';
 import { PresetParamsView } from './PresetParamsView';
 import { getBoundScriptsForTheme, getPrunedThemeBindMap, listGlobalScriptOptions, themeBindTick, toggleThemeScriptBinding } from '../../tools/studio/themeBind';
@@ -126,7 +124,7 @@ import { ApiModelsPage } from './ApiModelsPage';
 import { apiLiveTick, apiVaultEntries, apiVaultLoaded, ensureApiVaultLoaded } from '../../tools/studio/apiVault';
 import { studioTick, themeModsMap, updateThemePalette, currentPaperSwatches, currentTypography } from '../../tools/studio/themeStudio';
 import { RegexHubSection, SubRegexManagerModal } from './RegexHubSection';
-import { PluginsPage as PluginsManageView } from './PluginsPage';
+import { PluginsPage } from './PluginsPage';
 import { searchKey } from '../../core/text';
 import { BigAvatarStudioCard, CoversAndTextsPanel, FontsTypoPanel, MaterialLabPanel, PaletteRemapPanel } from './ThemeStudioView';
 import {
@@ -1498,47 +1496,6 @@ function RegexPage() {
         />
       )}
     </>
-  );
-}
-
-// ----------------------------------------------------------- plugins ---
-
-function PluginsPage() {
-  const focusReq = requestedPluginFocus.value;
-  const reveal = requestedDrawerRow.value;
-  const [subTab, setSubTab] = useState<'manage' | 'ext-settings'>(() => (focusReq ? 'ext-settings' : 'manage'));
-  const [focusTarget, setFocusTarget] = useState<string | HTMLElement | null>(() => focusReq?.target ?? null);
-
-  useEffect(() => {
-    if (reveal?.tab === 'plugins') { setSubTab('manage'); return; }
-    if (!focusReq) return;
-    setFocusTarget(focusReq.target || null);
-    setSubTab('ext-settings');
-    requestedPluginFocus.value = null;
-  }, [focusReq, reveal]);
-
-  // Native extension drawers own the whole scroll area. Do not mount a floating dock over them.
-  if (subTab === 'ext-settings') {
-    return (
-      <div class="stn-page">
-        <div class="stn-row">
-          <button type="button" class="stn-btn" onClick={() => setSubTab('manage')}>
-            <i class="fa-solid fa-chevron-left" aria-hidden="true" /> 返回已装扩展管理
-          </button>
-        </div>
-        <ExtensionSettingsHost focusTarget={focusTarget} onFocusHandled={() => setFocusTarget(null)} />
-      </div>
-    );
-  }
-
-  return (
-    <div class="stn-page">
-      <SheetDock class="stm-resource-tabs" role="tablist" aria-label="扩展管理与功能设置">
-        <button type="button" role="tab" aria-selected="true" onClick={() => setSubTab('manage')}>已装扩展管理</button>
-        <button type="button" role="tab" aria-selected="false" onClick={() => setSubTab('ext-settings')}>扩展功能设置</button>
-      </SheetDock>
-      <PluginsManageView />
-    </div>
   );
 }
 

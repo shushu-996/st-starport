@@ -1,4 +1,5 @@
-import { requestedDrawerRow } from '../views';
+import { closePanelThen } from '../Panel';
+import { closeSheet, requestedDrawerRow, requestedPluginFocus } from '../views';
 import { drawerRowRef } from '../drawerRowRef';
 import { useCardLocal } from './CardLocalNav';
 /**
@@ -40,7 +41,8 @@ import {
   pluginStates,
   updatePlugins,
 } from '../../tools/update';
-import { Toggle } from '../common';
+import { NavRow, Toggle } from '../common';
+import { FoldSection } from './setupParts';
 import { DuplicatePluginScanner } from '../DuplicatePluginScanner';
 import {
   RspChevron,
@@ -56,7 +58,7 @@ import {
 type PluginFilter = 'all' | 'enabled' | 'updatable';
 const UNCATEGORIZED_KEY = '__UNCATEGORIZED__';
 
-import { findPluginPanels, mountPluginPanel, uniquePanelOwner, type PluginPanel } from '../../core/pluginPanel';
+import { additionalSettings, hostLinkAvailable, hostSettingsLinks, settingsPanels, findPluginPanels, mountPluginPanel, uniquePanelOwner, type PluginPanel, type SettingsPanel } from '../../core/pluginPanel';
 import './pluginDetail.css';
 
 function LivePluginSettings({ panel, onUnavailable }: { panel: PluginPanel; onUnavailable: () => void }) {
@@ -67,6 +69,17 @@ function LivePluginSettings({ panel, onUnavailable }: { panel: PluginPanel; onUn
     return restore;
   }, [panel]);
   return <div class="stm-plugin-slot" ref={slot} />;
+}
+
+function openNativeSettings(panel?: PluginPanel) {
+  openNativeDrawerFromSheet('extensions');
+  if (!panel) return;
+  const { drawer, body } = panel;
+  setTimeout(() => {
+    if (!drawer.isConnected) return;
+    if (getComputedStyle(body).display === 'none') drawer.querySelector<HTMLElement>(':scope > .inline-drawer-toggle')?.click();
+    drawer.scrollIntoView({ block: 'center' });
+  }, 350);
 }
 
 /** Git 链接安装扩展弹窗 */
@@ -144,16 +157,10 @@ function PluginDetailModal({
     if (local || !ext.enabled) return null;
     const installed = installedExtensions();
     const matches = findPluginPanels(ext.id, isSelf, installed);
-    if (matches.length) return { panel: matches.length === 1 ? matches[0] : null, native: () => {
-      openNativeDrawerFromSheet('extensions');
-      if (matches.length !== 1) return;
-      const { drawer, body } = matches[0];
-      setTimeout(() => {
-        if (!drawer.isConnected) return;
-        if (getComputedStyle(body).display === 'none') drawer.querySelector<HTMLElement>(':scope > .inline-drawer-toggle')?.click();
-        drawer.scrollIntoView({ block: 'center' });
-      }, 350);
-    } };
+    if (matches.length) {
+      const panel = matches.length === 1 ? matches[0] : null;
+      return { panel, native: () => openNativeSettings(panel ?? undefined) };
+    }
     const own = extDrawers.value.filter(x => x.content && uniquePanelOwner(x.label, installed) === ext.id);
     return own.length === 1 ? { panel: null, native: () => extButtonHandlers(own[0]).onClick() } : null;
   }, [ext.id, ext.enabled, isSelf, local]);
@@ -409,6 +416,31 @@ export function PluginsPage() {
   const [batchCatOpen, setBatchCatOpen] = useState(false);
   const [detailExt, setDetailExt] = useState<ExtInfo | null>(null);
 
+  const [extraPanel, setExtraPanel] = useState<SettingsPanel | null>(null);
+  const focus = local ? null : requestedPluginFocus.value;
+  const panels = useMemo(() => local ? [] : settingsPanels(list), [local, list, focus, searchOpen]);
+  const extras = useMemo(() => [
+    ...(local ? [] : hostSettingsLinks()),
+    ...additionalSettings(panels).map(panel => ({ kind: 'panel' as const, title: panel.title, keywords: '', panel })),
+  ], [local, panels]);
+
+  useEffect(() => {
+    if (!focus || requestedPluginFocus.peek() !== focus) return;
+    requestedPluginFocus.value = null;
+    const { target } = focus;
+    if (!target) { setSearchOpen(true); return; }
+    if (typeof target === 'object' && 'pluginId' in target) {
+      setExtraPanel(null);
+      setDetailExt(list.find(ext => ext.id === target.pluginId) ?? null);
+      return;
+    }
+    const node = typeof target === 'string' ? document.querySelector(target) : target;
+    const match = node && panels.find(p => p.drawer.contains(node) || node.contains(p.drawer));
+    setDetailExt(null);
+    if (match) setExtraPanel(match);
+    else openNativeSettings();
+  }, [focus, panels, list]);
+
   useEffect(() => {
     checkPluginUpdates(list.map((e) => e.id));
     // 先让版本查询发出；后台查重需要并行读多个文件，不要抢占首批连接。
@@ -449,6 +481,8 @@ export function PluginsPage() {
   );
 
   const qKey = searchKey(q);
+  const otherSettings = batchMode || filter === 'updatable' || catFilter !== 'ALL' ? []
+    : extras.filter(p => !qKey || searchKey(p.title + p.keywords).includes(qKey));
   const shown = useMemo(() => {
     return list.filter((e) => {
       const on = e.id in want ? want[e.id] : e.enabled;
@@ -609,7 +643,7 @@ export function PluginsPage() {
           <RspExpandableSearch
             value={q}
             onSearch={setQ}
-            placeholder="搜索扩展名、分类或个人备注…"
+            placeholder="搜索扩展、设置、分类或备注…"
             focusOnMount={searchOpen && !q}
           />
         )}
@@ -680,7 +714,7 @@ export function PluginsPage() {
         )}
 
         {!shown.length ? (
-          <EmptyPlugins updatable={filter === 'updatable'} />
+          !otherSettings.length && <EmptyPlugins updatable={filter === 'updatable'} />
         ) : (
           <div class="stm-rsp-list">
             {shown.map((e) => {
@@ -808,6 +842,32 @@ export function PluginsPage() {
           </div>
         )}
       </section>
+
+      {otherSettings.length > 0 && (
+        <FoldSection key={qKey ? 'search' : 'browse'} title="其他设置" summary={`${otherSettings.length} 项`} defaultOpen={!!qKey}>
+          {otherSettings.map((item, index) => (
+            <NavRow key={index} title={item.title} external={item.kind !== 'panel'}
+              sub={item.kind === 'workbench' ? '在工作台中打开' : undefined}
+              onClick={() => {
+                if (item.kind === 'panel') { setExtraPanel(item.panel); return; }
+                if (!hostLinkAvailable(item.button)) {
+                  toast('warning', '此入口已不可用，请重新打开扩展页。');
+                  return;
+                }
+                // The inspector uses a native modal. The workbench is a separate layer below StarPort.
+                if (item.kind === 'inspector') { item.button.click(); return; }
+                if (changed.length) { toast('info', '请先保存或撤销扩展开关的改动，再打开工作台。'); return; }
+                closePanelThen(() => { closeSheet(); item.button.click(); });
+              }} />
+          ))}
+        </FoldSection>
+      )}
+      {extraPanel && <RspModal title={extraPanel.title} onClose={() => setExtraPanel(null)}>
+        <LivePluginSettings panel={extraPanel} onUnavailable={() => {
+          setExtraPanel(null);
+          requestAnimationFrame(() => openNativeSettings(extraPanel));
+        }} />
+      </RspModal>}
 
       {installOpen && <InstallPluginModal onClose={() => setInstallOpen(false)} />}
 

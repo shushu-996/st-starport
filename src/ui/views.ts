@@ -199,7 +199,7 @@ export const requestedRegex = signal<{ scope: 'all' | RegexScope; id?: string } 
 export const activeLooksSubMode = signal<LooksSubMode>('lib');
 export const requestedLooksSubMode = signal<LooksSubMode | null>(null);
 export const requestedLooksTopTab = signal<'library' | 'style' | 'layout' | null>(null);
-export const requestedPluginFocus = signal<{ target: string | HTMLElement; seq: number } | null>(null);
+export const requestedPluginFocus = signal<{ target: string | HTMLElement | { pluginId: string }; seq: number } | null>(null);
 export const requestedSettingsFocus = signal<'formatting' | null>(null);
 let pluginFocusSeq = 0;
 
@@ -260,7 +260,7 @@ export function openStarPortBackgrounds(options?: GlobalOpenOptions): void {
   openGlobal('looks', options);
 }
 
-export function openStarPortExtensionSettings(target?: string | HTMLElement, options?: GlobalOpenOptions): void {
+export function openStarPortExtensionSettings(target?: string | HTMLElement | { pluginId: string }, options?: GlobalOpenOptions): void {
   requestedPluginFocus.value = { target: target ?? '', seq: ++pluginFocusSeq };
   openGlobal('plugins', options);
 }

@@ -45,7 +45,6 @@ import {
   illustStudioTab,
   memoryStudioTab,
   openDetail,
-  openGlobal,
   openStarPortBackgrounds,
   openStarPortExtensionSettings,
   openStarPortPersonaWeaver,
@@ -185,8 +184,7 @@ export function executeShortcutAction(id: ShortcutActionId): void {
       return;
     case 'plugins':
       recordRecentModule('plugins');
-      if (sub === 'ext-settings') openStarPortExtensionSettings('', { asSheet: true });
-      else setGlobalTab('plugins');
+      setGlobalTab('plugins');
       return;
     case 'settings':
       recordRecentModule('settings');
@@ -231,7 +229,7 @@ function executeGlobalSearchResult(item: GlobalSearchResult): void {
       if (item.targetId) openStarPortRegex('global', item.targetId);
       return;
     case 'plugin':
-      openGlobal('plugins');
+      if (item.targetId) openStarPortExtensionSettings({ pluginId: item.targetId }, { asSheet: true });
       return;
     case 'theme':
       if (item.targetId) openDetail({ kind: 'theme', name: item.targetId }, '星航台');

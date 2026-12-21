@@ -13951,60 +13951,6 @@ html.stn-look .stn-theme-undo-bar {
   flex-wrap: wrap;
 }
 
-/* 扩展功能设置内嵌宿主 */
-.stm-ext-settings-host {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.stm-ext-settings-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.stm-ext-settings-toolbar > .stn-input {
-  flex: 1 1 auto;
-}
-
-.stm-ext-settings-cols {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  align-items: start;
-}
-
-@media (max-width: 860px) {
-  .stm-ext-settings-cols {
-    grid-template-columns: 1fr;
-  }
-}
-
-.stm-ext-settings-col {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.stm-ext-settings-col .inline-drawer {
-  border: 1px solid var(--hair);
-  border-radius: 11px;
-  background: var(--g2);
-  padding: 6px 12px;
-  margin-bottom: 8px;
-}
-
-.stm-ext-settings-col .inline-drawer-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 34px;
-  cursor: pointer;
-  color: var(--t1);
-}
-
 /* 全局背景画廊 */
 .stm-bg-scope-bar {
   display: flex;

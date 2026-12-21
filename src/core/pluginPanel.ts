@@ -8,11 +8,18 @@ function pluginPanelKey(value: string) {
 }
 
 type Plugin = { name: string; id: string };
+function panelOwners(extensions: Plugin[]) {
+  const owners = new Map<string, string | null>();
+  for (const ext of extensions) {
+    for (const key of [pluginPanelKey(ext.name), normalized(ext.id)]) {
+      if (key) owners.set(key, owners.has(key) && owners.get(key) !== ext.id ? null : ext.id);
+    }
+  }
+  return owners;
+}
+
 export function uniquePanelOwner(title: string, extensions: Plugin[]) {
-  const key = pluginPanelKey(title);
-  if (!key) return null;
-  const hits = extensions.filter(e => pluginPanelKey(e.name) === key || normalized(e.id) === key);
-  return hits.length === 1 ? hits[0].id : null;
+  return panelOwners(extensions).get(pluginPanelKey(title)) ?? null;
 }
 
 // These are dedicated built-in mount points in the native Luker / Tavern markup.
@@ -24,26 +31,68 @@ const builtIns = new Set((
 
 export type PluginPanel = { container: HTMLElement; drawer: HTMLElement; body: HTMLElement };
 
-export function findPluginPanels(id: string, self: boolean, extensions: Plugin[]): PluginPanel[] {
-  const hits: PluginPanel[] = [];
+export interface SettingsPanel extends PluginPanel {
+  title: string;
+  owner: string | null;
+  self: boolean;
+}
+
+/** Inventory only. Keep native columns in place until a single detail is opened. */
+export function settingsPanels(extensions: Plugin[]): SettingsPanel[] {
+  const panels: SettingsPanel[] = [];
+  const owners = panelOwners(extensions);
   for (const container of document.querySelectorAll<HTMLElement>('#extensions_settings, #extensions_settings2')) {
     for (const drawer of container.querySelectorAll<HTMLElement>('.inline-drawer')) {
-      const nativeHost = drawer.closest<HTMLElement>('.extension_container[id]');
-      if (nativeHost && builtIns.has(nativeHost.id)) continue;
       const outer = drawer.parentElement?.closest('.inline-drawer');
       if (outer && container.contains(outer)) continue;
-      if (!!drawer.closest('#stm_settings') !== self) continue;
       const head = drawer.querySelector<HTMLElement>(':scope > .inline-drawer-header');
       const body = drawer.querySelector<HTMLElement>(':scope > .inline-drawer-content');
       if (!head || !body) continue;
-      if (!self) {
-        const label = head.querySelector('b, strong')?.textContent || head.textContent || '';
-        if (uniquePanelOwner(label, extensions) !== id) continue;
-      }
-      hits.push({ container, drawer, body });
+      const title = (head.querySelector('b, strong')?.textContent || head.textContent || '').trim();
+      const self = !!drawer.closest('#stm_settings');
+      const nativeHost = drawer.closest<HTMLElement>('.extension_container[id]');
+      const builtin = nativeHost && builtIns.has(nativeHost.id);
+      const owner = self || builtin ? null : owners.get(pluginPanelKey(title)) ?? null;
+      panels.push({ container, drawer, body, title, self, owner });
     }
   }
-  return hits;
+  return panels;
+}
+
+export function findPluginPanels(id: string, self: boolean, extensions: Plugin[]): PluginPanel[] {
+  return settingsPanels(extensions).filter(panel => self ? panel.self : panel.owner === id);
+}
+
+export function additionalSettings(panels: SettingsPanel[]) {
+  const counts = new Map<string, number>();
+  for (const { owner } of panels) if (owner) counts.set(owner, (counts.get(owner) ?? 0) + 1);
+  return panels.filter(p => !p.self && p.title && (!p.owner || counts.get(p.owner) !== 1));
+}
+
+export interface HostSettingsLink {
+  kind: 'inspector' | 'workbench';
+  title: string;
+  keywords: string;
+  button: HTMLElement;
+}
+
+export function hostLinkAvailable(button: HTMLElement) {
+  return button.isConnected && !button.matches('[hidden], :disabled, [aria-disabled="true"], .disabled');
+}
+
+/** Luker registers these separately from inline drawers. Let the host own
+ * activation, access checks and the contents of the resulting window. */
+export function hostSettingsLinks(doc: Document = document): HostSettingsLink[] {
+  const links: HostSettingsLink[] = [];
+  const inspector = doc.querySelector<HTMLElement>('#account_controls #request_inspector_button, #user-settings-block #request_inspector_button');
+  if (inspector) links.push({ kind: 'inspector', title: '请求查看器', keywords: '请求检查器 Request Inspector Luker', button: inspector });
+  for (const row of doc.querySelectorAll<HTMLElement>(':is(#extensions_settings,#extensions_settings2) .lns-entry')) {
+    if (row.closest('.inline-drawer, #stm_settings') || row.matches('[hidden], [inert]')) continue;
+    const button = row.querySelector<HTMLElement>('.lns-open-wb');
+    const title = row.querySelector('.lns-title')?.textContent?.trim();
+    if (title && button) links.push({ kind: 'workbench', title, keywords: '工作台 Workbench Luker', button });
+  }
+  return links.filter(({ button }) => hostLinkAvailable(button));
 }
 
 const mark = 'data-stm-plugin-path';
@@ -56,7 +105,7 @@ export function mountPluginPanel(slot: HTMLElement, panel: PluginPanel): (() => 
   const { container, drawer, body } = panel;
   const parent = container.parentElement;
   if (!parent || !container.isConnected || !container.contains(drawer) || !drawer.contains(body)
-    || container.closest('.stm-ext-settings-host, .stm-plugin-slot')
+    || container.closest('.stm-plugin-slot')
     || body.hidden || !body.hasChildNodes() || container.querySelector('dialog[open]')) return null;
   const path: HTMLElement[] = [];
   for (let el: HTMLElement | null = drawer; el && el !== container; el = el.parentElement) {
