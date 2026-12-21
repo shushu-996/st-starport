@@ -600,7 +600,7 @@ function paintRow(): void {
     row = document.createElement('div');
     row.className = LIVE;
     row.setAttribute('role', 'status');
-    row.innerHTML = '<i class="stn-gen-bird fa-solid fa-compass" aria-hidden="true"></i><span></span>';
+    row.innerHTML = '<i class="stn-gen-bird fa-solid fa-compass" aria-hidden="true"></i><button type="button" class="stn-recall-link">星忆召回</button><span></span>';
   }
   // 酒馆随后才把玩家刚发的消息、AI 这一楼加进来，所以每次都确认小鸟紧跟在最后一条消息后面。
   // 不抢「最后一个」：别的插件也会往聊天最后放东西（贴底用的空元素、输入中提示），抢的话每秒互相挤一次
@@ -791,6 +791,13 @@ export function installUsage(): void {
   watchUsageLayout();
   // 点每一楼的用量那一行、或者星航状态栏那一行：打开聊天工具箱的「花费明细」，看这一楼那一轮
   document.getElementById('chat')?.addEventListener('click', (e) => {
+    if ((e.target as Element)?.closest?.('.stn-gen > .stn-recall-link')) {
+      void import('../../ui/views').then(({ openStarMemory, requestedRecall }) => {
+        requestedRecall.value = true;
+        openStarMemory('archive');
+      });
+      return;
+    }
     const hit = (e.target as Element | null)?.closest?.(`.${LINE}, .${LIVE}, .stn-reply-stats`);
     const metric = e.composedPath().some(n => n instanceof Element && n.matches('[data-stm-metric]'));
     const target = hit ?? (metric ? (e.target as Element)?.closest?.('.stm-portrait') : null);

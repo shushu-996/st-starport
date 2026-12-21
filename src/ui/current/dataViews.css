@@ -87,7 +87,6 @@
   content: ""; position: absolute; width: 24px; height: 3px; border-radius: 2px; bottom: -1px; left: calc(50% - 12px); background: var(--accent);
 }
 .stm-current .stm-data .stm-current-search { margin-bottom: 5px; }
-.stm-current .stm-data .stm-current-search .stm-current-icon { width: 29px; height: 29px; }
 .stm-current .stm-data-record summary { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.4fr) 12px; align-items: center; gap: 8px; min-height: 50px; cursor: pointer; list-style: none; font-size: 14px; color: var(--t1); }
 .stm-current .stm-data-record summary::-webkit-details-marker { display: none; }
 .stm-current .stm-data-record summary small { font-size: 13px; color: var(--t2); text-align: right; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
@@ -169,8 +168,6 @@
   display: block; padding: 0; margin: 0; text-align: start; line-height: 1.55;
 }
 .stm-current .stm-data .stm-data-table .stm-data-link { width: 100%; min-height: 44px; border-top: 1px solid var(--hair); }
-.stm-current .stm-data .stm-current-search input[type="search"]:focus { outline: 0; }
-.stm-current .stm-data .stm-current-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
 
 .stm-data .stm-data-item-pager {
   display:flex;align-items:center;justify-content:space-between;gap:8px;

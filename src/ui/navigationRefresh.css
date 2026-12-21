@@ -113,17 +113,6 @@ html.stn-look.stn-look-light .stn-bgshade {
   }
 }
 
-.stn-page:has(> .stm-resource-tabs) {
-  --stm-resource-content-inset: 14px;
-  --stm-resource-tab-inset: 12px;
-  --stm-resource-tab-gap: 6px;
-}
-
-.stn-page:has(> .stm-resource-tabs) > .stm-looks-subpage {
-  box-sizing: border-box;
-  padding: var(--stm-resource-content-inset);
-}
-
 /* B2 二级：选中项是浮在画布上的卡片，不用竖线或下划线。 */
 :is(.stm-resource-tabs, .stm-scope-tabs) {
   --stm-nav-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
@@ -622,20 +611,23 @@ html.stn-look.stn-look-light .stn-bgshade {
     display: none !important;
   }
 
-  /* 底部悬浮 L2 胶囊：仅作用于 7 个页面级 L2（绝不碰星绘/星声 .stm-studio-segbar 与背景画廊卡内切换）；
-     手机端禁用嵌套 backdrop-filter 与近 INT32_MAX 的超大局部 z-index，避免宿主 html 3D 变换下 Android Blink 合成层整页丢帧变空白 */
-  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-resource-tabs,
-  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > .stm-scope-tabs.stn-vseg {
+}
+
+/* SheetDock 只在窄屏把资源导航移到浮层。触屏工作室横屏时仍保留同一底栏。 */
+@media (max-width: 899px), (pointer: coarse) and (hover: none) {
+  .stn-page {
+    --stm-dock-clearance: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .stm-sheet-dock-host > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg, .stm-studio-dock),
+  .stn-page > .stm-studio-dock {
     position: var(--stm-dock-position, fixed);
     left: 50%;
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     transform: translateX(-50%);
     z-index: 30;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    width: max-content;
-    max-width: calc(100dvw - 24px);
+    box-sizing: border-box;
+    max-width: calc(100% - 2 * var(--stm-page-inset, 12px));
     padding: 4px;
     margin: 0;
     border-radius: 999px;
@@ -644,9 +636,35 @@ html.stn-look.stn-look-light .stn-bgshade {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     box-shadow: 0 8px 26px rgba(15, 23, 42, 0.24), 0 1px 3px rgba(15, 23, 42, 0.14);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  }
+
+  .stm-sheet-dock-host > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg, .stm-studio-dock) > button:is([aria-pressed="true"], [aria-selected="true"]),
+  .stn-page > .stm-studio-dock > button[aria-selected="true"] {
+    background: var(--accent, var(--stnd-accent, #4c7ef3));
+    border-color: transparent;
+    color: var(--stnd-on-accent, #fff);
+    font-weight: 600;
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 28%, transparent);
+  }
+
+  .stn-sheet-body:is(.stm-l2-hidden, .stm-l2-suppressed) + .stm-sheet-dock-host > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg, .stm-studio-dock),
+  .stn-sheet-body:is(.stm-l2-hidden, .stm-l2-suppressed) .stn-page > .stm-studio-dock {
+    transform: translateX(-50%) translateY(72px) scale(0.92);
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 899px) {
+  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: max-content;
     overflow-x: auto;
     scrollbar-width: none;
-    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
   }
 
   :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg)::-webkit-scrollbar {
@@ -664,10 +682,10 @@ html.stn-look.stn-look-light .stn-bgshade {
     box-shadow: 0 8px 26px rgba(60, 42, 20, 0.14), 0 1px 3px rgba(60, 42, 20, 0.06);
   }
 
-  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button {
+  :where(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button {
     flex: 0 0 auto;
     min-width: 0;
-    min-height: 34px;
+    min-height: 38px;
     padding: 0 14px;
     border: 0;
     border-radius: 999px;
@@ -680,27 +698,10 @@ html.stn-look.stn-look-light .stn-bgshade {
     transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
   }
 
-  /* 4 项及以上（预设 4 / 主题美化 4）紧凑字号与内边距，防止换行 */
+  /* 预设等四项导航按屏宽缩小按钮内边距，给长标题留出空间。 */
   :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg):has(> button:nth-child(4)) > button {
-    min-height: 33px;
-    padding: 0 11px;
+    padding: 0 clamp(4px, 10vw - 27px, 11px);
     font-size: 12px;
-  }
-
-  :is(.stn-sheet-body .stn-page, .stm-sheet-dock-host) > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) > button:is([aria-pressed="true"], [aria-selected="true"]) {
-    background: var(--accent, var(--stnd-accent, #4c7ef3));
-    border-color: transparent;
-    color: var(--stnd-on-accent, #fff);
-    font-weight: 600;
-    box-shadow: 0 3px 10px color-mix(in srgb, var(--accent, var(--stnd-accent, #4c7ef3)) 28%, transparent);
-  }
-
-  /* 滑动让位（>12px 隐藏，停手 320ms 自动浮回）与展开搜索/全部宫格时让位 */
-  .stn-sheet-body:is(.stm-l2-hidden, .stm-l2-suppressed) + .stm-sheet-dock-host > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg),
-  .stn-sheet-body:is(.stm-l2-hidden, .stm-l2-suppressed) .stn-page > :is(.stm-resource-tabs, .stm-scope-tabs.stn-vseg) {
-    transform: translateX(-50%) translateY(72px) scale(0.92);
-    opacity: 0;
-    pointer-events: none;
   }
 
   /* 整理/多选/待刷新/详情页时自动隐藏悬浮二级胶囊，交由底部操作栏独占 */
@@ -722,19 +723,27 @@ html.stn-look.stn-look-light .stn-bgshade {
 
   /* 底部安全留白：直接加在内容页 .stn-page 上（避免 flex 滚动容器折叠 padding-bottom，同时盖过 style.css:4888） */
   .stn-sheet-body > .stn-page:not(.stm-resource-workbench-page):has(> :is(.stm-resource-tabs, .stm-scope-tabs)) {
-    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: var(--stm-dock-clearance) !important;
   }
 
   .stn-sheet-body:has(> .stn-page.stm-resource-workbench-page > .stm-resource-tabs) {
     padding-bottom: 0 !important;
   }
 
-  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-manage .st-ps-list,
-  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-stitch-window .st-ps-list {
-    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-manage .st-ps-pane-top {
+    padding: var(--stm-page-top) var(--stm-page-inset) 0 !important;
   }
 
-  /* 整理模式下 4 键底栏接管底部，无需额外 88px 悬浮胶囊留白 */
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-manage .st-ps-list {
+    padding-inline: var(--stm-page-inset) !important;
+  }
+
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-manage .st-ps-list,
+  .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-stitch-window .st-ps-list {
+    padding-bottom: var(--stm-dock-clearance) !important;
+  }
+
+  /* 整理模式下 4 键底栏接管底部，无需额外悬浮胶囊留白 */
   .stn-sheet-body .stm-resource-workbench-page .st-ps-flat-manage:has(.st-ps-flat-dock) .st-ps-list {
     padding-bottom: 12px !important;
   }

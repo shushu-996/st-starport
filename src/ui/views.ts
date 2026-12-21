@@ -114,6 +114,7 @@ export type MemoryStudioTab = 'archive' | 'manage' | 'settings';
 export const sheetStandaloneMemory = signal(false);
 /** 「星忆」当前激活的子分页。 */
 export const requestedOrbitTimeline = signal<string | null>(null);
+export const requestedRecall = signal(false);
 export const memoryStudioTab = signal<MemoryStudioTab>('archive');
 
 export type OrbitStudioTab = 'feed' | 'actors' | 'knowing' | 'settings';

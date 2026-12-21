@@ -24,19 +24,11 @@
   position:relative !important; inset:auto !important; transform:none !important; width:100% !important;
   max-width:100% !important; max-height:94% !important; margin:0 !important; border-radius:15px 15px 0 0;
 }
-[data-card-local-host] .stm-card-local-overlay .stm-api-v5-dialog-inner { max-height:90dvh }
 .stm-card-local[data-local-view="personas"] {
   height:100%; min-height:0; flex:1 1 auto;
 }
 .stm-card-local[data-local-view="personas"] :is(.stm-embedded-host,.stm-inline-wb-slot) {
   display:flex; flex-direction:column; min-height:0; flex:1 1 auto; height:100%; overflow:hidden;
-}
-.stm-card-local > .stn-page > .stm-api-v5-search {
-  background:var(--stnd-bg2,var(--g2)); color:var(--t2);
-}
-.stm-card-local > .stn-page > .stm-api-v5-search input {
-  box-sizing:border-box; width:100%; min-width:0; min-height:38px; margin:0; padding:7px 0;
-  border:0; border-radius:0; box-shadow:none; outline:none; background:transparent; color:var(--t1); font:inherit;
 }
 
 /* 本卡 → 脚本。顶部三等分导航，工具栏不挤占角色名。 */

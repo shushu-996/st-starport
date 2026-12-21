@@ -8,6 +8,7 @@ import {
   buildDirectorTransportRequest,
   createDefaultDirectorTransport,
   ensureAssistantReasoningContentForWire,
+  extractStreamingToolCallPreview,
   normalizeOpenAiBaseUrl,
   resolveCompatibleDirectorToolChoice,
   resolveSafeDirectorMaxTokens,
@@ -1734,18 +1735,29 @@ async function readChatSseResponse(
     const rPiece = textOfChoiceField(src?.reasoning_content) || textOfChoiceField(src?.reasoning) || textOfChoiceField(src?.thinking);
     if (rPiece) reasoningOut += rPiece;
     if (Array.isArray(src?.tool_calls)) {
+      let updatedPrimary = false;
       for (let i = 0; i < src.tool_calls.length; i++) {
         const tc = src.tool_calls[i];
         const idx = typeof tc?.index === 'number' ? tc.index : i;
         const argChunk = tc?.function?.arguments ?? tc?.arguments;
         if (typeof argChunk === 'string' && argChunk) {
           toolArgsByIndex.set(idx, (toolArgsByIndex.get(idx) ?? '') + argChunk);
+          if (idx === 0) updatedPrimary = true;
         } else if (argChunk && typeof argChunk === 'object') {
           toolArgsByIndex.set(idx, JSON.stringify(argChunk));
+          if (idx === 0) updatedPrimary = true;
         }
+      }
+      if (updatedPrimary && onStreamText && !contentOut) {
+        const preview = extractStreamingToolCallPreview(toolArgsByIndex.get(0) ?? '', toolCallConfig);
+        if (preview) onStreamText(preview);
       }
     } else if (typeof src?.function_call?.arguments === 'string' && src.function_call.arguments) {
       toolArgsByIndex.set(0, (toolArgsByIndex.get(0) ?? '') + src.function_call.arguments);
+      if (onStreamText && !contentOut) {
+        const preview = extractStreamingToolCallPreview(toolArgsByIndex.get(0) ?? '', toolCallConfig);
+        if (preview) onStreamText(preview);
+      }
     }
   };
 
@@ -2186,6 +2198,7 @@ function spliceDirectorIntoPresetChat(
   wiMarker: string,
   wiEndMarker: string,
   tailMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+  taskReminder = PRESET_DIRECTOR_REMINDER,
 ): boolean {
   if (!eventData || typeof eventData !== 'object') return false;
   const rec = eventData as { chat?: unknown; dryRun?: unknown };
@@ -2246,7 +2259,7 @@ function spliceDirectorIntoPresetChat(
     const remRole = lockStart < afterSlot.length ? 'system' : 'user';
     finalAfter = [
       ...afterSlot.slice(0, lockStart),
-      { role: remRole, content: PRESET_DIRECTOR_REMINDER },
+      { role: remRole, content: taskReminder },
       ...afterSlot.slice(lockStart),
     ];
   }
@@ -2270,6 +2283,7 @@ function spliceDirectorIntoPresetChat(
 function buildNativeActivePresetMessagesFallback(
   c: Any,
   tailMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+  taskReminder = PRESET_DIRECTOR_REMINDER,
 ): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
   const oai = c?.chatCompletionSettings;
   const prompts: Any[] = Array.isArray(oai?.prompts) ? oai.prompts : [];
@@ -2313,7 +2327,7 @@ function buildNativeActivePresetMessagesFallback(
     ...before,
     ...tailMessages,
     ...after,
-    ...(after.length ? [{ role: 'user' as const, content: PRESET_DIRECTOR_REMINDER }] : []),
+    ...(after.length ? [{ role: 'user' as const, content: taskReminder }] : []),
   ];
 }
 
@@ -2331,6 +2345,10 @@ export async function requestChatViaStPreset(opts: {
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   worldInfoScanText?: string;
   directorTransport?: DirectorTransportConfig;
+  presetTaskReminder?: string;
+  lastUserMacroOverride?: string;
+  transportBridgeNote?: string;
+  onStreamText?: (partialContent: string) => void;
   customChannel?: {
     rawUrl: string;
     apiKey: string;
@@ -2412,10 +2430,15 @@ export async function requestChatViaStPreset(opts: {
       ? [{ role: 'assistant', content: `${wiMarker}\n${scanText}\n${wiEndMarker}` }]
       : [{ role: 'assistant', content: `${wiMarker}${wiEndMarker}` }];
 
+    const activeTaskReminder = opts.presetTaskReminder ?? PRESET_DIRECTOR_REMINDER;
+    const activeMacroOverride =
+      opts.lastUserMacroOverride ??
+      '为上方已完结的剧情正文提取插画分镜并输出 <thinking>...</thinking> 与唯一合法 JSON 对象（不要续写小说正文）。';
+
     let releaseExtShield: (() => void) | null = maskExtPromptsForPresetCall(c?.extensionPrompts);
     let releaseMacroGuard: (() => void) | null = maskLastUserMessageMacro(
       c,
-      '为上方已完结的剧情正文提取插画分镜并输出 <thinking>...</thinking> 与唯一合法 JSON 对象（不要续写小说正文）。',
+      activeMacroOverride,
     );
     const { scope: unwrapScope, release: releaseToolUnwrap } = acquireScopedPresetDirectorUnwrap(
       tailMessages,
@@ -2435,14 +2458,14 @@ export async function requestChatViaStPreset(opts: {
     let spliced = false;
 
     const onPromptReady = (ev: unknown) => {
-      if (spliceDirectorIntoPresetChat(ev, reqMarker, wiMarker, wiEndMarker, tailMessages)) {
+      if (spliceDirectorIntoPresetChat(ev, reqMarker, wiMarker, wiEndMarker, tailMessages, activeTaskReminder)) {
         spliced = true;
         restoreGuards();
       }
     };
     const onAfterData = (ev: Any) => {
       if (!spliced && Array.isArray(ev?.prompt)) {
-        spliced = spliceDirectorIntoPresetChat({ chat: ev.prompt, dryRun: false }, reqMarker, wiMarker, wiEndMarker, tailMessages);
+        spliced = spliceDirectorIntoPresetChat({ chat: ev.prompt, dryRun: false }, reqMarker, wiMarker, wiEndMarker, tailMessages, activeTaskReminder);
       }
       if (spliced) restoreGuards();
     };
@@ -2529,6 +2552,7 @@ export async function requestChatViaStPreset(opts: {
             mergeSystemUser: mergeSU,
             model: activeModel,
             reasoningEffort: activeEffort,
+            ...(opts.transportBridgeNote !== undefined ? { bridgeNote: opts.transportBridgeNote } : {}),
           },
         );
         payload.messages = ensureAssistantReasoningContentForWire(built.messages, {
@@ -2588,8 +2612,9 @@ export async function requestChatViaStPreset(opts: {
     throw new Error('「使用指定酒馆预设」需安装并启用「酒馆助手 (Tavern Helper)」，或请改选「使用酒馆当前预设 / 独立组装」');
   }
 
+  const activeTaskReminder = opts.presetTaskReminder ?? PRESET_DIRECTOR_REMINDER;
   // 无酒馆助手时的原生当前预设兜底：读取 chatCompletionSettings.prompts 前后置词条包裹发送，并同步叠加 ToolCall / Tail
-  const wrapped = buildNativeActivePresetMessagesFallback(c, tailMessages);
+  const wrapped = buildNativeActivePresetMessagesFallback(c, tailMessages, activeTaskReminder);
   // generateRaw accepts messages only. Keep the task in those messages,
   // not in a discarded tool description. Standalone tails still work.
   const hasGuide = wrapped.some(isToolGuide);
@@ -2602,6 +2627,7 @@ export async function requestChatViaStPreset(opts: {
       mergeSystemUser: mergeSU,
       model: opts.customChannel?.model ?? String(c?.chatCompletionSettings?.openai_model ?? ''),
       reasoningEffort: opts.customChannel?.reasoningEffort,
+      ...(opts.transportBridgeNote !== undefined ? { bridgeNote: opts.transportBridgeNote } : {}),
     },
   );
   if (opts.customChannel) {
@@ -2617,6 +2643,7 @@ export async function requestChatViaStPreset(opts: {
       maxTokens: opts.customChannel.maxTokens,
       reasoningEffort: opts.customChannel.reasoningEffort,
       stream: opts.customChannel.stream,
+      onStreamText: opts.onStreamText,
       messages: builtFallback.messages,
       ...(builtFallback.tools
         ? {

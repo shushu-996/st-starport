@@ -1,7 +1,6 @@
-import { MenuHead, MenuOpt } from '../MenuOption';
+import { MenuHead, MenuList, MenuOpt, MenuTitle, type MenuChoice } from '../MenuOption';
 export { MenuHead, MenuOpt } from '../MenuOption';
-import { SearchField } from '../SearchField';
-import { ApiSearch } from './ApiV5Parts';
+import { ApiSearch, SearchField, searchHandlesEscape } from '../SearchField';
 /**
  * 角色档案：每一项写现在用的是什么、谁在用（全局 / 本卡专用 / …），点框在原地改。
  * 规则见 dev/角色档案重做-spec.md；读写本卡专用走 tools/env/setup.ts。
@@ -36,7 +35,7 @@ import { shortSaveName } from '../../shell/recent';
 import { GLOBAL_TAB_LABELS, openDetail, openGlobal, openStarPortPreset, openStarPortWardrobe, openStarPortWorldbook, pickPersona, useFocusSection, type Detail } from '../views';
 import { openStarPortApiSettings, openStarPortRegex } from './scope';
 export { pickPersona };
-import { Toggle } from '../common';
+import { FoldToggle, Toggle } from '../common';
 
 // --------------------------------------------------------------- bits ---
 
@@ -52,7 +51,7 @@ export function Pill({ kind, img }: { kind: PillKind; img?: string }) {
 }
 
 
-export interface Opt { key: string; title: string; sub?: string; /** 选项右边的小东西（比如美化的色块） */ trail?: ComponentChildren; /** 分组：和上一个不同时，前面加一个小标题 */ group?: string; lead?: string; /** lead 是横图（背景）：长方形，不是圆头像 */ wideLead?: boolean; selected?: boolean; disabled?: boolean; onPick: () => void }
+export type Opt = MenuChoice & { key: string; title: string };
 
 const cardPickRows: Record<string, [string, string]> = {
   '用户人设': ['我的人设', 'user'], '对话预设': ['预设', 'sliders'], '对话模型': ['模型', 'microchip'],
@@ -143,7 +142,11 @@ export function Popup({ title, placeholder, open, onClose, above, top, head, opt
     // 手机上点外面是点到遮罩上，遮罩自己会关（这里再关，那一下点击会落到下面的按钮上）
     const away = (e: PointerEvent) => { const t = e.target as Node; if (!host && !isPhone() && !ref.current?.contains(t) && !sheetRef.current?.contains(t)) onClose(); };
     // Esc 只关这个选择框，不要连带关掉外面的全局工具箱或酒馆面板
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || searchHandlesEscape(e)) return;
+      e.stopPropagation();
+      onClose();
+    };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', esc, true);
     return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc, true); window.removeEventListener('scroll', scroll, true); };
@@ -168,17 +171,16 @@ export function Popup({ title, placeholder, open, onClose, above, top, head, opt
       {children}
       {open && sheet(<>
         {!inline && <div data-stn-part="overlay" class="stn-menu-scrim" onClick={onClose} />}
-        <div data-stn-part="menu" data-stn-dialog={inline ? undefined : 'choice'} class="stn-menu" role="listbox" aria-label={title} ref={sheetRef}>
-          {!inline && <div class="stn-menu-title">{title}<button data-stn-part="icon" type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}><i class="fa-solid fa-xmark" /></button></div>}
+        <div data-stn-part="menu" data-stn-dialog={inline ? undefined : 'choice'} class="stn-menu" ref={sheetRef}>
+          {!inline && <MenuTitle title={title} onClose={onClose} />}
           {above}
           {(options?.length ?? 0) > 8 && <ApiSearch placeholder={placeholder ?? `搜${title}名字`} value={q} onChange={setQ} />}
-          <div class="stn-menu-scroll">
-            {!q.trim() && top}
-            {head && <>{!q.trim() && top && <MenuLine />}<MenuHead>{head}</MenuHead></>}
-            {list.map((o, i) => [o.group && o.group !== list[i - 1]?.group && <MenuHead key={`g:${o.group}`}>{o.group}</MenuHead>, <MenuOpt key={o.key} title={o.title} sub={o.sub} lead={o.lead} wideLead={o.wideLead} trail={o.trail} selected={o.selected} disabled={o.disabled} onPick={o.onPick} />])}
-            {q.trim() && !list.length && <div class="stn-menu-empty">没有找到「{q.trim()}」</div>}
-            {!q.trim() && bottom}
-          </div>
+          <MenuList title={title} items={list} empty={q.trim() && `没有找到「${q.trim()}」`}
+            before={<>
+              {!q.trim() && top}
+              {head && <>{!q.trim() && top && <MenuLine />}<MenuHead>{head}</MenuHead></>}
+            </>}
+            after={!q.trim() && bottom} />
         </div>
       </>)}
     </div>
@@ -207,7 +209,7 @@ export function PanelBtn({ label, onClick }: { label: string; onClick: () => voi
 }
 
 /**
- * 角色档案的一块：标题行（标题、收起时的摘要、面板按钮、箭头），点标题那一行在原地展开 / 收起。
+ * 角色档案的一块：点标题展开 / 收起，旁边的面板按钮独立操作。
  * 常用的几块（预设和模型、世界书、人设）默认展开，其余默认收起。
  */
 export function FoldSection({ title, summary, tone, action, defaultOpen = false, want, children }: {
@@ -221,14 +223,14 @@ export function FoldSection({ title, summary, tone, action, defaultOpen = false,
   useFocusSection(title, ref, () => setOpen(true));
   useEffect(() => { if (want) { setOpen(true); ref.current?.scrollIntoView({ block: 'start' }); } }, [want]);
   const can = !!children;
+  const detail = summary && <span class={`stn-fold-sum ${tone ?? ''}`}>{summary}</span>;
   return (
     <section ref={ref} data-stn-part="card" class="stn-card-section stn-setup stn-fold">
-      <div data-stn-part="fold-trigger" class={`stn-fold-head ${can ? 'can' : ''}`} role={can ? 'button' : undefined} tabIndex={can ? 0 : undefined} aria-expanded={can ? open : undefined}
-        onClick={() => can && setOpen(!open)} onKeyDown={(e) => { if (can && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(!open); } }}>
-        <h3 class="stn-card-section-title">{title}</h3>
-        <span class={`stn-fold-sum ${tone ?? ''}`}>{open && can ? '' : summary}</span>
+      <div class="stn-fold-head">
+        {can
+          ? <FoldToggle title={title} summary={!open && detail} open={open} onToggle={() => setOpen(v => !v)} />
+          : <><h3 class="stn-card-section-title">{title}</h3>{detail}</>}
         {action && <span class="stn-setup-acts">{action}</span>}
-        {can && <i class={`fa-solid ${open ? 'fa-chevron-up' : 'fa-chevron-down'} stn-pick-ar`} aria-hidden="true" />}
       </div>
       {open && can && <div class="stn-fold-body">{children}</div>}
     </section>

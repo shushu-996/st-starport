@@ -1,4 +1,4 @@
-import { SearchField } from './SearchField';
+import { SearchBox, SearchField } from './SearchField';
 import { useTouchStudio } from './useStudioMobile';
 import { useCardLocalHost } from './pages/CardLocalNav';
 import { DrawSheet } from './current/DrawSheet';
@@ -1682,13 +1682,8 @@ export function CharacterRosterSection({ scope, onStudioTab, inDrawer }: { scope
     ];
     return <div class="stm-draw-roster">
       {fileInputs}
-      <div data-stn-part="search-box" class="stm-current-search">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-        <SearchField type="search" value={searchQuery} placeholder="搜索角色名、别名或外貌" aria-label="搜索绘图角色"
-          onSearch={changeQuery} />
-        {searchQuery && <button data-stn-part="icon" type="button" class="stm-current-icon" aria-label="清空搜索"
-          onClick={() => changeQuery('')}><i class="fa-solid fa-xmark" /></button>}
-      </div>
+      <SearchBox className="stm-current-search" value={searchQuery} placeholder="搜索角色名、别名或外貌"
+        ariaLabel="搜索绘图角色" onSearch={changeQuery} />
       <div data-stn-part="segments" class="stm-draw-scope" role="group" aria-label="角色范围">
         {([['all','全部'],['card','本卡'],['global','全局']] as const).map(([id, label]) =>
           <button type="button" aria-pressed={shelf === id} disabled={id === 'card' && !hasCard}

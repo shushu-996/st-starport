@@ -1,5 +1,5 @@
 import { watchCompactViewport } from '../core/paperViewport';
-import { SearchField } from './SearchField';
+import { SearchBox, searchHandlesEscape } from './SearchField';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { normalizeFolderName } from '../core/charFolders';
@@ -68,7 +68,7 @@ export default function CharFolderModal() {
     : undefined;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.defaultPrevented || searchHandlesEscape(e)) return;
       if (document.querySelector('dialog[open]:not(.ugd-main)')) return;
       e.preventDefault();
       e.stopPropagation();
@@ -153,10 +153,8 @@ export default function CharFolderModal() {
     setFilter('');
     selectFolder('', false);
   };
-  const search = (label: string, value: string, change: (v: string) => void) => <label data-stn-part="search-box" class="stm-catmgr-search">
-    <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-    <SearchField type="search" aria-label={label} placeholder={label} value={value} onSearch={change} />
-  </label>;
+  const search = (label: string, value: string, change: (v: string) => void) =>
+    <SearchBox className="stm-catmgr-search" placeholder={label} value={value} onSearch={change} />;
 
   return <>
     <div data-stn-part="overlay" class="stm-modal-backdrop stm-catmgr-shade" onClick={closeCharFolderManager} />

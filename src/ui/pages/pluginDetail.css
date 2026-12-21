@@ -32,5 +32,4 @@
 .stm-plugin-slot #stm_settings .stn-set-item:has(#stm_para_edit_mode) { flex-wrap: wrap; }
 .stm-plugin-slot #stm_settings #stm_para_edit_mode { flex: 0 1 48%; }
 .stm-plugin-slot :where(.text_pole, select, textarea) { color: var(--t1); }
-.stm-rsp-modal:has(> .stm-plugin-header) .stm-rsp-close { width: 32px; height: 32px; }
 .stm-rsp-modal:has(> .stm-plugin-header) .stm-rsp-modal-foot .stm-rsp-btn { min-height: 35px; padding-inline: 14px; }

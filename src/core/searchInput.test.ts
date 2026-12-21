@@ -1,6 +1,30 @@
 /// <reference types="vite/client" />
 import { expect, it, vi } from 'vitest';
 import { bindSearchInput } from './searchInput';
+import { searchHandlesEscape } from '../ui/SearchField';
+
+it('lets the search box clear before a capturing panel handles Escape', () => {
+  class Input {
+    value = '星';
+    matches(selector: string): boolean { return selector === '.stm-search-box > input'; }
+  }
+  vi.stubGlobal('HTMLInputElement', Input);
+  try {
+    const target = new Input();
+    const escape = { key: 'Escape', target } as unknown as KeyboardEvent;
+    expect(searchHandlesEscape(escape)).toBe(true);
+    expect(searchHandlesEscape({ ...escape, key: 'Enter' })).toBe(false);
+    target.value = '';
+    expect(searchHandlesEscape(escape)).toBe(false);
+    expect(searchHandlesEscape({ ...escape, isComposing: true })).toBe(true);
+    expect(searchHandlesEscape({ ...escape, keyCode: 229 })).toBe(true);
+    target.matches = () => false;
+    target.value = '普通输入';
+    expect(searchHandlesEscape(escape)).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 it('filters once on IME commit, including browsers with a duplicate final input', () => {
   const input = Object.assign(new EventTarget(), { value: '原文' });
@@ -27,6 +51,18 @@ it('does not filter on a cancelled composition', () => {
   input.dispatchEvent(new Event('compositionstart'));
   input.dispatchEvent(new Event('compositionend'));
   expect(commit).not.toHaveBeenCalled();
+});
+
+it('shares one search frame and keeps the library keyboard exemption local', () => {
+  const files = import.meta.glob<string>('../ui/**/*.tsx', { eager: true, query: '?raw', import: 'default' });
+  const source = files['../ui/SearchField.tsx'];
+  expect(source).toContain('data-stn-part="search-box"');
+  expect(source).not.toContain('stm-lib-search');
+  expect(files['../ui/pages/LibraryWorkbench.tsx']).toContain('inputClassName="stm-lib-search"');
+  for (const path of ['CharFolderModal', 'PersonaQuickPopover', 'pages/CardsTable', 'pages/SceneSettingsPanel',
+    'current/Finder', 'current/DrawGallery', 'current/DrawFloorPicker', 'VarsView', 'CharacterRosterSection']) {
+    expect(files[`../ui/${path}.tsx`], path).toContain('<SearchBox ');
+  }
 });
 
 it('checks search inputs across pages and dialogs for IME handling', () => {

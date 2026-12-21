@@ -2,6 +2,7 @@
 import { createContext } from 'preact';
 import { confirmText } from '../../st/st';
 import { useContext, useLayoutEffect, useRef } from 'preact/hooks';
+import { searchHandlesEscape } from '../SearchField';
 import type { IllustStudioTab, VoiceStudioTab } from '../views';
 import type { RegexScope } from '../../tools/studio/regexHub';
 
@@ -86,7 +87,8 @@ export function useCardOverlay(onClose: () => void, busy = false) {
   useLayoutEffect(() => {
     if (!host) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog.popup[open]')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229 || searchHandlesEscape(e)) return;
+      if (document.querySelector('dialog:modal, dialog.popup[open]')) return;
       const overlays = host.querySelectorAll(':scope > .stm-card-local-overlay');
       if (overlays[overlays.length - 1] !== backdrop.current) return;
       e.preventDefault();

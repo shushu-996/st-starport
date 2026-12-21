@@ -36,6 +36,7 @@ import {
   type CraftTipId,
 } from './knowledge';
 import {
+  buildActiveTailEntryMessages,
   formatActiveGuardrailsPrompt,
   formatManualWorkflowsPrompt,
   resolveActiveWritingEntries,
@@ -108,11 +109,18 @@ export interface ChatPromptMessage {
   content: string;
 }
 
-/** 剥离 DeepSeek / Gemini / 豆包等推理模型开头的 `<think>...</think>` 思考链 */
+/** 剥离 DeepSeek / Gemini / 豆包等推理模型或 ToolCall 解包后开头的 `<think>...</think>` 连续思考链与外层 `<context>` 包裹 */
 export function stripReasoningChain(raw: string): string {
   let out = String(raw ?? '').trim();
-  out = out.replace(/^<(?:think|thinking|thought)(?:\s[^>]*)?>[\s\S]*?<\/(?:think|thinking|thought)>\s*/i, '');
-  return out.trim();
+  for (;;) {
+    const next = out
+      .replace(/^<(?:think|thinking|thought|reasoning)(?:\s[^>]*)?>[\s\S]*?<\/(?:think|thinking|thought|reasoning)>\s*/i, '')
+      .trim();
+    if (next === out) break;
+    out = next;
+  }
+  out = out.replace(/^<context(?:\s[^>]*)?>\s*/i, '').replace(/\s*<\/context>$/i, '').trim();
+  return out;
 }
 
 function clipWithTailNote(text: string, maxChars: number): string {
@@ -386,10 +394,18 @@ ${UNIFIED_PROTOCOL_SPEC}`;
     .filter((m) => m.content.trim())
     .map((m) => ({ role: m.role, content: m.content }));
 
+  const tailEntryMessages: ChatPromptMessage[] =
+    input.enabledEntryIds !== undefined
+      ? buildActiveTailEntryMessages(
+          resolveActiveWritingEntries(input.enabledEntryIds, input.customEntries ?? []),
+        )
+      : [];
+
   return [
     { role: 'system', content: systemContent },
     ...history,
     { role: 'user', content: userParts.join('\n\n') },
+    ...tailEntryMessages,
   ];
 }
 

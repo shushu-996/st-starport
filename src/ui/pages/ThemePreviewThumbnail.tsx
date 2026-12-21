@@ -54,7 +54,6 @@ export function ThemePreviewThumbnail({theme, fallback, manual}: Props) {
   </span>;
 }
 
-// NavRow is itself a button. Handle only the thumbnail, not the title or Apply.
 // Reuse its existing local object URL, whose lifetime belongs to the row.
 function PreviewImage({ theme, manual, src, partial, online, children }: { theme:StTheme; manual:boolean; src:string; partial?:boolean; online?:boolean; children:ComponentChildren }) {
   const name=theme.name;
@@ -103,15 +102,10 @@ function PreviewImage({ theme, manual, src, partial, online, children }: { theme
   },[open,manual,theme]);
 
   return <>
-    <span class="stm-thumb-zoom" role="button" tabIndex={0} aria-haspopup="dialog" aria-label={`放大查看：${name}` } title="放大查看"
-      onClick={e => { e.stopPropagation(); setOpen(true); }}
-      onKeyDown={e => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault(); e.stopPropagation();
-        if (!e.repeat) setOpen(true);
-      }}>
+    <button type="button" class="stm-thumb-zoom" aria-haspopup="dialog" aria-label={`放大查看：${name}`} title="放大查看"
+      onClick={() => setOpen(true)}>
       {children}
-    </span>
+    </button>
     {open && createPortal(
       <dialog data-stn-part="viewer" ref={dialog} data-stn-theme-preview="image" aria-label={`${name}的预览图`}
         onCancel={e => { e.preventDefault(); setOpen(false); }}

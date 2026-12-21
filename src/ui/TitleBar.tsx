@@ -46,6 +46,7 @@ export interface TitleBarProps {
   children?: ComponentChildren;
   class?: string;
   disabled?: boolean;
+  dialog?: boolean;
   inkIcons?: boolean;
 }
 
@@ -57,12 +58,12 @@ function InkIcon({ path }: { path: string }) {
   );
 }
 
-export function TitleBar({ icon, title, onClose, closeLabel = '关闭', onBack, children, class: cls = '', disabled, inkIcons }: TitleBarProps) {
+export function TitleBar({ icon, title, onClose, closeLabel = '关闭', onBack, children, class: cls = '', disabled, dialog, inkIcons = dialog }: TitleBarProps) {
   const useNeedle = isTopShellIcon(icon);
   return (
-    <header data-stn-part="titlebar" class={`stn-titlebar ${cls}`}>
+    <header data-stn-part="titlebar" class={`stn-titlebar ${dialog ? 'stn-dialog-bar ' : ''}${cls}`}>
       {onBack && (
-        <button type="button" class="stn-titlebar-back" onClick={onBack} aria-label="返回">
+        <button type="button" class="stn-titlebar-back" onClick={onBack} aria-label="返回" disabled={disabled}>
           {inkIcons ? <InkIcon path="M20 12H4M12 4l-8 8 8 8" /> : <><i class="fa-solid fa-chevron-left" /> 返回</>}
         </button>
       )}

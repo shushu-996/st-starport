@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ctx, toast, type Any } from '../../st/st';
-import { skippedWrites, type GuardLevel } from '../../tools/domGuard';
+import { skippedWrites } from '../../tools/domGuard';
 import { options, changeOptions, paused, resumeAnimations, wakeStatus } from '../../tools/perfControls';
 import { hostSave, virtualChat } from '../../tools/hostPerf';
 import { findMotion, previewCleanup } from '../../tools/perfAudit';
 import { loadAllScopedRegexes, type RegexScope } from '../../tools/studio/regexHub';
-import { CheckRow } from '../common';
+import { CheckRow, SegmentChoices } from '../common';
 import { openGlobal } from '../views';
 import RegexWorker from '../../tools/perfRegex.worker?worker&inline';
 import './performance.css';
@@ -152,6 +152,8 @@ function SwipeCleanup() {
   </details>;
 }
 
+const guardLevels = [[0, '关闭'], [1, '基础'], [2, '增强'], [3, '激进']] as const;
+
 export function PerformanceTools() {
   const o = options.value;
   const [counts, setCounts] = useState('');
@@ -180,10 +182,10 @@ export function PerformanceTools() {
         }} /> 楼</label>
     </details>}
     <details data-stn-part="subsection">
-      <summary>防插件空转<small>{['关闭','基础','增强','激进'][o.guard]}</small></summary>
+      <summary>防插件空转<small>{guardLevels[o.guard][1]}</small></summary>
       <p>作用于整个页面。增强和激进可能影响插件监听、控件重建。已使用同类扩展时请保持关闭。</p>
-      <div class="perf-actions">{['关闭','基础','增强','激进'].map((name, i) =>
-        <button type="button" class="stn-btn" aria-pressed={o.guard === i} onClick={() => changeOptions({ guard: i as GuardLevel })}>{name}</button>)}</div>
+      <SegmentChoices label="防插件空转" options={guardLevels} value={o.guard}
+        onSelect={guard => changeOptions({ guard })} />
       <p>{['按浏览器原有方式写入。','跳过重复的类名和行内样式操作。','再跳过部分属性和纯文本的重复写入。','额外跳过部分静态 HTML 重建，生成期间暂停此项。'][o.guard]}</p>
       <div class="perf-actions"><button type="button" class="stn-btn" onClick={() => {
         const s = skippedWrites;

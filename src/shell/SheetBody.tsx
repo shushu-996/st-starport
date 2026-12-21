@@ -33,7 +33,6 @@ import {
   GlobalTabs,
   GlobalToolbox,
   GridFourIcon,
-  isGlobalTabPinned,
 } from '../ui/pages/GlobalToolbox';
 import { openStarPortRegex, showSeg } from '../ui/pages/scope';
 import { TitleBar } from '../ui/TitleBar';
@@ -456,8 +455,6 @@ export default function SheetBody({
     return searchGlobalResources(query, searchSources);
   }, [searchSources, query]);
 
-  const unpinnedActive = mobileHub && !isGlobalTabPinned(cur);
-
   return (
     <>
       <div ref={headerRef} class="stm-navb-head-wrap">
@@ -523,8 +520,8 @@ export default function SheetBody({
                 </button>
                 <button
                   type="button"
-                  class={`stm-navb-icon-btn ${allDrawerOpen || unpinnedActive ? 'is-active' : ''}`}
-                  aria-label={unpinnedActive ? `全部模块，当前：${GLOBAL_TAB_LABELS[cur]}` : '全部模块与页签管理'}
+                  class={`stm-navb-icon-btn ${allDrawerOpen ? 'is-active' : ''}`}
+                  aria-label="全部模块与页签管理"
                   aria-expanded={allDrawerOpen}
                   aria-haspopup="dialog"
                   title="查看全部模块或管理顶栏页签排序"

@@ -276,6 +276,7 @@ import { createPersona, currentPersona, personaDesc, personaIds, personaName, pe
 import { readRenderedStoryTextForFloor } from './domStory';
 import {
   bindVibeToStyleInSettings,
+  reassignDeletedVibeStyles,
   buildCompositeRefSheetBlob,
   detachVibeFromAllStylesInSettings,
   ensureVibeEncodedForActiveModel,
@@ -989,11 +990,11 @@ export function saveStylePreset(preset: StylePreset): void {
     const selectedVibeIds = new Set(cleanRecipe?.vibeIds ?? []);
     for (const [vid, v] of Object.entries(s.vibes ?? {})) {
       if (!v) continue;
-      if (selectedVibeIds.has(vid) && v.boundStyleId !== preset.id) {
+      if (selectedVibeIds.has(vid) && !v.boundStyleId) {
         s.vibes[vid] = { ...v, boundStyleId: preset.id, createdAt: v.createdAt || v.updatedAt || now, updatedAt: now };
       } else if (!selectedVibeIds.has(vid) && v.boundStyleId === preset.id) {
         const copy = { ...v };
-        delete copy.boundStyleId;
+        copy.boundStyleId = Object.values(s.stylePresets).find(st => st.boundRecipe?.vibeIds?.includes(vid))?.id;
         copy.createdAt = v.createdAt || v.updatedAt || now;
         copy.updatedAt = now;
         s.vibes[vid] = copy;
@@ -1511,14 +1512,8 @@ export function deleteStylePreset(id: string): void {
     for (const group of shortcuts.groups ?? []) group.ids = group.ids.filter(x => x !== id);
     shortcuts.favorites = shortcuts.favorites.filter(x => x !== id);
   }
-  for (const [vid, v] of Object.entries(s.vibes ?? {})) {
-    if (v?.boundStyleId === id) {
-      const copy = { ...v };
-      delete copy.boundStyleId;
-      s.vibes[vid] = copy;
-    }
-  }
   delete s.stylePresets[id];
+  reassignDeletedVibeStyles(new Set([id]));
   markDeleted('stylePresets', id);
   if (getIllustConfig().activeStyleId === id) {
     updateIllustConfig({ activeStyleId: BUILTIN_STYLE_PRESETS[0].id });
@@ -1542,13 +1537,6 @@ export function clearStylePresetsBySource(targetSource: 'chatu8' | 'baibai'): nu
   if (!toRemove.length) return 0;
   const removedSet = new Set(toRemove);
   for (const group of s.styleShortcuts?.groups ?? []) group.ids = group.ids.filter(id => !removedSet.has(id));
-  for (const [vid, v] of Object.entries(s.vibes ?? {})) {
-    if (v?.boundStyleId && removedSet.has(v.boundStyleId)) {
-      const copy = { ...v };
-      delete copy.boundStyleId;
-      s.vibes[vid] = copy;
-    }
-  }
   const activeId = getIllustConfig().activeStyleId;
   let removedActive = false;
   for (const id of toRemove) {
@@ -1556,6 +1544,7 @@ export function clearStylePresetsBySource(targetSource: 'chatu8' | 'baibai'): nu
     markDeleted('stylePresets', id);
     if (id === activeId) removedActive = true;
   }
+  reassignDeletedVibeStyles(removedSet);
   if (removedActive) {
     const remain = visibleStylePresets();
     updateIllustConfig({ activeStyleId: remain[0]?.id ?? BUILTIN_STYLE_PRESETS[0].id });
@@ -1644,7 +1633,7 @@ export function toggleVibeActive(vibeId: string): void {
   if (turningOn && cfg.vibeAutoApplyBoundStyle !== false) {
     const vibe = settings().vibes?.[vibeId];
     const boundId = vibe?.boundStyleId?.trim();
-    if (boundId && boundId !== cfg.activeStyleId) {
+    if (boundId && boundId !== cfg.activeStyleId && !settings().stylePresets[cfg.activeStyleId]?.boundRecipe?.vibeIds?.includes(vibeId)) {
       const target = activateStylePreset(boundId, { quiet: true, skipVibeSync: true });
       if (target) {
         toast('success', `已启用 Vibe「${vibe!.name}」并自动切换绑定画师串「${target.name}」`);
@@ -1654,9 +1643,9 @@ export function toggleVibeActive(vibeId: string): void {
 }
 
 /** 手动一键启用指定 Vibe 并套用其绑定的画师串（保留当前已勾选的其他叠加 Vibe） */
-export function applyVibeBoundStyle(vibeId: string): StylePreset | null {
+export function applyVibeBoundStyle(vibeId: string, styleId?: string): StylePreset | null {
   const vibe = settings().vibes?.[vibeId];
-  const boundId = vibe?.boundStyleId?.trim();
+  const boundId = styleId ?? vibe?.boundStyleId?.trim();
   if (!vibe || !boundId) return null;
   const cfg = getIllustConfig();
   const cur = Array.isArray(cfg.activeVibeIds) ? cfg.activeVibeIds : [];
@@ -1766,7 +1755,7 @@ export function setVibeStrength(vibeId: string, rawStrength: unknown): void {
 
 export function updateVibeMeta(
   vibeId: string,
-  patch: { name?: string; group?: string; infoExtracted?: number; boundStyleId?: string },
+  patch: { name?: string; group?: string; infoExtracted?: number; boundStyleId?: string | string[] },
 ): void {
   const s = settings();
   const item = s.vibes?.[vibeId];

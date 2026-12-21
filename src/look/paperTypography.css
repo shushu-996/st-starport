@@ -24,13 +24,13 @@
      font-size:var(--page-menu)!important
    }
    & :is(.stm-look-hero-jumps>button.stn-btn,.stm-paper-profiles,.stn-paper-palette-info>span,
-     .stm-inline-apply-btn,.stm-table-head-acts .stm-ghost-pill,.stm-api-v5-filters select,
+     .stm-row-tags>.stm-text-btn,.stm-table-head-acts .stm-ghost-pill,.stm-api-v5-filters select,
      .stn-field select.stn-select,.stm-rsp-grp-trigger,.stm-rsp-sec-left,.stm-home-more .stn-home-btn,
      .stm-sheet-dock-host>.stm-studio-dock>button,.stm-portrait-tiles button,
      .stn-float-menu button,.stn-home-gallery .stn-home-picker-menu button,
      .st-ps-flat-btn,.st-ps-ed-field :is(input,select),.st-ps-ed-select,.st-ps-wb-adv-left,
      .st-ps-preset-content-expand,.stm-xz-field-label,.stm-xz-btn,.stm-xz-nav-item,
-     .stm-nb-field>span,.stm-illust-field>span,.sp-v-seg>button,.stm-mem-set-text){
+     .stm-nb-modal-body .stn-field-label,.stm-illust-field>span,.sp-v-seg>button,.stm-mem-set-text){
      font-size:var(--page-compact)!important
    }
    & :is(.stm-look-hero-sub,.stm-paper-info,.stn-paper-palette-info button,.stm-lib-card-count,

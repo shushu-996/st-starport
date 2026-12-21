@@ -1,4 +1,5 @@
-import { RspGroupPickerModal } from './pages/rspShared';
+import { CardDialog } from './CardDialog';
+import { TitleBar } from './TitleBar';
 import { GroupRail } from './GroupRail';
 import { SearchField } from './SearchField';
 /**
@@ -6,8 +7,8 @@ import { SearchField } from './SearchField';
  * - 📝 小剧场备忘：分组管理小剧场剧本、常用指令、剧情灵感；可选绑定当前角色卡；一键填入聊天输入框、全屏舒适编辑；
  * - ⭐ 金句摘录：收集在聊天正文划选「★ 摘录」的金句段落；支持按角色筛选、补充批注、跳回原楼层与导出高清语录分享卡。
  */
-import { createPortal } from 'preact/compat';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import {
   DEFAULT_MEMO_GROUPS,
   filterMemos,
@@ -39,7 +40,21 @@ import {
   upsertMemo,
   type NotebookSubTab,
 } from '../tools/notebook';
-import { Toggle } from './common';
+import { Empty, TabStrip, TextField, Toggle } from './common';
+
+function NotebookDialog({ label, title = label, onClose, children }: {
+  label: string;
+  title?: string;
+  onClose: () => void;
+  children: ComponentChildren;
+}) {
+  return (
+    <CardDialog title={label} className="stm-nb-modal" onClose={onClose}>
+      <TitleBar dialog title={title} onClose={onClose} />
+      {children}
+    </CardDialog>
+  );
+}
 
 function MemoEditorModal({
   initial,
@@ -58,25 +73,12 @@ function MemoEditorModal({
   const [content, setContent] = useState(initial?.content ?? '');
   const [group, setGroup] = useState(initial?.group ?? (defaultGroup !== 'all' ? defaultGroup : DEFAULT_MEMO_GROUPS[0]));
   const [customGroup, setCustomGroup] = useState('');
-  const [pickingGroup, setPickingGroup] = useState(false);
   const [useCustomGroup, setUseCustomGroup] = useState(false);
   const [bindCurrentCard, setBindCurrentCard] = useState(() => {
     if (initial) return Boolean(initial.cardAvatar);
     return false;
   });
   const [pinned, setPinned] = useState(Boolean(initial?.pinned));
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        if (pickingGroup) setPickingGroup(false);
-        else onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose, pickingGroup]);
 
   const boundAvatar = bindCurrentCard
     ? (currentCard?.avatar || initial?.cardAvatar || '')
@@ -110,56 +112,23 @@ function MemoEditorModal({
     }
   };
 
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div data-stn-part="overlay" class="stn-scope stm-nb-modal-backdrop" onClick={onClose}>
-      <div data-stn-part="dialog"
-        class="stm-nb-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={initial ? '编辑备忘' : '新建小剧场或指令备忘'}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div class="stm-nb-modal-head">
-          <strong>{initial ? '编辑小剧场 / 备忘' : '新建小剧场 / 指令备忘'}</strong>
-          <button data-stn-part="icon" type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}>
-            <i class="fa-solid fa-xmark" />
-          </button>
-        </div>
-
+  return (
+    <NotebookDialog label={initial ? '编辑备忘' : '新建小剧场或指令备忘'} onClose={onClose}
+      title={initial ? '编辑小剧场 / 备忘' : '新建小剧场 / 指令备忘'}>
         <div class="stm-nb-modal-body">
           <div class="stm-nb-field-row">
-            <label class="stm-nb-field">
-              <span>标题（选填，留空自动取首行）</span>
-              <input data-stn-part="field"
-                type="text"
-                class="text_pole stn-input"
-                placeholder="如：雪夜平行番外 / 刷新状态栏指令…"
-                value={title}
-                onInput={(e) => setTitle((e.currentTarget as HTMLInputElement).value)}
-              />
-            </label>
+            <TextField label="标题（选填，留空自动取首行）" placeholder="如：雪夜平行番外 / 刷新状态栏指令…"
+              value={title} onInput={setTitle} />
 
-            <label class="stm-nb-field stm-nb-field-group">
-              <span>分类分组</span>
+            <label class="stn-field">
+              <span class="stn-field-label">分类分组</span>
               {!useCustomGroup ? (
                 <div class="stm-nb-group-select-row">
-                  {groups.length >= 6 ? (
-                    <button type="button" class="stn-btn stm-nb-pick-group" aria-haspopup="dialog" onClick={() => setPickingGroup(true)}>
-                      <span>{group}</span><i class="fa-solid fa-chevron-down" />
-                    </button>
-                  ) : (
-                    <select data-stn-part="field"
-                      class="text_pole stn-select"
-                      value={group}
-                      onChange={(e) => setGroup((e.currentTarget as HTMLSelectElement).value)}
-                    >
-                      {groups.map((g) => (
-                        <option key={g} value={g}>{g}</option>
-                      ))}
-                    </select>
-                  )}
+                  <select data-stn-part="field" class="text_pole stn-select" aria-label="分类分组" value={group}
+                    data-stn-searchable={groups.length >= 6 ? '' : undefined}
+                    onChange={e => setGroup(e.currentTarget.value)}>
+                    {groups.map(g => <option key={g} value={g}>{g}</option>)}
+                  </select>
                   <button data-stn-intent="create"
                     type="button"
                     class="stn-btn stn-btn-small"
@@ -190,19 +159,9 @@ function MemoEditorModal({
             </label>
           </div>
 
-          {pickingGroup && <RspGroupPickerModal title="选择备忘分组" selected={group}
-            options={groups.map(g => ({ value:g, label:g }))} onSelect={setGroup} onClose={() => setPickingGroup(false)} />}
-
-          <label class="stm-nb-field stm-nb-field-grow">
-            <span>正文内容（小剧场提示词、OOC 导演指令或剧情大纲）</span>
-            <textarea data-stn-part="field"
-              class="text_pole stn-input stm-nb-textarea"
-              rows={9}
-              placeholder="在这里从容编写长段小剧场设定、AU 平行世界引子或常用 OOC 指令，保存后可一键填入酒馆输入框…"
-              value={content}
-              onInput={(e) => setContent((e.currentTarget as HTMLTextAreaElement).value)}
-            />
-          </label>
+          <TextField label="正文内容（小剧场提示词、OOC 导演指令或剧情大纲）" rows={9}
+            placeholder="在这里从容编写长段小剧场设定、AU 平行世界引子或常用 OOC 指令，保存后可一键填入酒馆输入框…"
+            value={content} onInput={setContent} />
 
           <div class="stm-nb-toggles">
             {(currentCard || initial?.cardAvatar) && (
@@ -221,7 +180,7 @@ function MemoEditorModal({
           </div>
         </div>
 
-        <div class="stm-nb-modal-foot">
+        <div class="stn-dialog-actions">
           <button type="button" class="stn-btn stn-btn-small" onClick={onClose}>
             取消
           </button>
@@ -245,9 +204,7 @@ function MemoEditorModal({
             </button>
           </div>
         </div>
-      </div>
-    </div>,
-    document.body,
+    </NotebookDialog>
   );
 }
 
@@ -282,68 +239,21 @@ function ManualQuoteModal({
     onClose();
   };
 
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div data-stn-part="overlay" class="stn-scope stm-nb-modal-backdrop" onClick={onClose}>
-      <div data-stn-part="dialog"
-        class="stm-nb-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="手动添加金句摘录"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div class="stm-nb-modal-head">
-          <strong>手动添加金句摘录</strong>
-          <button data-stn-part="icon" type="button" class="stn-iconbtn" aria-label="关闭" onClick={onClose}>
-            <i class="fa-solid fa-xmark" />
-          </button>
-        </div>
-
+  return (
+    <NotebookDialog label="手动添加金句摘录" onClose={onClose}>
         <div class="stm-nb-modal-body">
-          <label class="stm-nb-field">
-            <span>角色 / 出处名称</span>
-            <input data-stn-part="field"
-              type="text"
-              class="text_pole stn-input"
-              placeholder="角色名字…"
-              value={charName}
-              onInput={(e) => setCharName((e.currentTarget as HTMLInputElement).value)}
-            />
-          </label>
-
-          <label class="stm-nb-field stm-nb-field-grow">
-            <span>金句正文</span>
-            <textarea data-stn-part="field"
-              class="text_pole stn-input stm-nb-textarea"
-              rows={6}
-              placeholder="粘贴或输入想珍藏的台词与描写…"
-              value={text}
-              onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)}
-            />
-          </label>
-
-          <label class="stm-nb-field">
-            <span>随手批注（选填）</span>
-            <input data-stn-part="field"
-              type="text"
-              class="text_pole stn-input"
-              placeholder="记录当时的心情或上下文备注…"
-              value={note}
-              onInput={(e) => setNote((e.currentTarget as HTMLInputElement).value)}
-            />
-          </label>
+          <TextField label="角色 / 出处名称" placeholder="角色名字…" value={charName} onInput={setCharName} />
+          <TextField label="金句正文" rows={6} placeholder="粘贴或输入想珍藏的台词与描写…" value={text} onInput={setText} />
+          <TextField label="随手批注（选填）" placeholder="记录当时的心情或上下文备注…" value={note} onInput={setNote} />
         </div>
 
-        <div class="stm-nb-modal-foot">
+        <div class="stn-dialog-actions">
           <button type="button" class="stn-btn stn-btn-small" onClick={onClose}>取消</button>
           <button data-stn-intent="save" type="button" class="stn-btn stn-btn-small stn-btn-primary" disabled={!canSave} onClick={handleSave}>
             保存摘录
           </button>
         </div>
-      </div>
-    </div>,
-    document.body,
+    </NotebookDialog>
   );
 }
 
@@ -449,30 +359,11 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
   return (
     <div class={`stm-notebook ${mode === 'global' ? 'is-global' : 'is-chat'}`}>
       <div class="stm-nb-topbar" data-stn-frame="head" data-stn-bookmark="current">
-        <div data-stn-part="segments" class="stm-nb-subtabs" role="tablist" aria-label="手账分区">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'memos'}
-            class={subTab === 'memos' ? 'active' : ''}
-            onClick={() => setSubTab('memos')}
-          >
-            <i class="fa-solid fa-feather-pointed" aria-hidden="true" />
-            <span>小剧场备忘</span>
-            {allMemos.length > 0 && <small>{allMemos.length}</small>}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'quotes'}
-            class={subTab === 'quotes' ? 'active' : ''}
-            onClick={() => setSubTab('quotes')}
-          >
-            <i class="fa-solid fa-star" aria-hidden="true" />
-            <span>金句摘录</span>
-            {allQuotes.length > 0 && <small>{allQuotes.length}</small>}
-          </button>
-        </div>
+        <TabStrip class="stm-nb-subtabs" activeClass="active" label="手账分区" value={subTab} onSelect={setSubTab}
+          items={[
+            { id: 'memos', title: '小剧场备忘', icon: 'fa-feather-pointed', count: allMemos.length },
+            { id: 'quotes', title: '金句摘录', icon: 'fa-star', count: allQuotes.length },
+          ]} />
 
         <div class="stm-nb-top-acts">
           {subTab === 'memos' ? (
@@ -553,8 +444,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
           </div>
 
           {shownMemos.length === 0 ? (
-            <div data-stn-frame="card" class="stm-nb-empty">
-              <i class="fa-solid fa-feather-pointed" aria-hidden="true" />
+            <Empty class="stm-nb-empty" icon="fa-feather-pointed">
               <p>
                 {allMemos.length === 0
                   ? '还没有小剧场或指令备忘。平时常发的平行世界引子、OOC 导演指令、长段灵感都可以存在这里，点一下就能塞进聊天输入框。'
@@ -569,7 +459,7 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
                   <i class="fa-solid fa-plus" /> 写第一条备忘
                 </button>
               )}
-            </div>
+            </Empty>
           ) : (
             <div class="stm-nb-grid">
               {shownMemos.map((m) => (
@@ -668,14 +558,13 @@ export function NotebookView({ mode = 'chat' }: { mode?: 'chat' | 'global' }) {
           </div>
 
           {shownQuotes.length === 0 ? (
-            <div data-stn-frame="card" class="stm-nb-empty">
-              <i class="fa-solid fa-star" aria-hidden="true" />
+            <Empty class="stm-nb-empty" icon="fa-star">
               <p>
                 {allQuotes.length === 0
                   ? '在聊天正文里划选任意心动台词或神仙描写，点浮出的「★ 摘录」胶囊，就能一键收藏进这里并生成高清语录分享卡。'
                   : '没有找到符合筛选条件的金句摘录。'}
               </p>
-            </div>
+            </Empty>
           ) : (
             <div class="stm-nb-quote-list">
               {shownQuotes.map((q) => (

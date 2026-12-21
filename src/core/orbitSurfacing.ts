@@ -429,9 +429,10 @@ export function formatOrbitSurfacingPrompt(
   opts?: { subordinateToOoc?: boolean },
 ): string {
   if (!cues.length) return '';
-  const header = opts?.subordinateToOoc
-    ? '【星轨·世界近况线索】以下仅为离场世界可观察到的局部痕迹，完全服从玩家当前指令，仅在契合时自然轻描淡写，不强行打断：'
-    : '【星轨·可观察线索】仅在当前地点、在场人物与时机吻合时通过偶遇、传闻、来信或环境痕迹自然呈现；不强迫相遇，不代表全体在场者知情：';
+  const header = (opts?.subordinateToOoc
+    ? '【星轨·世界近况线索】完全服从玩家当前指令，不强行打断。'
+    : '【星轨·可观察线索】不强迫相遇。') +
+    '只写当前视角能感知的偶遇、传闻、来信或环境痕迹。没有自然传入现场的途径就完全省略。禁止切镜交代异地动态、用全知旁白补述或解释人物不知道什么。';
   const lines: string[] = [];
   let budget = 380;
   for (const c of cues) {
@@ -450,7 +451,7 @@ export function legacyScenePromptFromMoves(moves: Move[]): string {
   const visible = moves.filter((m) => m.visible).slice(-3);
   if (!visible.length) return '';
   return (
-    '【星轨·可观察线索】仅在地点与时机吻合时自然呈现，不强迫相遇，不代表所有人知情。\n' +
+    '【星轨·可观察线索】只写当前视角能感知的痕迹，无法自然传入现场就省略，不切镜、不用旁白解释人物不知情。\n' +
     visible.map((m) => `${m.where} · ${m.who}：${m.action}`).join('\n')
   );
 }

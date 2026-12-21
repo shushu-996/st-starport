@@ -6,7 +6,7 @@ dialog.sp-im-sheet {
   --im-seg:var(--im-soft); --im-active:color-mix(in srgb,var(--im-text) 10%,var(--im-card));
   --im-shadow:0 1px 2px #0004; --im-danger:#f26b7a; --im-tint:color-mix(in srgb,var(--im-blue) 14%,transparent);
   position:fixed; inset:auto 0 0; width:min(100%,640px); max-width:100%; max-height:92vh; max-height:92dvh;
-  min-height:0; height:auto; margin:0 auto; padding:0; border:0; border-radius:20px 20px 0 0;
+  min-height:0; height:auto; margin:0 auto; padding:0; border:0; border-radius:22px 22px 0 0;
   background:var(--im-bg); color:var(--im-text); font:12.5px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;
   text-align:left; text-shadow:none; overflow:hidden; box-shadow:0 -10px 32px #00000038;
 }
@@ -27,17 +27,14 @@ html[data-stm-surface="light"] dialog.sp-im-sheet {
 }
 dialog.sp-im-sheet[open] {display:flex;flex-direction:column}
 dialog.sp-im-sheet.is-full {height:92vh;height:92dvh}
-dialog.sp-im-sheet::backdrop {background:rgba(10,14,24,.48);backdrop-filter:blur(2px)}
 .sp-im-sheet, .sp-im-sheet * {box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-.sp-im-sheet :is(.sp-im-hd,.sp-im-ft,.sp-im-row,.sp-im-between,.sp-im-item) {display:flex;align-items:center;gap:8px}
-.sp-im-sheet :is(.sp-im-hd,.sp-im-ft,.sp-im-between,.sp-im-item) {justify-content:space-between}
-.sp-im-sheet .sp-im-hd {background:var(--im-card);padding:12px 14px;border-bottom:1px solid var(--im-line);flex:none}
-.sp-im-sheet .sp-im-hd > strong {margin-right:auto;font-size:14.5px;line-height:1.3;font-weight:700;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.sp-im-sheet .sp-im-body {display:flex;flex-direction:column;flex:1 1 auto;min-height:0;gap:10px;padding:10px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+.sp-im-sheet :is(.sp-im-row,.sp-im-between,.sp-im-item) {display:flex;align-items:center;gap:8px}
+.sp-im-sheet :is(.sp-im-between,.sp-im-item) {justify-content:space-between}
+.sp-im-sheet :is(.sp-im-hd,.sp-im-ft) {background:var(--im-card)}
+.sp-im-sheet .sp-im-body {display:flex;flex-direction:column;flex:1 1 auto;min-height:0;gap:10px;padding:12px var(--stm-dialog-inset);overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+.sp-im-sheet .sp-im-body:last-child {padding-bottom:var(--stm-dialog-bottom)}
 .sp-im-sheet .sp-im-body > * {flex-shrink:0}
 .sp-im-sheet .sp-im-body::-webkit-scrollbar {width:0}
-.sp-im-sheet .sp-im-ft {padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--im-card);border-top:1px solid var(--im-line);flex:none}
-.sp-im-sheet .sp-im-ft > :only-child {width:100%}
 .sp-im-sheet .sp-im-card {display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:14px;background:var(--im-card);box-shadow:var(--im-shadow)}
 .sp-im-sheet .sp-im-card-title {font-size:14px;font-weight:700}
 .sp-im-sheet .sp-im-item {background:var(--im-soft);border-radius:11px;padding:9px 10px}

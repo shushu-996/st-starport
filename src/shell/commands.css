@@ -11,7 +11,7 @@ body {
     width:fit-content!important;max-width:min(100%,var(--stn-command-limit))!important;
     min-width:var(--stn-command-min-width,0)!important;flex:0 1 auto!important;box-sizing:border-box;
     white-space:normal;overflow-wrap:anywhere;line-height:1.4;
-    height:auto;min-height:2em;justify-self:start;align-self:center
+    height:auto;min-height:var(--stn-command-min-height,2em);justify-self:start;align-self:center
   }
   &.stn-compact :is(.stn-scope,.stn-sheet,.stn-panel,.stm-drawer-sheet,.stm-modal-card,.sp-im-sheet,.stm-shop,.mem-window,.stm-mem-root)
     button:is(.stn-btn-primary,.stm-solid-btn,.sp-im-btn.primary,.mem-primary,[data-stn-action=primary]):not([role=tab],[role=switch]){

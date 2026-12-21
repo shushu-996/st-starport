@@ -1,4 +1,4 @@
-import { SearchField } from '../SearchField';
+import { SearchBox } from '../SearchField';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { buildZipArchive, normalizeLocalUserImageKey } from '../../core/illust';
 import { sanitizeDownloadFileName } from '../../core/downloadName';
@@ -202,11 +202,9 @@ export function DrawGallery({ current, busy, onDelete, onInspect, onJump, album 
       <button type="button" disabled={locked || retrieving || !batch && !visible.length}
         onClick={() => batch ? finish() : setBatch(true)}>{batch ? '完成' : '多选'}</button>
     </div>
-    {(shots.length > 0 || query) && <div data-stn-part="search-box" class="stm-current-search">
-      <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-      <SearchField type="search" placeholder={album.active ? '搜索图片文件名' : '搜索标题、角色或 #楼号'} aria-label="搜索画廊图片"
-        value={query} disabled={locked} onSearch={text => { setQuery(text); pick(new Set()); }} />
-    </div>}
+    {(shots.length > 0 || query) && <SearchBox className="stm-current-search"
+      placeholder={album.active ? '搜索图片文件名' : '搜索标题、角色或 #楼号'} ariaLabel="搜索画廊图片"
+      value={query} disabled={locked} onSearch={text => { setQuery(text); pick(new Set()); }} />}
     {batch && <div class="stm-dg-actions">
       <button type="button" disabled={!visible.length || locked} onClick={() => pick(
         chosen.length === visible.length ? new Set() : new Set(visible.map(s => s.key)))}>
@@ -230,9 +228,7 @@ export function DrawGallery({ current, busy, onDelete, onInspect, onJump, album 
       onClose={() => setSheet(null)}>
       <div class="stm-current-sheet-body">
         {sheet === 'folder' ? <>
-          <div data-stn-part="search-box" class="stm-current-search">
-            <SearchField type="search" value={input} placeholder="搜索相册文件夹" aria-label="搜索相册文件夹" onSearch={setInput} />
-          </div>
+          <SearchBox className="stm-current-search" icon={false} value={input} placeholder="搜索相册文件夹" onSearch={setInput} />
           {album.folders.filter(f => f.toLowerCase().includes(input.trim().toLowerCase())).map(f =>
             <button data-stn-part="option" class="stm-draw-option" type="button" key={f} aria-pressed={f === album.folder}
               onClick={() => { finish(); setQuery(''); setSheet(null); album.change(f); }}>{f}</button>)}

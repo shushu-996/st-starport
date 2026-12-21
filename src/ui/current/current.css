@@ -239,35 +239,14 @@
 .stm-current .stm-current-edit .stm-card-desc-editor { margin: 0; padding: 0; border: none; background: transparent; }
 .stm-current .stm-current-edit .stm-desc-textarea { min-height: 45vh; }
 .stm-current .stm-current-home .stm-revert-bar { background: transparent; border: none; padding: 10px 4px; margin: 0; }
+.stm-current .stm-current-rules { padding-block-start: var(--drawer-inset); }
+.stm-current .stm-current-rules:has(> .stn-fold:last-child) { padding-block-end: var(--drawer-inset); }
+.stm-current .stm-current-rules > .stn-fold:last-child { margin-block-end: 0; }
 .stm-current .stm-current-rules :is(.stn-fold, .stn-fold-list) { min-width: 0; }
 .stm-current :is(.stm-current-line, .stn-pick-row, .stm-current-acts button, .stm-current-icon, .stm-current-lane > button):active { opacity: .68; }
 
 /* 一次打开一个任务分区，不在窄屏堆积分类胶囊。 */
-.stm-current .stm-current-search {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 0 var(--drawer-inset);
-  background: var(--g2);
-  border-radius: 14px;
-  margin-bottom: 11px;
-  min-height: 45px;
-  color: var(--t2);
-}
-.stm-current .stm-current-search input[type=search] {
-  min-width: 0;
-  flex: 1;
-  width: 0;
-  margin: 0;
-  padding: 0 !important;
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  color: var(--t1);
-  font: inherit;
-  font-size: 15px !important;
-}
-.stm-current .stm-current-search input[type=search]::-webkit-search-cancel-button { display: none; }
+.stm-current .stm-current-search { margin-bottom: 11px; }
 .stm-current .stm-current-count { margin: 0 4px 8px; color: var(--t2); }
 .stm-current .stm-current-lane > button {
   display: flex;
@@ -447,9 +426,7 @@
 .stm-current .stm-draw-choose i { color:var(--t2); font-size:12px; }
 .stm-current .stm-draw-sheet { outline:0; }
 .stm-current .stm-floor-browser { display:flex; flex-direction:column; min-height:0; height:clamp(280px,68vh,590px); }
-.stm-current .stm-floor-browser .stm-current-search { margin:12px 0 6px; background:var(--g1); flex:none; }
-.stm-current .stm-draw-roster .stm-current-search input:focus, .stm-current .stm-floor-browser .stm-current-search input:focus { outline:0; }
-.stm-current .stm-draw-roster .stm-current-search:focus-within, .stm-current .stm-floor-browser .stm-current-search:focus-within { box-shadow:inset 0 0 0 1px var(--accent); }
+.stm-current .stm-floor-browser .stm-current-search { margin:12px 0 6px; flex:none; }
 .stm-current button.stm-draw-option {
   display:flex; align-items:center; width:100%; min-height:50px; gap:12px; padding:12px 10px; margin:0;
   border:0; border-radius:11px; color:var(--t1); text-align:left; font:inherit; font-size:14px;

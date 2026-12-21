@@ -2,8 +2,8 @@ import { render } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { compactViewport } from '../core/paperViewport';
 import { matchSearch } from '../core/text';
-import { MenuHead, MenuOpt } from './MenuOption';
-import { ApiSearch } from './SearchField';
+import { MenuList, MenuTitle } from './MenuOption';
+import { ApiSearch, searchHandlesEscape } from './SearchField';
 import { usePickerListKeyboard, usePickerViewport } from './PickerSheet';
 import './StarSelect.css';
 
@@ -124,15 +124,11 @@ function SelectList({ field, title, choices, choose }: {
       event.key==='ArrowDown'?Math.min(current+1,buttons.length-1):current<0?buttons.length-1:Math.max(0,current-1);
     buttons[index]?.focus();
   }}>
-    <div class="stn-menu-title" data-stn-part="titlebar"><b>{title}</b><button data-stn-part="icon" type="button" class="stn-iconbtn" aria-label="关闭" onClick={closeStarSelect}>×</button></div>
-    {(items.length>8 || query || field instanceof HTMLButtonElement) && <ApiSearch placeholder={'搜索'+title} value={query} onChange={search}/>}
-    <div data-stn-part="options" class="stn-menu-scroll" role="listbox" aria-label={title} ref={list}>
-      {results.map((o,i)=>[
-        o.group && o.group!==results[i-1]?.group && <MenuHead key={'g'+o.key}>{o.group}</MenuHead>,
-        <MenuOpt key={o.key} title={o.label} disabled={o.disabled} selected={o.selected} onPick={()=>choose(o)}/>,
-      ])}
-      {!results.length && <div role="status" class="stn-menu-empty">没有匹配项</div>}
-    </div>
+    <MenuTitle title={title} onClose={closeStarSelect} />
+    {(items.length>8 || query || field instanceof HTMLButtonElement || field.hasAttribute('data-stn-searchable')) && <ApiSearch placeholder={'搜索'+title} value={query} onChange={search}/>}
+    <MenuList title={title} listRef={list} empty="没有匹配项" items={results.map(o => ({
+      key: o.key, title: o.label, group: o.group, disabled: o.disabled, selected: o.selected, onPick: () => choose(o),
+    }))} />
   </div>;
 }
 
@@ -287,7 +283,7 @@ export function installStarSelect() {
   },true);
   window.addEventListener('keydown',e=>{
     if(e.isComposing || e.defaultPrevented)return;
-    if(dismiss && e.key==='Escape'){
+    if(dismiss && e.key==='Escape' && !searchHandlesEscape(e)){
       e.preventDefault();e.stopImmediatePropagation();closeStarSelect();return;
     }
     if(!e.ctrlKey && !e.metaKey && [' ','Enter','F4','ArrowDown','ArrowUp'].includes(e.key) && eligible(e.target)){

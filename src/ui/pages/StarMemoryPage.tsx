@@ -13,7 +13,7 @@ import { parseStarMemDetailTitles } from '../../core/starmemDetailFilter';
 import { MemoryLesson, MemoryIcon, MemoryHand } from './MemoryLesson';
 import { orbitTimelineEvents } from '../../core/orbit';
 import { readOrbit, orbitTick } from '../../tools/orbit';
-import { requestedOrbitTimeline, openStarOrbit } from '../views';
+import { requestedOrbitTimeline, requestedRecall, openStarOrbit } from '../views';
 import { MemoryModelPicker } from './MemoryModelPicker';
 import { ExclusionEditor, ExclusionNotice } from './MemoryExclusions';
 import { MemoryTimelineJump, TimelineListIcon } from './MemoryTimelineJump';
@@ -3700,6 +3700,7 @@ function StarMemRecallSummaryView(props: {
   return <div class="mem-report">
     <div class="mem-summary">
       <b>{recallDebug.outgoingChecked ? '已在请求中核对' : '本轮组装 · 未核对请求'} · 补充 {injectedRecallSet.size} 条</b>
+      {recallDebug.assembledTokens && <small>上轮组装估算 · 长期档案 {recallDebug.assembledTokens.archive} · 近况 {recallDebug.assembledTokens.state} · 往事 {recallDebug.assembledTokens.recall} Token</small>}
       <small>{modeSummary}{recallDebug.recallBlock !== undefined && <> · 语义召回约 {estimateTokens(recallDebug.recallBlock)} Token</>}</small>
       {recallDebug.hits.length > 0 && <>
         <div style={{display:'flex', height: '8px', borderRadius: '4px', overflow: 'hidden'}} aria-hidden="true">
@@ -5297,6 +5298,13 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
     setFilterText('');
     setFocusRelHistory(false);
   }, [chatKey]);
+  const showRecall = mode === 'global' && requestedRecall.value;
+  useEffect(() => {
+    if (showRecall) {
+      requestedRecall.value = false;
+      setPanel('hits');
+    }
+  }, [showRecall]);
 
   const cardTarget = currentCardPolicyKey();
   const effectiveOn = isStarMemEffectiveForCard(cfg, cardTarget.key || null);
@@ -5614,6 +5622,19 @@ export function StarMemoryPage({ mode = 'global' }: { mode?: 'chat' | 'global' }
   };
   const results = archive && (panel==='hits' ?
     <MemoryWindow key="hits" title="本轮召回明细" lessons={[26]} close={()=>setPanel(null)}>
+      <div class="mem-summary">
+        <b>当前注入预览 · 约 {totalInjectedTokensHome} Token</b>
+        <small>长期档案 {preview.staticTokens} · 近况 {preview.stateTokens} · 往事 {preview.recallTokens}</small>
+        <small>近况与往事{cfg.maxDynamicTokens ? `预算 ${cfg.maxDynamicTokens}，按档精简` : '未设预算'}，长期档案另计。预览不代表上轮实际用量。</small>
+        {!isClassicMode && <label class="stm-mem-field">
+          <span>动态预算（Token，0 不限）</span>
+          <StarMemNumInput min={0} max={20000} step={100} value={cfg.maxDynamicTokens} onCommit={n=>{
+            updateStarMemConfig(p=>({...p,maxDynamicTokens:n}),{flush:true});
+            return getStarMemConfig().maxDynamicTokens;
+          }}/>
+        </label>}
+        <button type="button" class="stm-text-btn" data-stn-action="text" onClick={()=>setPanel('preview')}>查看注入原文</button>
+      </div>
       <StarMemRecallSummaryView recallDebug={recallDebug}/>
       <button type="button" data-stn-action="primary" class="mem-primary" onClick={()=>setPanel(null)}>知道了</button>
     </MemoryWindow> : panel==='report' ?

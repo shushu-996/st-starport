@@ -300,7 +300,6 @@
    &>*+*,&>[data-stn-part=card]+[data-stn-part=card]{border-top:1px dashed var(--page-rule)!important}
    & .stn-fold-head{gap:7px;min-height:44px}
    & .stn-fold-sum:not(.ok,.warn){color:var(--page-sub);opacity:1}
-   & .stn-fold-head>.stn-pick-ar{width:17px;padding:0}
    & .stn-fold-body{border-top:1px dashed var(--page-rule);padding-top:9px}
    & .stn-setup-acts .stn-btn{min-height:30px;padding-inline:7px}
   }

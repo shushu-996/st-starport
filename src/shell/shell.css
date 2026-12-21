@@ -744,10 +744,19 @@ html[data-claude-mode] .stn-sheet:not(.stn-imp):not(.stm-nai-sheet) { z-index: 2
 }
 .stn-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: var(--stnd-s-4) var(--stnd-inset) var(--stnd-s-6); container-type: inline-size; }
 /* 电脑：左边竖排标签，右边内容。内容区自己当宽度容器，里面按宽度换布局的地方量的是内容区的宽 */
-.stn-sheet-main { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+.stn-sheet-main {
+  --stm-page-inset: var(--stnd-inset);
+  --stm-page-top: var(--stnd-s-4);
+  position: relative; flex: 1 1 auto; min-height: 0; display: flex;
+}
 .stm-sheet-dock-host { position: absolute; left: 0; right: 0; bottom: 0; height: 0; overflow: visible; z-index: 30; pointer-events: none; --stm-dock-position: absolute; }
 .stm-sheet-dock-host > * { pointer-events: auto; }
-.stn-sheet-main > .stn-sheet-body { flex: 1 1 auto; min-width: 0; }
+.stn-sheet-main > .stn-sheet-body {
+  flex: 1 1 auto; min-width: 0;
+  scrollbar-gutter: auto;
+  padding-inline: var(--stm-page-inset);
+  padding-top: var(--stm-page-top);
+}
 .stn-sheet-rail {
   flex: none; width: 152px; display: flex; flex-direction: column; gap: 2px;
   padding: var(--stnd-s-3) var(--stnd-s-2); overflow-y: auto;
@@ -1379,6 +1388,10 @@ body.stn-shell #top-settings-holder .menu_button { white-space: nowrap; }
   .stn-sheet-tabs.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
   .stn-sheet-tabs button { flex: 1 0 auto; padding: 7px 6px; font-size: 13px !important; }
   .stn-sheet-body { padding: var(--stnd-s-3) var(--stnd-inset) var(--stnd-s-6); }
+  .stn-sheet-main {
+    --stm-page-inset: clamp(12px, 3.75vw, 14px);
+    --stm-page-top: var(--stnd-s-3);
+  }
 
   /* ---- 标题栏里的说明（比如世界书面板列出的已加载世界书）：手机上换到第二行、自动折行，不撑出横向滚动 ---- */
   body.stn-shell .stn-sheet-head { flex-wrap: wrap; row-gap: 4px; }

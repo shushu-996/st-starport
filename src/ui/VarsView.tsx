@@ -1,4 +1,4 @@
-import { SearchField } from './SearchField';
+import { SearchBox } from './SearchField';
 /**
  * 变量与实时台账工作台：
  * - 同时支持 MVU 楼层变量树（含 Zod / VWD 二元组无损可视化编辑）、聊天 / 角色 / 全局四作用域变量管理，
@@ -551,12 +551,7 @@ function filterGroups(groups: Group[], q: string): Group[] {
 }
 
 function DataSearch({ value, set, placeholder }: { value: string; set: (s: string) => void; placeholder: string }) {
-  return <label data-stn-part="search-box" class="stm-current-search">
-    <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-    <SearchField type="search" value={value} aria-label={placeholder} placeholder={placeholder}
-      onSearch={set} />
-    {value && <button data-stn-part="icon" type="button" aria-label="清空搜索" class="stm-current-icon" onClick={() => set('')}><i class="fa-solid fa-xmark" /></button>}
-  </label>;
+  return <SearchBox className="stm-current-search" value={value} placeholder={placeholder} onSearch={set} />;
 }
 
 type RecordField = [string, string | undefined];

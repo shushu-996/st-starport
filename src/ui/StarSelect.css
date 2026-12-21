@@ -23,9 +23,6 @@ dialog.stn-choice-dialog.is-anchored.stn-menu-portal .stn-menu{
   inset:var(--list-y,8px) auto auto var(--list-x,8px);width:min(352px,calc(100vw - 16px));
   max-height:min(440px,calc(100dvh - 16px));border-radius:13px;
 }
-dialog.stn-choice-dialog .stn-menu-title{gap:12px;flex:none;min-width:0}
-dialog.stn-choice-dialog .stn-menu-title b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-dialog.stn-choice-dialog .stn-menu-title button{font-size:21px;flex:none;width:34px;height:34px}
 dialog.stn-choice-dialog .stn-menu-opt{font-family:inherit;min-height:42px}
 dialog.stn-choice-dialog .stn-menu-opt:focus-visible{outline:1px dashed currentColor;outline-offset:-3px}
 dialog.stn-choice-dialog .stn-menu-opt:disabled{opacity:.56}

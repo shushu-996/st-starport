@@ -1,4 +1,6 @@
-import { SearchField } from '../SearchField';
+import { SearchField, searchHandlesEscape } from '../SearchField';
+import { TitleBar } from '../TitleBar';
+import { useOverlayFocus } from '../CardDialog';
 import { useCardOverlay } from './CardLocalNav';
 /**
  * 正则 / 脚本 / 扩展三页共享轻量化 UI 组件：
@@ -80,6 +82,7 @@ export function RspModal({
   children,
   footer,
   wide = false,
+  busy = false,
   pluginHeader,
 }: {
   title: string;
@@ -87,25 +90,30 @@ export function RspModal({
   children: ComponentChildren;
   footer?: ComponentChildren;
   wide?: boolean;
+  busy?: boolean;
   pluginHeader?: ComponentChildren;
 }) {
-  const { host, backdrop } = useCardOverlay(onClose);
+  const { host, backdrop } = useCardOverlay(onClose, busy);
+  useOverlayFocus(backdrop);
   useEffect(() => {
     if (host) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229 || searchHandlesEscape(e)) return;
       if (document.querySelector('dialog[open]:not(.ugd-main)')) return;
       const stack = document.querySelectorAll('.stm-rsp-backdrop');
-      if (stack[stack.length - 1] === backdrop.current) onClose();
+      if (stack[stack.length - 1] !== backdrop.current) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!busy) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, host]);
+  }, [onClose, host, busy]);
 
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div data-stn-part="overlay" ref={backdrop} class={`stn-scope stm-rsp-backdrop${host ? ' stm-card-local-overlay' : ''}`} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div data-stn-part="overlay" ref={backdrop} class={`stn-scope stm-rsp-backdrop${host ? ' stm-card-local-overlay' : ''}`} onClick={e => { if (!busy && e.target === e.currentTarget) onClose(); }}>
       <div data-stn-part="dialog"
         class={`stm-rsp-modal ${wide ? 'is-wide' : ''}`}
         role="dialog"
@@ -116,15 +124,10 @@ export function RspModal({
           if (!pluginHeader || !(e.target instanceof Element && e.target.closest('.stm-plugin-slot'))) e.stopPropagation();
         }}
       >
-        <div class="stm-rsp-modal-head">
-          <strong>{title}</strong>
-          <button data-stn-part="icon" type="button" class="stm-rsp-close" aria-label="关闭" onClick={onClose}>
-            ×
-          </button>
-        </div>
+        <TitleBar dialog class="stm-rsp-modal-head" title={title} disabled={busy} onClose={onClose} />
         {pluginHeader}
         <div class="stm-rsp-modal-body">{children}</div>
-        {footer && <div class="stm-rsp-modal-foot">{footer}</div>}
+        {footer && <div class="stm-rsp-modal-foot stn-dialog-actions">{footer}</div>}
       </div>
     </div>,
     host ?? document.body,

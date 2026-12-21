@@ -425,7 +425,7 @@ export const DEFAULT_NAI_PROMPT_SPEC = `[NovelAI V4.5 / V5 分区提示词规范
 2. 表情与视线必填规则（杜绝木头脸与中式直译废词）：
    - 每个露脸角色必须仅从规范词表中选取 1 个标准 Danbooru 表情词（expressionless, serious, slight frown, furrowed brows, narrowed eyes, half-closed eyes, sharp gaze, smile, smirk, grin, laughing, parted lips, open mouth, surprised, worried, sad, angry, frown, pout, crying, tears, scared, smug, seductive smile, embarrassed, blush；未交代明显情绪时显式写 expressionless 或 serious，不在词表外生造 gentle smile 等短语）+ 1 个标准视线词（looking at viewer, looking at another, looking away, looking down, looking up, looking back, closed eyes）。
 3. 多人互动与显式场景规则：
-   - 多人动作存在明确施受方向时，使用 NovelAI 原生 source#action / target#action / mutual#action 标签标明谁施谁受（如 source#hugging / target#hugged）。
+   - 每人独立分区，按原文明确左右、前后景、朝向、视线对象和物品归属（own hand 或对方角色名），不预设性别组合。只在各自 dynamicTags 内用同一动作配对：主动 source#hug，被动 target#hug，双向则双方各写 mutual#hug。已有角色分区，不另输出竖线或 Character 编号。
    - 若原文为显式亲密或 NSFW 场景，须在对应角色词条内如实写出取景框内实际可见的身体与解剖部位词（器官归属谁就锁在谁的 dynamicTags，严禁漏进全局层），多人共担的接触动作写入全局 interactionTags，不用笼统泛化词敷衍，也不写被衣物遮挡或镜头外的部位。
 4. 景别唯一性与可见部位一致性：
    - 每张图在 interactionTags 中只写唯一一个景别（close-up / upper body / medium shot / full body / wide shot 五选一，严禁同时写两个冲突景别），且景别必须完整容纳核心接触点（下半身互动选 medium shot 或 full body）。

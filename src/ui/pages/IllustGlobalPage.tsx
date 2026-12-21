@@ -33,6 +33,7 @@ import { StudioActionFold, StudioFold } from './StudioFold';
  */
 import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { qualityTags } from '../../core/qualityTags';
 import {
   applyCheckpointToComfyWorkflow,
   autoInjectComfyApiPlaceholders,
@@ -177,7 +178,7 @@ import { CharacterRosterSection } from '../CharacterRosterSection';
 import { LegacyRosterCard } from '../RosterGalleryStudio';
 import { IllustGalleryPanel } from '../IllustGalleryPanel';
 import { NaiQuotaBar } from '../NaiQuotaBar';
-import { Tag, Toggle } from '../common';
+import { SwitchRow, TabStrip, Tag, Toggle } from '../common';
 import { TitleBar } from '../TitleBar';
 import { Section } from './parts';
 import {
@@ -202,10 +203,10 @@ function styleCardHue(seed: string): number {
   return 198 + (Math.abs(h) % 136);
 }
 
-const BACKENDS: { id: IllustBackendId; title: string; icon: string }[] = [
+const BACKENDS: { id: IllustBackendId; title: string; short?: string; icon: string }[] = [
   { id: 'novelai', title: 'NovelAI', icon: 'fa-wand-sparkles' },
-  { id: 'openai', title: 'GPT / Image-2 生图', icon: 'fa-cloud-bolt' },
-  { id: 'sdwebui', title: 'SD WebUI', icon: 'fa-microchip' },
+  { id: 'openai', title: 'GPT / Image-2 生图', short: 'GPT/Image', icon: 'fa-cloud-bolt' },
+  { id: 'sdwebui', title: 'SD WebUI', short: 'SD/Forge', icon: 'fa-microchip' },
   { id: 'comfyui', title: 'ComfyUI', icon: 'fa-diagram-project' },
 ];
 
@@ -710,6 +711,31 @@ export function IllustGlobalPage() {
               onInput={(e) => changeStyle({ ...selectedStyle, suffixTags: (e.currentTarget as HTMLTextAreaElement).value })}
             />
           </label>
+          <details class={editor ? 'sp-im-extra' : 'stm-fold'}>
+            <summary>质量词库</summary>
+            <div class="stm-fold-body">
+              {Object.entries(qualityTags).map(([group, pairs]) => <details key={group}>
+                <summary>{group}</summary>
+                <div class="sp-im-chips">
+                  {pairs.map(([tag, zh]) => {
+                    const suffix = selectedStyle.suffixTags ?? '';
+                    const selected = suffix.split(',').some(t=>t.trim().toLowerCase()===tag);
+                    return <button type="button" key={tag} data-stn-action="choice" class="sp-im-chip" aria-pressed={selected}
+                      onClick={()=>changeStyle({...selectedStyle, suffixTags: selected
+                        ? suffix.split(',').filter(t=>t.trim().toLowerCase()!==tag).join(',').trim()
+                        : [suffix.trim().replace(/,$/, ''),tag].filter(Boolean).join(', ')})}>
+                      <span>{selected && <i class="fa-solid fa-check" />} {zh} · {tag}</span>
+                    </button>;
+                  })}
+                </div>
+              </details>)}
+              <details><summary>多人分区写法</summary>
+                <p>全局只放人数和场景。每人分别写外貌、位置、视线和动作，用 own hand 或角色名写清归属。双方共同拥抱时各写 mutual#hug。</p>
+                <p>2characters, sunset | Character 1: [性别与外貌], on the left, source#hug, embracing Character 2 | Character 2: [性别与外貌], on the right, target#hug, eyes closed</p>
+                <p>竖线仅适用于支持它的工作流。星绘生图自动分区，无需把示例填进质量词。导图时优先读取独立角色栏。</p>
+              </details>
+            </div>
+          </details>
         </>
       )}
       {(!isGptMode || editor) && (
@@ -1647,6 +1673,13 @@ export function IllustGlobalPage() {
       deleteIllustProfile(prof.id);
     }
   };
+  const backendTabs = <TabStrip label="生图后端通道" value={cfg.backend}
+    class={mobile ? 'sp-backends' : 'stm-backend-segbar'} activeClass={mobile ? undefined : 'active'}
+    items={mobile ? BACKENDS.map(({ id, title, short }) => ({ id, title: short ?? title })) : BACKENDS}
+    onSelect={backend => {
+      setEditingStyleId(null);
+      updateIllustConfig({ backend });
+    }} />;
   const profiles = <>
             {(() => {
               const effectiveSummary = cardOverride
@@ -1924,7 +1957,7 @@ export function IllustGlobalPage() {
               onClick={() => setIllustTab(id)}>{label}</button>)}
         </SheetDock>
       </> : (
-      <div data-stn-part="segments" class="stm-studio-segbar" role="tablist" aria-label="星绘配置步骤">
+      <SheetDock class="stm-studio-segbar" role="tablist" aria-label="星绘配置步骤">
         <button type="button" role="tab" aria-selected={illustTab === 'conn'} class={illustTab === 'conn' ? 'active' : ''} onClick={() => setIllustTab('conn')}>
           <i class="fa-solid fa-plug" aria-hidden="true" /> ① 生图接口
         </button>
@@ -1945,7 +1978,7 @@ export function IllustGlobalPage() {
             <i class={`fa-solid ${privAddon.icon || 'fa-paper-plane'}`} aria-hidden="true" /> {privAddon.label}
           </button>
         )}
-      </div>
+      </SheetDock>
 
       )}
       {/* 顶部状态总览与步骤指示栏 */}
@@ -1992,7 +2025,7 @@ export function IllustGlobalPage() {
                   ['开启番外盲盒自动随楼掉落',bonus.triggerMode!=='off',()=>updateBonusSettings(bonus.triggerMode==='off'
                     ? {triggerMode:bonus.lastActiveTriggerMode || 'random'}
                     : {triggerMode:'off',lastActiveTriggerMode:bonus.triggerMode==='always'?'always':'random'})],
-                ] as const).map(([label,on,change])=><button data-stn-part="switch" key={label} type="button" role="switch" aria-checked={on} onClick={change}>{label}<i data-stn-part="switch-track" aria-hidden="true" /></button>)}
+                ] as const).map(([label,on,change])=><SwitchRow key={label} checked={on} onToggle={change}>{label}</SwitchRow>)}
                 <div>快捷切换分镜模式<button type="button" onClick={()=>setIllustTab('director')}>去导演页 ›</button></div>
                 <nav data-stn-part="segments" aria-label="快捷切换分镜模式">
                   {directorModes.map(m=><button key={m.id} type="button" aria-pressed={dp.activeModeId===m.id} title={m.hint}
@@ -2290,10 +2323,7 @@ export function IllustGlobalPage() {
                 {prof.name}{activeOwnProfile?.id === prof.id ? ' · 当前' : ''}
               </button>)}
             </ApiDialog>}
-            <div data-stn-part="segments" class="sp-backends" role="tablist" aria-label="生图后端通道">
-              {BACKENDS.map((backend,i)=><button type="button" role="tab" aria-selected={backend.id===cfg.backend} key={backend.id}
-                onClick={()=>{setEditingStyleId(null);updateIllustConfig({backend:backend.id});}}>{['NovelAI','GPT/Image','SD/Forge','ComfyUI'][i]}</button>)}
-            </div>
+            {backendTabs}
             {isNaiMode && <NaiFields endpoints={bbi.naiEndpoints} />}
             {isNaiMode && <StudioFold mobile embedded title="精准参考垫图锁脸" meta={cfg.naiPreciseRefEnabled ? '已开启' : '未开启'}>
               {naiPreciseRefFields}
@@ -2306,24 +2336,7 @@ export function IllustGlobalPage() {
             title="生图通道与快捷方案"
             hint="选择生图服务，也可以把当前参数和画风存成方案方便一键切换"
           >
-            <div data-stn-part="segments" class="stm-backend-segbar" role="tablist" aria-label="生图后端通道">
-              {BACKENDS.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={cfg.backend === b.id}
-                  class={cfg.backend === b.id ? 'active' : ''}
-                  onClick={() => {
-                    setEditingStyleId(null);
-                    updateIllustConfig({ backend: b.id });
-                  }}
-                >
-                  <i class={`fa-solid ${b.icon}`} aria-hidden="true" />
-                  <span>{b.title}</span>
-                </button>
-              ))}
-            </div>
+            {backendTabs}
 
             {profiles}
           </Section>

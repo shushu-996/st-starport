@@ -116,6 +116,13 @@ describe('naiMeta 核心解析与拆分', () => {
     ]);
   });
 
+  it('仅在没有原生分区时按 Character 编号拆分', () => {
+    const prompt = '2characters, sunset | Character 1: black hair, source#hug | Character 2: white hair, target#hug';
+    const read = (characterPrompts: unknown[]) => parseAiImageChunks({ Software:'NovelAI', Comment:JSON.stringify({prompt,characterPrompts}) }, 'png-chunk');
+    expect(read([])?.charPartitions.map(c=>c.prompt)).toEqual(['black hair, source#hug','white hair, target#hug']);
+    expect(read([{prompt:'red hair'}])?.charPartitions.map(c=>c.prompt)).toEqual(['red hair']);
+  });
+
   it('完整解析 PNG tEXt / 压缩 iTXt 中的 NovelAI V4.5 双人角色分区与采样参数', async () => {
     const commentJson = JSON.stringify({
       steps: 28,

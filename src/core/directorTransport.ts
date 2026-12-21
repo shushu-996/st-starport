@@ -36,6 +36,8 @@ export interface DirectorToolCallConfig {
   desc: string;
   /** 工具参数字段定义列表（按顺序解包还原文本） */
   fields: DirectorToolFieldSpec[];
+  /** 解包时保留全部无 wrapTag 的纯文本槽位（写卡台对话+提案混合输出开启，避免非 JSON 对聊正文被误包进 <thinking>） */
+  preservePlainFields?: boolean;
 }
 
 export type DirectorTailRole = 'system' | 'user' | 'assistant';
@@ -342,6 +344,9 @@ export function normalizeToolCallConfig(
     }
   }
 
+  const preservePlainFields =
+    typeof obj.preservePlainFields === 'boolean' ? obj.preservePlainFields : base.preservePlainFields;
+
   return {
     enabled,
     nameMode,
@@ -350,6 +355,7 @@ export function normalizeToolCallConfig(
     contextMode,
     desc,
     fields: fields.length > 0 || opts?.keepEmptyFields ? fields : base.fields.map((f) => ({ ...f })),
+    ...(preservePlainFields !== undefined ? { preservePlainFields } : {}),
   };
 }
 
@@ -588,19 +594,21 @@ export function prepareDirectorTransportMessages(
     toolCallEnabled?: boolean;
     resolvedToolName?: string;
     mergeSystemUser?: boolean;
+    bridgeNote?: string;
   },
 ): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
   const toolName = opts.resolvedToolName || '';
+  const activeBridgeNote = opts.bridgeNote !== undefined ? opts.bridgeNote : TOOL_JSON_BRIDGE_NOTE;
   const list: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = baseMessages.map((m) => {
     const r = m.role === 'system' || m.role === 'assistant' ? m.role : 'user';
     return { role: r, content: String(m.content ?? '') };
   });
 
-  // 当启用 ToolCall 时，在原始任务 user 消息末尾补一行轻量 JSON 格式对齐说明，兼容外部要求 <context> 的配置
-  if (opts.toolCallEnabled && list.length > 0) {
+  // 当启用 ToolCall 时，在原始任务 user 消息末尾补一行轻量格式对齐说明，兼容外部要求 <context> 的配置
+  if (opts.toolCallEnabled && activeBridgeNote && list.length > 0) {
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i].role === 'user') {
-        list[i] = { ...list[i], content: `${list[i].content}${TOOL_JSON_BRIDGE_NOTE}` };
+        list[i] = { ...list[i], content: `${list[i].content}${activeBridgeNote}` };
         break;
       }
     }
@@ -770,6 +778,7 @@ export function buildDirectorTransportRequest(
     explicitRand?: string;
     model?: string;
     reasoningEffort?: string;
+    bridgeNote?: string;
   },
 ): {
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
@@ -779,6 +788,7 @@ export function buildDirectorTransportRequest(
   resolvedToolName: string;
   usedPresetGuide: boolean;
 } {
+  const activeBridgeNote = opts?.bridgeNote !== undefined ? opts.bridgeNote : TOOL_JSON_BRIDGE_NOTE;
   const normalizedList: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = baseMessages.map((m) => ({
     role: m.role === 'system' || m.role === 'assistant' ? m.role : 'user',
     content: String(m.content ?? ''),
@@ -812,12 +822,13 @@ export function buildDirectorTransportRequest(
       enabled: true,
       choiceMode: transport.toolCall.enabled ? transport.toolCall.choiceMode : 'auto',
       desc: guideItems.join('\n\n'),
+      ...(transport.toolCall.preservePlainFields ? { preservePlainFields: true } : {}),
     };
     const resolvedToolName = generateRuntimeToolName(guideCfg, opts?.explicitRand);
     const archiveText = restItems
       .map((m, idx) => `--- [${idx + 1} · ${m.role.toUpperCase()}] ---\n${m.content.trim()}`)
       .join('\n\n')
-      .concat(TOOL_JSON_BRIDGE_NOTE);
+      .concat(activeBridgeNote);
     const spec = buildOpenAiToolDefinition(guideCfg, resolvedToolName, {
       extraDescriptionArchive: archiveText,
     });
@@ -853,7 +864,7 @@ export function buildDirectorTransportRequest(
       .filter((m) => m.content.trim().length > 0)
       .map((m, idx) => `--- [${idx + 1} · ${m.role.toUpperCase()}] ---\n${m.content.trim()}`)
       .join('\n\n')
-      .concat(TOOL_JSON_BRIDGE_NOTE);
+      .concat(activeBridgeNote);
     const spec = buildOpenAiToolDefinition(transport.toolCall, resolvedToolName, {
       extraDescriptionArchive: archiveText,
     });
@@ -886,6 +897,7 @@ export function buildDirectorTransportRequest(
     toolCallEnabled: useToolCall,
     resolvedToolName,
     mergeSystemUser: mergeSU,
+    bridgeNote: activeBridgeNote,
   });
   if (!useToolCall) {
     return {
@@ -1056,8 +1068,11 @@ export function unpackDirectorToolCallArguments(
   }
 
   // 若模型误把分镜数组/对象直接作为顶层 arguments 返回（如 {"scenes":[...]}），直接序列化返回
-  if (['scenes', 'images', 'scene', 'bonus', 'subjectTag', 'characters', 'presetId', 'preset_id',
-    'sceneTags', 'scene_tags', 'interactionTags', 'composition_tags', 'tag', 'cast'].some(k => k in argsObj)) {
+  if (
+    !toolCfg?.preservePlainFields &&
+    ['scenes', 'images', 'scene', 'bonus', 'subjectTag', 'characters', 'presetId', 'preset_id',
+      'sceneTags', 'scene_tags', 'interactionTags', 'composition_tags', 'tag', 'cast'].some(k => k in argsObj)
+  ) {
     return JSON.stringify(argsObj);
   }
 
@@ -1101,7 +1116,7 @@ export function unpackDirectorToolCallArguments(
   for (const e of entries) {
     if (e.wrapTag) {
       outParts.push(wrapWithXmlTag(e.text, e.wrapTag));
-    } else if (anyUnwrappedHasJson && !containsParsableJsonBlock(e.text)) {
+    } else if (!toolCfg?.preservePlainFields && anyUnwrappedHasJson && !containsParsableJsonBlock(e.text)) {
       // 隔离诸如 user_requirements / task_record 这类辅助备注字段，且前面各槽的思考标签均已提前闭合，绝不误吞主 JSON
       outParts.push(wrapWithXmlTag(e.text, 'thinking'));
     } else {
@@ -1110,6 +1125,87 @@ export function unpackDirectorToolCallArguments(
   }
 
   return outParts.join('\n');
+}
+
+function unescapePartialJsonString(raw: string): string {
+  return raw.replace(/\\([nrt"\\/]|u[0-9a-fA-F]{4})/g, (_, esc: string) => {
+    switch (esc) {
+      case 'n':
+        return '\n';
+      case 'r':
+        return '\r';
+      case 't':
+        return '\t';
+      case '"':
+        return '"';
+      case '\\':
+        return '\\';
+      case '/':
+        return '/';
+      default:
+        return esc.startsWith('u') ? String.fromCharCode(Number.parseInt(esc.slice(1), 16)) : esc;
+    }
+  });
+}
+
+/**
+ * 在 SSE 流式接收 `tool_calls[].function.arguments` 尚未闭合的半截 JSON 字符串期间，
+ * 实时提取已流出的文本字段内容并按 `wrapTag` 组装预览，使写卡台等对话场景在开启 ToolCall 时依然拥有丝滑实时打字体验。
+ */
+export function extractStreamingToolCallPreview(
+  rawPartialArgs: string,
+  toolCfg?: DirectorToolCallConfig,
+): string {
+  const trimmed = String(rawPartialArgs ?? '').trim();
+  if (!trimmed) return '';
+  const completeObj = tryParseToolArgsObject(trimmed);
+  if (completeObj) {
+    return unpackDirectorToolCallArguments(completeObj, toolCfg);
+  }
+  const fieldsMap: Record<string, string> = {};
+  const orderedKeys: string[] = [];
+  const re = /"([a-zA-Z0-9_-]+)"\s*:\s*"((?:\\.|[^"\\])*)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(trimmed)) !== null) {
+    const k = m[1];
+    // 剥除末尾正在输入的单个孤立反斜杠转义前缀，防打字闪烁
+    const valRaw = m[2].replace(/\\(?:u[0-9a-fA-F]{0,3})?$/, '');
+    fieldsMap[k] = unescapePartialJsonString(valRaw);
+    if (!orderedKeys.includes(k)) orderedKeys.push(k);
+  }
+  if (orderedKeys.length === 0) return '';
+
+  const configured = toolCfg?.fields ?? [];
+  const specByKey = new Map(configured.map((f) => [sanitizeIdentifier(f.name, ''), f]));
+  const parts: string[] = [];
+  const used = new Set<string>();
+
+  const pushKey = (key: string, wrapTag: string) => {
+    if (used.has(key) || !(key in fieldsMap)) return;
+    used.add(key);
+    const val = fieldsMap[key].replace(/<\/?context\b[^>]*>/gi, '');
+    if (!val) return;
+    if (wrapTag) {
+      parts.push(`<${wrapTag}>\n${val}\n</${wrapTag}>`);
+    } else {
+      parts.push(val);
+    }
+  };
+
+  for (const spec of configured) {
+    const key = sanitizeIdentifier(spec.name, '');
+    pushKey(key, spec.wrapTag);
+  }
+  for (const key of orderedKeys) {
+    const spec = specByKey.get(key);
+    const fallbackWrap =
+      spec?.wrapTag ??
+      (/^(?:thought|thinking|reasoning|analysis_cot|thinking_cot|task_record|trace_buffer)$/i.test(key)
+        ? 'thinking'
+        : '');
+    pushKey(key, fallbackWrap);
+  }
+  return parts.join('\n');
 }
 
 const BLOCKED_HEADER_NAMES = new Set([

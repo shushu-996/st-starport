@@ -262,7 +262,8 @@ export function VibeSection() {
     assignable.sort((a,b)=>order.get(a.id)!-order.get(b.id)!);
   }
   const [preview, setPreview] = useState<VibeItem>();
-  const [editing, setEditing] = useState<VibeItem>();
+  const [editing, setEditing] = useState<VibeItem & { styles: string[] }>();
+  const bindings = (v: VibeItem) => naiStyles.filter(st => st.id === v.boundStyleId || st.boundRecipe?.vibeIds?.includes(v.id));
   const [savingEdit, setSavingEdit] = useState(false);
   const [groupEditor, setGroupEditor] = useState<{old?: string; name: string}>();
   const prefs = settings().vibeGroupPrefs ?? {names:[],pinned:[],recent:[]};
@@ -274,7 +275,7 @@ export function VibeSection() {
       group.toLowerCase().includes(groupQuery.trim().toLowerCase())) : [];
   const search = query.trim().toLowerCase();
   const visibleVibes = vibes.filter(v => search
-    ? [v.name, v.group, v.boundStyleId ? naiStyleById.get(v.boundStyleId)?.name : ''].some(text=>text?.toLowerCase().includes(search))
+    ? [v.name, v.group, ...bindings(v).map(st=>st.name)].some(text=>text?.toLowerCase().includes(search))
     : groupFilter==='__all__' || (v.group || '') === (groupFilter==='__ungrouped__' ? '' : groupFilter));
   function storeGroups(patch: Partial<typeof prefs>) {
     settings().vibeGroupPrefs = {...prefs,...patch};
@@ -414,7 +415,7 @@ export function VibeSection() {
       name: editing.name.trim(),
       group: editing.group?.trim() || '',
       infoExtracted: nextInfo,
-      boundStyleId: editing.boundStyleId || '',
+      boundStyleId: editing.styles,
     });
     setVibeStrength(editing.id, nextStrength);
 
@@ -475,7 +476,7 @@ export function VibeSection() {
     setExtractingStyleBusy(true);
     try {
       const res = await extractAndBindStyleFromVibeImage(editing.id, bumpIllust);
-      setEditing((cur) => (cur && cur.id === editing.id ? { ...cur, boundStyleId: res.style.id } : cur));
+      setEditing((cur) => (cur && cur.id === editing.id ? { ...cur, styles: [...new Set([res.style.id, ...cur.styles])] } : cur));
       toast(
         'success',
         res.created
@@ -737,7 +738,8 @@ export function VibeSection() {
               const on = activeSet.has(v.id);
               const compat = checkVibeCompatibility(v, model);
               const thumbSrc = resolveThumbSrc(v.thumbnailPath);
-              const boundStyle = v.boundStyleId ? naiStyleById.get(v.boundStyleId) : undefined;
+              const linked = bindings(v);
+              const boundStyle = linked.find(st=>st.id===cfg.activeStyleId) ?? linked.find(st=>st.id===v.boundStyleId) ?? linked[0];
               const isBoundStyleActive = Boolean(boundStyle && cfg.activeStyleId === boundStyle.id);
               return (
                 <div key={v.id} data-stn-part="artwork" class={`stm-vibe-card ${on ? 'active' : ''}`}>
@@ -768,7 +770,7 @@ export function VibeSection() {
                             }
                             onClick={(e) => {
                               e.stopPropagation();
-                              applyVibeBoundStyle(v.id);
+                              applyVibeBoundStyle(v.id, boundStyle.id);
                             }}
                           >
                             <i class="fa-solid fa-paintbrush" />
@@ -824,7 +826,7 @@ export function VibeSection() {
                       />
                     </div>
                     <div class="stm-vibe-card-acts">
-                      <button data-stn-part="icon" type="button" class="stn-iconbtn" title="编辑名称、分组、绑定画师串与提取度" onClick={() => setEditing({ ...v })}>
+                      <button data-stn-part="icon" type="button" class="stn-iconbtn" title="编辑名称、分组、绑定画师串与提取度" onClick={() => setEditing({ ...v, styles: [...new Set([...(v.boundStyleId ? [v.boundStyleId] : []), ...linked.map(st=>st.id)])] })}>
                         <i class="fa-solid fa-pen" />
                       </button>
                       <button data-stn-intent="export" data-stn-part="icon" type="button" class="stn-iconbtn" title="导出 .naiv4vibe 文件" onClick={() => { void exportVibeToFile(v.id); }}>
@@ -903,42 +905,17 @@ export function VibeSection() {
               </div>
               <div class="sp-im-field">
                 <span class="sp-im-between">
-                  <span>绑定画师串 <small class="sp-im-hint">与画风预设双向同步</small></span>
-                  {editing.boundStyleId && (
-                    <button
-                      type="button"
-                      class="stn-linkbtn"
-                      disabled={savingEdit}
-                      onClick={() => setEditing({ ...editing, boundStyleId: '' })}
-                    >
-                      解除绑定
-                    </button>
-                  )}
+                  <span>绑定画师串 <small class="sp-im-hint">可多选，首选用于反向套用</small></span>
                 </span>
-                <select
-                  class="sp-im-input"
-                  disabled={savingEdit}
-                  value={editing.boundStyleId || ''}
-                  onChange={e => setEditing({ ...editing, boundStyleId: e.currentTarget.value || '' })}
-                >
-                  <option value="">— 不绑定画师串 —</option>
-                  {naiStyles.map(st => (
-                    <option key={st.id} value={st.id}>
-                      {st.name}{st.id === cfg.activeStyleId ? '（当前在用）' : ''}
-                    </option>
-                  ))}
-                </select>
                 <div class="sp-im-chips">
-                  {naiStyleById.has(cfg.activeStyleId) && editing.boundStyleId !== cfg.activeStyleId && (
-                    <button
-                      type="button"
-                      data-stn-action="tool" class="sp-im-chip"
-                      disabled={savingEdit}
-                      onClick={() => setEditing({ ...editing, boundStyleId: cfg.activeStyleId })}
-                    >
-                      <span>绑当前在用「{naiStyleById.get(cfg.activeStyleId)!.name}」</span>
-                    </button>
-                  )}
+                  {naiStyles.map(st => {
+                    const checked = editing.styles.includes(st.id);
+                    return <button type="button" key={st.id} class="sp-im-chip" data-stn-action="choice"
+                      disabled={savingEdit} aria-pressed={checked}
+                      onClick={() => setEditing({...editing, styles: checked ? editing.styles.filter(id=>id!==st.id) : [...editing.styles,st.id]})}>
+                      <span>{checked && <i class="fa-solid fa-check" />} {st.name}{editing.styles[0]===st.id ? '（首选）' : st.id===cfg.activeStyleId ? '（在用）' : ''}</span>
+                    </button>;
+                  })}
                   {editing.hasImage && (
                     <button
                       type="button"
@@ -949,17 +926,17 @@ export function VibeSection() {
                       <span>{extractingStyleBusy ? '提取中…' : '从原图提取画师串并绑定'}</span>
                     </button>
                   )}
-                  {editing.boundStyleId && editing.boundStyleId !== cfg.activeStyleId && naiStyleById.has(editing.boundStyleId) && (
+                  {editing.styles[0] && editing.styles[0] !== cfg.activeStyleId && naiStyleById.has(editing.styles[0]) && (
                     <button
                       type="button"
                       data-stn-action="tool" class="sp-im-chip"
                       disabled={savingEdit}
                       onClick={() => {
-                        updateVibeMeta(editing.id, { boundStyleId: editing.boundStyleId });
+                        updateVibeMeta(editing.id, { boundStyleId: editing.styles });
                         applyVibeBoundStyle(editing.id);
                       }}
                     >
-                      <span>立即套用此画师串</span>
+                      <span>立即套用首选画师串</span>
                     </button>
                   )}
                 </div>

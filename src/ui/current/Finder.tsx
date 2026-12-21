@@ -1,5 +1,5 @@
-import { SearchField } from '../SearchField';
-import { useRef, useState } from 'preact/hooks';
+import { SearchBox } from '../SearchField';
+import { useState } from 'preact/hooks';
 import { exportDiagnostics } from '../../tools/diag';
 import { openBonusBoxDialog } from '../../tools/illust/engine';
 import { openNaiInspector } from '../../tools/illust/naiInspect';
@@ -36,7 +36,6 @@ function Shortcut({ item, group }: { item: Task; group?: string }) {
 type Filter = { text: string; group: number; limit: number };
 const filters = new WeakMap<CurrentPage, Filter>();
 export function Finder({ page }: { page: CurrentPage }) {
-  const input = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<Filter>(() => filters.get(page) ?? { text: '', group: -1, limit: 6 });
   function update(next: Partial<Filter>) {
     const value = { ...filter, ...next };
@@ -46,14 +45,8 @@ export function Finder({ page }: { page: CurrentPage }) {
   const results = findTasks(filter.text);
   return (
     <div class="stm-current-find">
-      <div data-stn-part="search-box" class="stm-current-search">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-        <SearchField inputRef={input} type="search" value={filter.text} placeholder="搜索功能，如画风、头像、变量" aria-label="搜索功能"
-          onSearch={text => update({ text, limit: 6 })} />
-        {filter.text && <button data-stn-part="icon" type="button" class="stm-current-icon" aria-label="清空搜索" onClick={() => {
-          update({ text: '', limit: 6 }); input.current?.focus();
-        }}><i class="fa-solid fa-xmark" /></button>}
-      </div>
+      <SearchBox className="stm-current-search" value={filter.text} placeholder="搜索功能，如画风、头像、变量"
+        ariaLabel="搜索功能" onSearch={text => update({ text, limit: 6 })} />
       {!filter.text.trim() && <details class="stm-current-box stm-orbit-pins">
         <summary>常驻入口 · 选六项</summary>
         <label>收起一项<select value={hiddenDock.value} onChange={e=>hideDockChoice(e.currentTarget.value)}>

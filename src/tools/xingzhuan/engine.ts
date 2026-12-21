@@ -73,11 +73,36 @@ import type { CraftTipId } from '../../core/xingzhuan/knowledge';
 import {
   getAllWritingEntries,
   migrateLegacyCraftTipsToEntryIds,
+  normalizeWritingEntryPlacement,
   stripEmojiForEntry,
   type CustomWritingEntry,
   type ImportedEntryCandidate,
+  type WritingEntryPlacement,
   type WritingEntryRole,
 } from '../../core/xingzhuan/writingEntries';
+import {
+  buildDirectorTransportRequest,
+  isToolTransportUpstreamErrorMessage,
+  parseImportedDirectorTransportJson,
+  type DirectorTailMessage,
+  type DirectorTailRole,
+  type DirectorToolChoiceMode,
+  type DirectorToolContextMode,
+  type DirectorToolFieldSpec,
+  type DirectorTransportConfig,
+  type DirectorTransportPresetTier,
+} from '../../core/directorTransport';
+import { CHATU8_SETTINGS_KEY, extractChatu8MigrationData } from '../../core/vibe';
+import {
+  adaptDirectorTransportForWriter,
+  createWriterTransportPreset,
+  detectWriterTransportPresetTier,
+  normalizeWriterTransport,
+  prependWriterJailbreakMessage,
+  resolveWriterTransportNotes,
+  type WriterDispatchTaskKind,
+  type WriterPresetMode,
+} from '../../core/xingzhuan/writerTransport';
 import { decodeCardJsonFromPng, isPngBytes } from '../../core/xingzhuan/pngCardCodec';
 import {
   buildAutoRepairMessages,
@@ -120,12 +145,16 @@ import { refreshEnv } from '../env/env';
 import {
   collectCurrentChatGalleryRefs,
   generateRawIllustration,
+  getIllustConfig,
   listSubApiChannelOptions,
   resolveSubApiEndpoint,
   type SubApiChannelOption,
 } from '../illust/engine';
 import {
   ensureApiVaultLoaded,
+  getLoadedStChatPresetName,
+  listStChatPresetNames,
+  requestChatViaStPreset,
   requestChatViaStProxy,
   subApiAuth,
 } from '../studio/apiVault';
@@ -169,6 +198,11 @@ export interface XingZhuanDraftSummary {
 
 export interface XingZhuanWriterPrefs {
   channelId: string;
+  presetMode: WriterPresetMode;
+  presetName: string;
+  /** 用户自行填入的自定义前置破限词（留空则不额外注入，非空时置顶于 System 首位） */
+  jailbreakPrompt: string;
+  writerTransport: DirectorTransportConfig;
   coachMode: XingZaiCoachMode;
   mascotId: XingZaiMascotId;
   craftTips: CraftTipId[];
@@ -455,8 +489,16 @@ export function getXingZhuanPrefs(): XingZhuanWriterPrefs {
   const enabledEntryIds = Array.isArray(raw?.enabledEntryIds)
     ? raw!.enabledEntryIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
     : migrateLegacyCraftTipsToEntryIds(legacyTips);
+  const presetMode: WriterPresetMode =
+    raw?.presetMode === 'current-preset' || raw?.presetMode === 'named-preset'
+      ? raw.presetMode
+      : 'none';
   return {
     channelId: typeof raw?.channelId === 'string' && raw.channelId.trim() ? raw.channelId.trim() : 'auto-sub',
+    presetMode,
+    presetName: typeof raw?.presetName === 'string' ? raw.presetName.trim() : '',
+    jailbreakPrompt: typeof raw?.jailbreakPrompt === 'string' ? raw.jailbreakPrompt : '',
+    writerTransport: normalizeWriterTransport(raw?.writerTransport),
     coachMode: raw?.coachMode === 'veteran' ? 'veteran' : 'beginner',
     mascotId: normalizeXingZaiMascotId(raw?.mascotId),
     craftTips: legacyTips,
@@ -511,6 +553,7 @@ export async function upsertCustomWritingEntry(
     id?: string;
     label: string;
     role: WritingEntryRole;
+    placement?: WritingEntryPlacement;
     shortDesc?: string;
     prompt: string;
   },
@@ -519,6 +562,7 @@ export async function upsertCustomWritingEntry(
   const cleanLabel = stripEmojiForEntry(input.label).trim().slice(0, 40);
   const cleanPrompt = stripEmojiForEntry(input.prompt).trim();
   const cleanDesc = stripEmojiForEntry(input.shortDesc ?? '').trim().slice(0, 80);
+  const placement = normalizeWritingEntryPlacement(input.placement);
   if (!cleanLabel) {
     toast('warning', '请填写条目名称');
     return null;
@@ -538,6 +582,7 @@ export async function upsertCustomWritingEntry(
       id: input.id,
       label: cleanLabel,
       role: input.role,
+      placement,
       shortDesc: cleanDesc,
       prompt: cleanPrompt,
       updatedAt: now,
@@ -549,6 +594,7 @@ export async function upsertCustomWritingEntry(
       id: createXingZaiMessageId('xze'),
       label: cleanLabel,
       role: input.role,
+      placement,
       shortDesc: cleanDesc,
       prompt: cleanPrompt,
       updatedAt: now,
@@ -588,12 +634,14 @@ export async function importCustomWritingEntries(
   for (const cand of candidates) {
     const cleanLabel = stripEmojiForEntry(cand.label).trim().slice(0, 40);
     const cleanPrompt = stripEmojiForEntry(cand.prompt).trim();
+    const placement = normalizeWritingEntryPlacement(cand.placement);
     if (!cleanLabel || !cleanPrompt) continue;
     const hitIdx = existingByName.get(cleanLabel);
     if (hitIdx !== undefined) {
       list[hitIdx] = {
         ...list[hitIdx],
         role: cand.role,
+        placement,
         shortDesc: stripEmojiForEntry(cand.shortDesc).trim().slice(0, 80),
         prompt: cleanPrompt,
         updatedAt: now,
@@ -606,6 +654,7 @@ export async function importCustomWritingEntries(
         id: createXingZaiMessageId('xze'),
         label: cleanLabel,
         role: cand.role,
+        placement,
         shortDesc: stripEmojiForEntry(cand.shortDesc).trim().slice(0, 80),
         prompt: cleanPrompt,
         updatedAt: now,
@@ -645,6 +694,185 @@ export function listWriterChannelOptions(): SubApiChannelOption[] {
       ? { ...opt, label: hasSub ? '自动选用星港副 API' : '自动选用星港副 API（未配置）' }
       : opt,
   );
+}
+
+export {
+  detectWriterTransportPresetTier,
+  getLoadedStChatPresetName,
+  listStChatPresetNames,
+  type DirectorTailMessage,
+  type DirectorTailRole,
+  type DirectorToolChoiceMode,
+  type DirectorToolContextMode,
+  type DirectorToolFieldSpec,
+  type DirectorTransportConfig,
+  type DirectorTransportPresetTier,
+  type WriterPresetMode,
+};
+
+export interface WriterExternalJailbreakSnapshot {
+  chatu8Found: boolean;
+  chatu8HasTransport: boolean;
+  baibaiFound: boolean;
+  baibaiHasJailbreak: boolean;
+  illustHasCustomJailbreak: boolean;
+}
+
+export function inspectWriterExternalJailbreakSources(): WriterExternalJailbreakSnapshot {
+  const c8 = extractChatu8MigrationData(ctx().extensionSettings?.[CHATU8_SETTINGS_KEY]);
+  const bbi = ctx().extensionSettings?.baibai_image;
+  const bbiJb =
+    typeof bbi?.autoTag?.prompts?.jailbreak === 'string'
+      ? bbi.autoTag.prompts.jailbreak.trim()
+      : '';
+  const illustJb = String(getIllustConfig().jailbreakPrompt ?? '').trim();
+  return {
+    chatu8Found: c8.found,
+    chatu8HasTransport: Boolean(c8.toolCallConfig || c8.tailMessagesConfig),
+    baibaiFound: Boolean(bbi && typeof bbi === 'object'),
+    baibaiHasJailbreak: bbiJb.length > 0,
+    illustHasCustomJailbreak: illustJb.length > 0,
+  };
+}
+
+export function applyWriterTransportPreset(
+  tier: DirectorTransportPresetTier,
+  enableBoth = true,
+): DirectorTransportConfig {
+  const cur = getXingZhuanPrefs().writerTransport;
+  const preset = createWriterTransportPreset(tier, enableBoth);
+  const next: DirectorTransportConfig = {
+    ...preset,
+    toolCall: {
+      ...preset.toolCall,
+      enabled: enableBoth ? true : cur.toolCall.enabled,
+    },
+    tailMessages: {
+      ...preset.tailMessages,
+      enabled: enableBoth ? true : cur.tailMessages.enabled,
+    },
+    mergeSystemUser: cur.mergeSystemUser,
+  };
+  updateXingZhuanPrefs({ writerTransport: next });
+  return next;
+}
+
+export function importWriterTransportFromJsonText(rawText: string): {
+  kind: 'tool' | 'tail' | 'both';
+  config: DirectorTransportConfig;
+} {
+  const cur = getXingZhuanPrefs().writerTransport;
+  const parsed = parseImportedDirectorTransportJson(rawText);
+  const merged: DirectorTransportConfig = {
+    toolCall: parsed.toolCall ?? cur.toolCall,
+    tailMessages: parsed.tailMessages ?? cur.tailMessages,
+    mergeSystemUser: parsed.mergeSystemUser ?? cur.mergeSystemUser,
+  };
+  const adapted = adaptDirectorTransportForWriter(merged);
+  updateXingZhuanPrefs({ writerTransport: adapted });
+  return { kind: parsed.kind, config: adapted };
+}
+
+export function syncWriterTransportFromIllust(): {
+  config: DirectorTransportConfig;
+  syncedJailbreak: boolean;
+} {
+  const illustCfg = getIllustConfig();
+  const illustTransport = normalizeWriterTransport(illustCfg.directorTransport);
+  const adapted = adaptDirectorTransportForWriter(illustTransport);
+  const neitherOn = !adapted.toolCall.enabled && !adapted.tailMessages.enabled;
+  const next: DirectorTransportConfig = neitherOn
+    ? {
+        ...adapted,
+        toolCall: { ...adapted.toolCall, enabled: true },
+        tailMessages: { ...adapted.tailMessages, enabled: true },
+      }
+    : adapted;
+  const illustJb = String(illustCfg.jailbreakPrompt ?? '').trim();
+  updateXingZhuanPrefs({
+    writerTransport: next,
+    ...(illustJb ? { jailbreakPrompt: illustJb } : {}),
+  });
+  return { config: next, syncedJailbreak: illustJb.length > 0 };
+}
+
+/**
+ * 一键只读读取当前酒馆已安装的「智绘姬 (st-chatu8)」ToolCall 与末尾预填破限配置（绝不修改智绘姬原设置）。
+ */
+export function syncWriterTransportFromChatu8(): {
+  found: boolean;
+  syncedTool: boolean;
+  syncedTail: boolean;
+  syncedMerge: boolean;
+} {
+  const c8 = extractChatu8MigrationData(ctx().extensionSettings?.[CHATU8_SETTINGS_KEY]);
+  if (!c8.found) {
+    return { found: false, syncedTool: false, syncedTail: false, syncedMerge: false };
+  }
+  if (!c8.toolCallConfig && !c8.tailMessagesConfig) {
+    return { found: true, syncedTool: false, syncedTail: false, syncedMerge: false };
+  }
+
+  const cur = getXingZhuanPrefs();
+  const nextTool = c8.toolCallConfig ? { ...c8.toolCallConfig } : cur.writerTransport.toolCall;
+  const nextTail = c8.tailMessagesConfig ? { ...c8.tailMessagesConfig } : cur.writerTransport.tailMessages;
+  if (c8.toolCallConfig && c8.toolCallConfig.fields.length > 0) {
+    nextTool.enabled = true;
+  }
+  if (c8.tailMessagesConfig && c8.tailMessagesConfig.messages.length > 0) {
+    nextTail.enabled = true;
+  }
+
+  const activeEp = resolveSubApiEndpoint(cur.channelId);
+  const normUrl = (u: string) => String(u ?? '').trim().replace(/\/+$/, '').toLowerCase();
+  const matchedCh =
+    (activeEp
+      ? c8.llmChannels.find(
+          (ch) =>
+            normUrl(ch.url) === normUrl(activeEp.rawUrl) &&
+            (!ch.model || !activeEp.model || ch.model === activeEp.model),
+        )
+      : undefined) ?? c8.llmChannels[0];
+  const syncedMerge = Boolean(matchedCh?.mergeSystemUser);
+
+  const adapted = adaptDirectorTransportForWriter({
+    toolCall: nextTool,
+    tailMessages: nextTail,
+    mergeSystemUser: syncedMerge ? true : cur.writerTransport.mergeSystemUser,
+  });
+  updateXingZhuanPrefs({ writerTransport: adapted });
+  return {
+    found: true,
+    syncedTool: Boolean(c8.toolCallConfig),
+    syncedTail: Boolean(c8.tailMessagesConfig),
+    syncedMerge,
+  };
+}
+
+/**
+ * 一键只读读取当前酒馆已安装的「柏宝绘 (baibai_image)」自定义前置破限词（绝不修改柏宝绘原设置）。
+ */
+export function syncWriterJailbreakFromBaiBai(): {
+  found: boolean;
+  synced: boolean;
+} {
+  const bbi = ctx().extensionSettings?.baibai_image;
+  if (!bbi || typeof bbi !== 'object') {
+    return { found: false, synced: false };
+  }
+  const jb =
+    typeof bbi?.autoTag?.prompts?.jailbreak === 'string'
+      ? bbi.autoTag.prompts.jailbreak.trim()
+      : '';
+  if (!jb) {
+    return { found: true, synced: false };
+  }
+  updateXingZhuanPrefs({ jailbreakPrompt: jb });
+  return { found: true, synced: true };
+}
+
+export function exportWriterTransportAsJsonText(): string {
+  return JSON.stringify(getXingZhuanPrefs().writerTransport, null, 2);
 }
 
 function buildDraftSummary(draft: XingZhuanDraft, hasCover: boolean): XingZhuanDraftSummary {
@@ -1240,7 +1468,12 @@ export async function dispatchWriterSubApiChat(
   signal: AbortSignal,
   temperature = 0.7,
   onStreamText?: (partial: string) => void,
+  opts?: {
+    taskKind?: WriterDispatchTaskKind;
+    disableToolTransport?: boolean;
+  },
 ): Promise<string> {
+  await ensureApiVaultLoaded();
   const prefs = getXingZhuanPrefs();
   const endpoint = resolveSubApiEndpoint(prefs.channelId);
   if (!endpoint) {
@@ -1250,18 +1483,14 @@ export async function dispatchWriterSubApiChat(
   }
 
   const auth = await subApiAuth(endpoint, signal);
+  const transport = normalizeWriterTransport(prefs.writerTransport);
+  const applyTransport = !opts?.disableToolTransport;
+  const hasActiveTransport =
+    applyTransport && (transport.toolCall.enabled || transport.tailMessages.enabled);
+  const mergeSystemUser = Boolean(endpoint.mergeSystemUser || transport.mergeSystemUser);
+  const notes = resolveWriterTransportNotes(opts?.taskKind ?? 'writer');
 
-  const outbound = endpoint.mergeSystemUser
-    ? [
-        {
-          role: 'user',
-          content: messages
-            .map((m) => `[${m.role.toUpperCase()}]\n${m.content.trim()}`)
-            .filter(Boolean)
-            .join('\n\n'),
-        },
-      ]
-    : messages.map((m) => ({ role: m.role, content: m.content }));
+  const baseMsgList = prependWriterJailbreakMessage(messages, prefs.jailbreakPrompt);
 
   const customHeaders = parseOptionalJsonObj<Record<string, string>>(
     (endpoint as { customHeaders?: string }).customHeaders,
@@ -1272,42 +1501,141 @@ export async function dispatchWriterSubApiChat(
 
   // 有流式回调时优先启用 SSE 实时流式打字；若个别反代不支持流式则自动回退非流式一次
   const preferStream = onStreamText ? endpoint.stream !== false : Boolean(endpoint.stream);
+  const usePreset =
+    prefs.presetMode === 'current-preset' || prefs.presetMode === 'named-preset';
 
-  try {
-    return await requestChatViaStProxy({
+  if (usePreset) {
+    const presetChannel = {
       rawUrl: endpoint.rawUrl,
       ...auth,
       model: endpoint.model,
       temperature,
       maxTokens: 16384,
-      stream: preferStream,
       reasoningEffort: endpoint.reasoningEffort || undefined,
-      customHeaders,
-      customBody,
-      messages: outbound,
-      signal,
-      onStreamText,
+      stream: preferStream,
+      ...(customHeaders ? { customHeaders } : {}),
+      ...(customBody ? { customBody } : {}),
+      mergeSystemUser,
+    };
+
+    const runPresetOnce = (activeTransport: DirectorTransportConfig | undefined) =>
+      requestChatViaStPreset({
+        presetMode: prefs.presetMode as 'current-preset' | 'named-preset',
+        presetName: prefs.presetName,
+        messages: baseMsgList,
+        directorTransport: activeTransport,
+        presetTaskReminder: notes.presetReminder,
+        lastUserMacroOverride: notes.lastUserMacroOverride,
+        transportBridgeNote: notes.bridgeNote,
+        onStreamText,
+        customChannel: presetChannel,
+        signal,
+      });
+
+    try {
+      return await runPresetOnce(applyTransport ? transport : undefined);
+    } catch (err) {
+      if (signal.aborted || (err as Error)?.name === 'AbortError') throw err;
+      const errMsg = (err as Error)?.message ?? String(err);
+      if (hasActiveTransport && isToolTransportUpstreamErrorMessage(errMsg)) {
+        if (transport.toolCall.enabled && transport.toolCall.choiceMode !== 'auto') {
+          try {
+            return await runPresetOnce({
+              ...transport,
+              toolCall: { ...transport.toolCall, choiceMode: 'auto' },
+            });
+          } catch (retryErr) {
+            if (signal.aborted || (retryErr as Error)?.name === 'AbortError') throw retryErr;
+            const retryMsg = (retryErr as Error)?.message ?? String(retryErr);
+            if (!isToolTransportUpstreamErrorMessage(retryMsg)) throw retryErr;
+          }
+        }
+        return await runPresetOnce(undefined);
+      }
+      throw err;
+    }
+  }
+
+  const runProxyWithTransport = async (
+    activeTransport: DirectorTransportConfig,
+    disableTools: boolean,
+  ): Promise<string> => {
+    const built = buildDirectorTransportRequest(baseMsgList, activeTransport, {
+      disableToolTransport: disableTools,
+      mergeSystemUser,
+      model: endpoint.model,
+      reasoningEffort: endpoint.reasoningEffort || undefined,
+      bridgeNote: notes.bridgeNote,
     });
-  } catch (err) {
-    const msg = (err as Error)?.message ?? '';
-    if (
-      preferStream &&
-      !signal.aborted &&
-      /stream|sse|空|empty|400|422|502/i.test(msg)
-    ) {
-      return requestChatViaStProxy({
+
+    const invokeOnce = (streamFlag: boolean) =>
+      requestChatViaStProxy({
         rawUrl: endpoint.rawUrl,
         ...auth,
         model: endpoint.model,
         temperature,
         maxTokens: 16384,
-        stream: false,
+        stream: streamFlag,
         reasoningEffort: endpoint.reasoningEffort || undefined,
         customHeaders,
         customBody,
-        messages: outbound,
+        messages: built.messages,
+        ...(built.tools
+          ? {
+              tools: built.tools,
+              toolChoice: built.toolChoice,
+              toolCallConfig: built.toolCallConfig,
+            }
+          : {}),
         signal,
+        ...(streamFlag ? { onStreamText } : {}),
       });
+
+    try {
+      return await invokeOnce(preferStream);
+    } catch (err) {
+      const msg = (err as Error)?.message ?? '';
+      if (
+        preferStream &&
+        !signal.aborted &&
+        !isToolTransportUpstreamErrorMessage(msg) &&
+        /stream|sse|空|empty|400|422|502/i.test(msg)
+      ) {
+        return invokeOnce(false);
+      }
+      throw err;
+    }
+  };
+
+  try {
+    return await runProxyWithTransport(transport, !applyTransport);
+  } catch (err) {
+    if (signal.aborted || (err as Error)?.name === 'AbortError') throw err;
+    const errMsg = (err as Error)?.message ?? String(err);
+    if (hasActiveTransport && isToolTransportUpstreamErrorMessage(errMsg)) {
+      if (transport.toolCall.enabled && transport.toolCall.choiceMode !== 'auto') {
+        try {
+          return await runProxyWithTransport(
+            {
+              ...transport,
+              toolCall: { ...transport.toolCall, choiceMode: 'auto' },
+            },
+            false,
+          );
+        } catch (retryErr) {
+          if (signal.aborted || (retryErr as Error)?.name === 'AbortError') throw retryErr;
+          const retryMsg = (retryErr as Error)?.message ?? String(retryErr);
+          if (!isToolTransportUpstreamErrorMessage(retryMsg)) throw retryErr;
+        }
+      }
+      return await runProxyWithTransport(
+        {
+          ...transport,
+          toolCall: { ...transport.toolCall, enabled: false },
+          tailMessages: { ...transport.tailMessages, enabled: false },
+        },
+        true,
+      );
     }
     throw err;
   }
@@ -1361,6 +1689,7 @@ async function describeWriterImageOnce(
   userHint: string,
   signal: AbortSignal,
 ): Promise<string> {
+  await ensureApiVaultLoaded();
   const prefs = getXingZhuanPrefs();
   const endpoint = resolveSubApiEndpoint(prefs.channelId);
   if (!endpoint) return '';
@@ -2262,7 +2591,9 @@ export async function runXingZhuanTrialTurn(params: {
       userPersona: curUserDesc,
     });
 
-    const rawReply = await dispatchWriterSubApiChat(plan.messages, ctrl.signal, 0.82);
+    const rawReply = await dispatchWriterSubApiChat(plan.messages, ctrl.signal, 0.82, undefined, {
+      taskKind: 'trial',
+    });
     const replyText = stripReasoningChain(rawReply);
 
     if (ctrl.signal.aborted || xzActiveDraft.value?.draftId !== draft.draftId || last !== xzTrialResult.value) return false;

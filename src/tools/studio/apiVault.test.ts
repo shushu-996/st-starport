@@ -768,7 +768,174 @@ describe('director preset tool transport boundaries', () => {
       secret_id: 'sub-secret-uuid',
       custom_include_headers: '',
     });
-  });
+  }, 15_000);
+
+  it('lets dispatchWriterSubApiChat combine current-preset mode with Writer ToolCall + Tail transport while preserving <xz_field> protocol reminder', async () => {
+    const subProfile = {
+      id: 'writer-sub',
+      name: '写卡副渠道',
+      mode: 'cc',
+      api: 'custom',
+      'api-url': 'https://llm.windfarbey.cc.cd/v1',
+      model: 'claude-sonnet-4-5',
+      'secret-id': 'writer-secret-uuid',
+    };
+    dependency.context.extensionSettings.connectionManager.profiles.push(subProfile);
+    const events = new Map<string, (arg: unknown) => void>();
+    dependency.context.eventSource = {
+      on: (name: string, fn: (arg: unknown) => void) => events.set(name, fn),
+      off: (name: string) => events.delete(name),
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/api/secrets/settings')) return Response.json({ allowKeysExposure: false });
+        if (url.endsWith('/api/secrets/read')) {
+          return Response.json({
+            api_key_custom: [
+              { id: 'active-key', active: true },
+              { id: 'writer-secret-uuid', active: false },
+            ],
+          });
+        }
+        throw new Error(`Unexpected fetch ${url}`);
+      }),
+    );
+
+    const captured: { payload: Record<string, unknown> | null } = { payload: null };
+    vi.stubGlobal('TavernHelper', {
+      generate: async ({ user_input }: { user_input: string }) => {
+        const chat = [
+          { role: 'system', content: '【用户预设前置背景】' },
+          { role: 'user', content: user_input },
+          { role: 'system', content: '【用户预设尾置框架】' },
+        ];
+        events.get('chat_completion_prompt_ready')!({ chat });
+        const payload: Record<string, unknown> = {
+          messages: chat,
+          chat_completion_source: 'custom',
+          custom_url: 'https://llm.windfarbey.cc.cd/v1',
+          tools: [],
+        };
+        events.get('chat_completion_settings_ready')!(payload);
+        captured.payload = payload;
+        return {
+          choices: [
+            {
+              finish_reason: 'tool_calls',
+              message: {
+                role: 'assistant',
+                tool_calls: [
+                  {
+                    type: 'function',
+                    function: {
+                      name: 'agw_writer_1234',
+                      arguments: JSON.stringify({
+                        task_record: 'card_studio_authoring',
+                        thought_and_payload:
+                          '<thinking>构思暗黑怪谈设定</thinking>\n<context>我们先立住主角的夜班档案：\n<xz_field name="description">陆渊，旧港区夜巡司守夜人。</xz_field></context>',
+                      }),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        };
+      },
+    });
+
+    const { applyWriterTransportPreset, dispatchWriterSubApiChat, updateXingZhuanPrefs } = await import(
+      '../xingzhuan/engine'
+    );
+    updateXingZhuanPrefs({
+      channelId: 'vault:writer-sub',
+      presetMode: 'current-preset',
+    });
+    applyWriterTransportPreset('heavy', true);
+
+    const ctrl = new AbortController();
+    const out = await dispatchWriterSubApiChat(
+      [
+        { role: 'system', content: '你是写卡搭档星仔。' },
+        { role: 'user', content: '帮我搭一张怪谈悬疑向角色卡' },
+      ],
+      ctrl.signal,
+      0.7,
+    );
+
+    expect(out).toContain('我们先立住主角的夜班档案：');
+    expect(out).toContain('<xz_field name="description">陆渊，旧港区夜巡司守夜人。</xz_field>');
+    expect(captured.payload).toBeTruthy();
+    expect(captured.payload?.secret_id).toBe('writer-secret-uuid');
+    expect(Array.isArray(captured.payload?.tools) && (captured.payload!.tools as unknown[]).length).toBe(1);
+    const wireText = JSON.stringify(captured.payload?.messages ?? []);
+    expect(wireText).toContain('【用户预设前置背景】');
+    expect(wireText).toContain('OFFLINE CARD AUTHORING WORKBENCH REMINDER');
+    expect(wireText).not.toContain('Follow the illustration director protocol');
+
+    // 验证一键读取智绘姬 (st-chatu8) ToolCall/Tail + 柏宝绘前置破限词并在发送时置顶生效
+    (dependency.context.extensionSettings as Record<string, unknown>)['st-chatu8'] = {
+      tool_call_config: {
+        enabled: false,
+        nameMode: 'fixed',
+        fixedName: 'zhj_writer_bridge',
+        choiceMode: 'auto',
+        desc: '智绘姬直读工具 %TOOL_NAME%',
+        fields: [
+          { name: 'thought_and_context', description: '主输出槽', required: true, wrapTag: '' },
+          { name: 'user_requirements', description: '辅助槽', required: true, wrapTag: '' },
+        ],
+      },
+      tail_messages_config: {
+        enabled: false,
+        messages: [{ role: 'user', content: '【智绘姬直读末尾引导 %TOOL_NAME%】' }],
+      },
+      llm_profiles: {
+        默认渠道: {
+          channel_type: 'openai',
+          api_url: 'https://api.writer-test.example/v1',
+          api_key: '',
+          model: 'claude-3-7-sonnet',
+          merge_system_user: true,
+        },
+      },
+    };
+    (dependency.context.extensionSettings as Record<string, unknown>).baibai_image = {
+      autoTag: {
+        prompts: {
+          jailbreak: '【玩家自定义前置破限字段】',
+        },
+      },
+    };
+
+    const { syncWriterJailbreakFromBaiBai, syncWriterTransportFromChatu8 } = await import(
+      '../xingzhuan/engine'
+    );
+    const c8Sync = syncWriterTransportFromChatu8();
+    expect(c8Sync).toEqual({
+      found: true,
+      syncedTool: true,
+      syncedTail: true,
+      syncedMerge: true,
+    });
+    const bbiSync = syncWriterJailbreakFromBaiBai();
+    expect(bbiSync).toEqual({ found: true, synced: true });
+
+    await dispatchWriterSubApiChat(
+      [
+        { role: 'system', content: '你是写卡搭档星仔。' },
+        { role: 'user', content: '测试直读智绘姬与自定义前置破限' },
+      ],
+      ctrl.signal,
+      0.7,
+    );
+
+    const directWire = JSON.stringify(captured.payload ?? {});
+    expect(directWire).toContain('zhj_writer_bridge');
+    expect(directWire).toContain('【智绘姬直读末尾引导 zhj_writer_bridge】');
+    expect(directWire).toContain('【玩家自定义前置破限字段】');
+  }, 15_000);
 });
 
 describe('Astra secondary connections', () => {

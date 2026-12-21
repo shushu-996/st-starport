@@ -19,7 +19,9 @@ describe('preset/worldbook library + theme beautification V2 redesign contracts'
     expect(libTsx).toContain("{allFoldersExpanded ? '全部收起' : '全部展开'}");
     // IME composition protection in unified search component
     const field = await loadText('../ui/SearchField.tsx');
-    expect(libTsx).toContain('<SearchField type="search"');
+    expect(libTsx).toContain('<SearchBox ');
+    expect(field).toContain('<SearchField type="search"');
+    expect(libTsx).toContain('inputClassName="stm-lib-search"');
     expect(field).toContain('onCompositionStart=');
     expect(field).toContain('onCompositionEnd=');
     expect(libTsx).not.toContain('autoFocus');
@@ -29,8 +31,9 @@ describe('preset/worldbook library + theme beautification V2 redesign contracts'
     // Mobile viewport guard exempts all new library & wardrobe search inputs
     expect(guardTs).toContain('.stm-lib-search');
     expect(guardTs).toContain('.st-pw-sidebar-search');
-    // Full-screen pickers lock to --stn-full-vh and keep 32px back button
-    expect(styleCss).toContain('.stm-fsp-back');
+    // Full-screen pickers keep their own back action and full viewport height.
+    expect(libTsx).toContain('class="stm-fsp-header" title={title} onBack={onClose}');
+    expect(styleCss).toContain('.stn-dialog-bar .stn-titlebar-back');
     expect(styleCss).toContain('min-width: 32px;');
     expect(styleCss).toContain('height: var(--stn-full-vh, 100dvh);');
   });
@@ -62,7 +65,8 @@ describe('preset/worldbook library + theme beautification V2 redesign contracts'
     expect(toolboxTsx).toContain('样式调整</button>');
     expect(toolboxTsx).toContain('布局设置</button>');
     expect(toolboxTsx).toContain('楼层外观信息');
-    expect(toolboxTsx).toContain('背景与换图</button>');
+    expect(toolboxTsx).toContain('label="样式调整分类" value={styleTab} onSelect={setStyleTab}');
+    expect(toolboxTsx).toContain("{ id: 'bg_cover', title: '背景与换图' }");
     expect(toolboxTsx).toContain('updateThemePalette(name, { [sf.key]: v })');
     expect(toolboxTsx).toContain('还原原色');
     expect(toolboxTsx).toContain('<ChatBackgroundSection />');

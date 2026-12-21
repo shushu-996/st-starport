@@ -158,6 +158,12 @@ function inventory(base=path.join(root,'src'), samples=null) {
              issues.push({file,line:lineOf(k.getStart()),tag,cls:'branch',expected:'valid frame'});
          }
          a[k.name.getText(ast)]=v?.text??(['class','className'].includes(k.name.getText(ast))?v?.getText(ast):v?'dynamic':'');
+         if(tag==='dialog' && k.name.getText(ast)==='data-stn-part' && v && ts.isJsxExpression(v) &&
+            v.expression && ts.isConditionalExpression(v.expression)){
+           const choices=[v.expression.whenTrue,v.expression.whenFalse];
+           if(choices.every(branch=>ts.isStringLiteral(branch)&&registrations.dialog.includes(branch.text)))
+             a['data-stn-part']=choices[0].text;
+         }
        }
        if(/^[a-z]/.test(tag) && !a.class && a.className)a.class=a.className;
        guard.jsx(n,a,ast);

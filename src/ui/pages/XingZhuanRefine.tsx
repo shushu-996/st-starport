@@ -27,7 +27,7 @@ export function WorldbookRefine({ entries, visible, history }: {
     setBusy(true);
     report('');
     try {
-      const raw = await dispatchWriterSubApiChat(rewriteMessages(selected,instruction,keys),ctrl.signal,0.45);
+      const raw = await dispatchWriterSubApiChat(rewriteMessages(selected,instruction,keys),ctrl.signal,0.45,undefined,{taskKind:'json'});
       if (ctrl.signal.aborted) return;
       const changes = parseRewrites(raw,selected,keys).filter(p =>
         p.content !== p.before.content || JSON.stringify(p.keys) !== JSON.stringify(p.before.keys));

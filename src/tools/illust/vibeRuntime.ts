@@ -420,26 +420,40 @@ function allStylesInSettings(): StylePreset[] {
   ];
 }
 
-/** 在 settings 中双向同步「Vibe.boundStyleId ↔ StylePreset.boundRecipe.vibeIds」（不直接调 saveSettings，由外层统一落盘） */
-export function bindVibeToStyleInSettings(vibeId: string, styleId: string | undefined): void {
+/** 删除首选串后，只从仍存在的显式绑定中重新选取。 */
+export function reassignDeletedVibeStyles(removed: ReadonlySet<string>): void {
+  const s = settings();
+  const remaining = Object.values(s.stylePresets);
+  for (const [id, vibe] of Object.entries(s.vibes)) {
+    if (!vibe.boundStyleId || !removed.has(vibe.boundStyleId)) continue;
+    const next = remaining.find(st => st.boundRecipe?.vibeIds?.includes(id));
+    s.vibes[id] = { ...vibe, boundStyleId: next?.id, updatedAt: new Date().toISOString() };
+  }
+}
+
+/** 单个 ID 追加绑定，编辑器传完整列表。首项用于反向套用。 */
+export function bindVibeToStyleInSettings(vibeId: string, styleId: string | string[] | undefined): void {
   const s = settings();
   const vibe = s.vibes?.[vibeId];
   if (!vibe) return;
 
-  const cleanNext = String(styleId ?? '').trim() || undefined;
-  const prevStyleId = String(vibe.boundStyleId ?? '').trim() || undefined;
+  const previous = new Set(Object.values(s.stylePresets).filter(st => st.boundRecipe?.vibeIds?.includes(vibeId)).map(st => st.id));
+  if (vibe.boundStyleId) previous.add(vibe.boundStyleId);
+  const selected = Array.isArray(styleId) ? styleId : styleId ? [styleId, ...previous] : [];
+  const primary = selected[0];
   const now = new Date().toISOString();
 
   const nextVibe: VibeItem = {
     ...vibe,
-    ...(cleanNext ? { boundStyleId: cleanNext } : { boundStyleId: undefined }),
+    boundStyleId: primary,
     createdAt: vibe.createdAt || vibe.updatedAt || now,
     updatedAt: now,
   };
   if (!nextVibe.boundStyleId) delete nextVibe.boundStyleId;
   s.vibes[vibeId] = nextVibe;
 
-  if (prevStyleId && prevStyleId !== cleanNext) {
+  for (const prevStyleId of previous) {
+    if (selected.includes(prevStyleId)) continue;
     const prevStyle = s.stylePresets?.[prevStyleId];
     if (prevStyle?.boundRecipe?.vibeIds?.includes(vibeId) || prevStyle?.boundRecipe?.vibeParams?.[vibeId]) {
       const remainIds = (prevStyle.boundRecipe.vibeIds ?? []).filter((x) => x !== vibeId);
@@ -456,7 +470,7 @@ export function bindVibeToStyleInSettings(vibeId: string, styleId: string | unde
     }
   }
 
-  if (cleanNext) {
+  for (const cleanNext of new Set(selected)) {
     const baseStyle = s.stylePresets?.[cleanNext] ?? BUILTIN_STYLE_PRESETS.find((b) => b.id === cleanNext);
     if (baseStyle && isNaiCompatibleStyleForVibe(baseStyle)) {
       const curIds = baseStyle.boundRecipe?.vibeIds ?? [];

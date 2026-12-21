@@ -17,6 +17,7 @@ import { useStudioMobile } from './useStudioMobile';
 import { openFloorCatalog } from './FloorCatalogDialog';
 import { detailStack, globalTab, shellActive, type ViewId } from './views';
 import { backCurrent, currentStack, currentTitle, visibleDock, openCurrent, resetCurrent, type CurrentPage } from './current/navigation';
+import { searchHandlesEscape } from './SearchField';
 import './current/current.css';
 import './current/currentDock.css';
 
@@ -176,7 +177,7 @@ export function Panel() {
       setDockWidth(loadWidth(width));
     });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || searchHandlesEscape(e)) return;
       const nested = currentStack.peek().length > 0;
       if (!nested && !compactViewport()) return;
       const dock = dockRef.current;

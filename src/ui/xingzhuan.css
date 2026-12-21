@@ -2041,39 +2041,7 @@
   cursor: pointer;
 }
 
-/* 对齐星港标准 34x19 滑块开关 */
-.stm-xz-switch-track {
-  position: relative;
-  display: inline-block;
-  width: 34px;
-  height: 19px;
-  margin-top: 1px;
-  border-radius: 999px;
-  background: var(--xz-seg);
-  flex-shrink: 0;
-  transition: background 0.16s ease;
-}
-
-.stm-xz-switch-track::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
-  transition: transform 0.16s ease;
-}
-
-.stm-xz-switch-track.is-on {
-  background: var(--xz-fill);
-}
-
-.stm-xz-switch-track.is-on::after {
-  transform: translateX(15px);
-}
+.stm-xz-entry-toggle-hit > .stn-switch { margin-top: 1px; }
 
 .stm-xz-entry-main {
   display: flex;

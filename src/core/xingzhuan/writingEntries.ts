@@ -20,11 +20,39 @@ export type WritingEntryCategory = BuiltinEntryCategory | 'custom';
  */
 export type WritingEntryRole = 'workflow' | 'guardrail';
 
+/**
+ * 条目在消息流中的挂载位置：
+ * - system：拼入顶层 System 提示词（默认）
+ * - tail_system：作为独立 system 消息追加在用户消息末尾
+ * - tail_user：作为独立 user 消息追加在用户消息末尾
+ * - tail_assistant：作为末尾 assistant 预填消息追加（适合预填/思维链引导词条）
+ */
+export type WritingEntryPlacement = 'system' | 'tail_system' | 'tail_user' | 'tail_assistant';
+
+export function normalizeWritingEntryPlacement(raw: unknown): WritingEntryPlacement {
+  if (raw === 'tail_system' || raw === 'tail_user' || raw === 'tail_assistant') return raw;
+  return 'system';
+}
+
+export function formatWritingEntryPlacementLabel(placement?: WritingEntryPlacement): string {
+  switch (placement) {
+    case 'tail_system':
+      return '尾置 System';
+    case 'tail_user':
+      return '尾置 User';
+    case 'tail_assistant':
+      return '末尾 Assistant 预填';
+    default:
+      return '前置 System';
+  }
+}
+
 export interface WritingEntryItem {
   id: string;
   label: string;
   category: WritingEntryCategory;
   role: WritingEntryRole;
+  placement?: WritingEntryPlacement;
   shortDesc: string;
   /** 注入给星仔的完整方法论/规则文本 */
   prompt: string;
@@ -38,6 +66,7 @@ export interface CustomWritingEntry {
   id: string;
   label: string;
   role: WritingEntryRole;
+  placement?: WritingEntryPlacement;
   shortDesc: string;
   prompt: string;
   updatedAt: string;
@@ -47,6 +76,7 @@ export interface ImportedEntryCandidate {
   key: string;
   label: string;
   role: WritingEntryRole;
+  placement: WritingEntryPlacement;
   shortDesc: string;
   prompt: string;
   tokens: number;
@@ -410,24 +440,36 @@ export function migrateLegacyCraftTipsToEntryIds(legacyTips?: readonly string[])
 export function getAllWritingEntries(
   customEntries: readonly CustomWritingEntry[] = [],
 ): WritingEntryItem[] {
-  const customs: WritingEntryItem[] = customEntries.map((c) => ({
-    id: c.id,
-    label: c.label,
-    category: 'custom',
-    role: c.role,
-    shortDesc: c.shortDesc || (c.role === 'workflow' ? '自定义专项工序（开启时接管工序）' : '自定义叠加规则/资料'),
-    prompt: c.prompt,
-  }));
+  const customs: WritingEntryItem[] = customEntries.map((c) => {
+    const placement = normalizeWritingEntryPlacement(c.placement);
+    return {
+      id: c.id,
+      label: c.label,
+      category: 'custom',
+      role: c.role,
+      placement,
+      shortDesc:
+        c.shortDesc ||
+        (placement !== 'system'
+          ? `${formatWritingEntryPlacementLabel(placement)}条目`
+          : c.role === 'workflow'
+            ? '自定义专项工序（开启时接管工序）'
+            : '自定义叠加规则/资料'),
+      prompt: c.prompt,
+    };
+  });
   return [...BUILTIN_WRITING_ENTRIES, ...customs];
 }
 
 export interface ResolvedWritingEntriesState {
   /** 当前启用的全部条目 */
   enabledEntries: WritingEntryItem[];
-  /** 当前启用的专项工序条目（非空时接管工序，为空时走智能兜底） */
+  /** 当前启用的前置专项工序条目（非空时接管工序，为空时走智能兜底） */
   activeWorkflowEntries: WritingEntryItem[];
-  /** 当前启用的叠加护栏/资料条目 */
+  /** 当前启用的前置叠加护栏/资料条目 */
   activeGuardrailEntries: WritingEntryItem[];
+  /** 当前启用的尾置 / Assistant 预填条目（按顺序追加在消息流末尾） */
+  activeTailEntries: WritingEntryItem[];
   /** 是否处于「手动工序接管」状态 */
   isManualWorkflowActive: boolean;
   /** 已启用条目的预估总 Token */
@@ -441,17 +483,40 @@ export function resolveActiveWritingEntries(
   const enabledSet = new Set(enabledIds);
   const all = getAllWritingEntries(customEntries);
   const enabledEntries = all.filter((e) => enabledSet.has(e.id));
-  const activeWorkflowEntries = enabledEntries.filter((e) => e.role === 'workflow');
-  const activeGuardrailEntries = enabledEntries.filter((e) => e.role === 'guardrail');
+  const systemEntries = enabledEntries.filter(
+    (e) => normalizeWritingEntryPlacement(e.placement) === 'system',
+  );
+  const activeTailEntries = enabledEntries.filter(
+    (e) => normalizeWritingEntryPlacement(e.placement) !== 'system',
+  );
+  const activeWorkflowEntries = systemEntries.filter((e) => e.role === 'workflow');
+  const activeGuardrailEntries = systemEntries.filter((e) => e.role === 'guardrail');
   const totalTokens = enabledEntries.reduce((acc, item) => acc + estimateTokens(item.prompt), 0);
 
   return {
     enabledEntries,
     activeWorkflowEntries,
     activeGuardrailEntries,
+    activeTailEntries,
     isManualWorkflowActive: activeWorkflowEntries.length > 0,
     totalTokens,
   };
+}
+
+/**
+ * 将已启用的尾置 / Assistant 预填条目转换为按顺序追加在消息流末尾的消息数组。
+ */
+export function buildActiveTailEntryMessages(
+  state: ResolvedWritingEntriesState,
+): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
+  return state.activeTailEntries
+    .filter((e) => e.prompt.trim().length > 0)
+    .map((e) => {
+      const p = normalizeWritingEntryPlacement(e.placement);
+      const role: 'system' | 'user' | 'assistant' =
+        p === 'tail_assistant' ? 'assistant' : p === 'tail_user' ? 'user' : 'system';
+      return { role, content: e.prompt.trim() };
+    });
 }
 
 /**
@@ -489,11 +554,7 @@ export function formatManualWorkflowsPrompt(
 
 const EMOJI_STRIP_RE = /[\p{Extended_Pictographic}\uFE0F\u200D]+/gu;
 
-const SYSTEM_PLACEHOLDER_IDS = new Set([
-  'main',
-  'nsfw',
-  'jailbreak',
-  'enhanceDefinitions',
+const PURE_MARKER_PLACEHOLDER_IDS = new Set([
   'worldInfoBefore',
   'worldInfoAfter',
   'charDescription',
@@ -502,6 +563,13 @@ const SYSTEM_PLACEHOLDER_IDS = new Set([
   'personaDescription',
   'dialogueExamples',
   'chatHistory',
+]);
+
+const FRAMEWORK_OR_GUARDRAIL_IDS = new Set([
+  'main',
+  'nsfw',
+  'jailbreak',
+  'enhanceDefinitions',
 ]);
 
 export function stripEmojiForEntry(input: string): string {
@@ -523,8 +591,19 @@ export function cleanPresetPromptText(raw: string): string {
   return s.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-function inferImportedEntryRole(label: string, content: string): WritingEntryRole {
-  if (/禁词|原则|绝对零度|白描|去味|去八股|抗人机|抗黑深残|抗权力|护栏|文风约束/i.test(label)) {
+function inferImportedEntryRole(
+  label: string,
+  content: string,
+  identifier?: string,
+  placement: WritingEntryPlacement = 'system',
+): WritingEntryRole {
+  if (placement !== 'system') return 'guardrail';
+  if (identifier && FRAMEWORK_OR_GUARDRAIL_IDS.has(identifier)) return 'guardrail';
+  if (
+    /禁词|原则|绝对零度|白描|去味|去八股|抗人机|抗黑深残|抗权力|护栏|文风约束|破限|防标记|思考|思维链|预填|prefill|前置|尾置|底层|协议|身份声明/i.test(
+      label,
+    )
+  ) {
     return 'guardrail';
   }
   if (content.length < 700 && /禁止|严禁|劣等创作|优化方式|<rule\b/i.test(content)) {
@@ -533,14 +612,50 @@ function inferImportedEntryRole(label: string, content: string): WritingEntryRol
   return 'workflow';
 }
 
-function isDividerOrBoilerplateEntry(label: string, cleanedContent: string, identifier?: string): boolean {
-  if (identifier && SYSTEM_PLACEHOLDER_IDS.has(identifier)) return true;
-  if (cleanedContent.length < 36) return true;
-  if (/^\[.*(?:开始|结束)\]$|^【\/?.*】$/.test(label.trim())) return true;
-  if (/防429|防标记|破限|思考开始|思考结束|吃掉了原生思维链|变量初始化|使用说明|作者声明|SPreset配置/i.test(label)) {
+function isDividerOrBoilerplateEntry(
+  label: string,
+  cleanedContent: string,
+  identifier?: string,
+  isMarker?: boolean,
+): boolean {
+  if (isMarker === true) return true;
+  if (identifier && PURE_MARKER_PLACEHOLDER_IDS.has(identifier)) return true;
+  if (cleanedContent.length < 8) return true;
+  if (cleanedContent.length < 36 && /^\[.*(?:开始|结束)\]$|^【\/?.*】$/.test(label.trim())) return true;
+  if (/防429|吃掉了原生思维链|变量初始化|使用说明|作者声明|SPreset配置/i.test(label)) {
     return true;
   }
   return false;
+}
+
+function resolvePresetOrderPlacementMap(parsed: Record<string, unknown>): {
+  afterHistoryIds: Set<string>;
+  orderIndexById: Map<string, number>;
+} {
+  const afterHistoryIds = new Set<string>();
+  const orderIndexById = new Map<string, number>();
+  const rawOrderGroups = Array.isArray(parsed.prompt_order) ? parsed.prompt_order : [];
+  const targetGroup =
+    (rawOrderGroups.find(
+      (g) => g && typeof g === 'object' && Number((g as Record<string, unknown>).character_id) === 100001,
+    ) as Record<string, unknown> | undefined) ??
+    (rawOrderGroups[0] as Record<string, unknown> | undefined);
+  const orderList = Array.isArray(targetGroup?.order) ? targetGroup!.order : [];
+  let hitChatHistory = false;
+  orderList.forEach((entry, idx) => {
+    if (!entry || typeof entry !== 'object') return;
+    const id = String((entry as Record<string, unknown>).identifier ?? '').trim();
+    if (!id) return;
+    orderIndexById.set(id, idx);
+    if (id === 'chatHistory') {
+      hitChatHistory = true;
+      return;
+    }
+    if (hitChatHistory) {
+      afterHistoryIds.add(id);
+    }
+  });
+  return { afterHistoryIds, orderIndexById };
 }
 
 /**
@@ -554,27 +669,50 @@ export function extractImportableEntriesFromJson(rawJsonText: string): ImportedE
 
   const out: ImportedEntryCandidate[] = [];
 
-  // 1. 酒馆聊天完成预设格式（prompts: Array<{ identifier, name, content }>）
+  // 1. 酒馆聊天完成预设格式（prompts: Array<{ identifier, name, role, content, marker }>）
   if (Array.isArray(parsed.prompts)) {
-    parsed.prompts.forEach((item, idx) => {
+    const { afterHistoryIds, orderIndexById } = resolvePresetOrderPlacementMap(parsed);
+    const indexedItems = parsed.prompts.map((item, idx) => ({ item, idx }));
+    if (orderIndexById.size > 0) {
+      indexedItems.sort((a, b) => {
+        const idA = a.item && typeof a.item === 'object' ? String((a.item as Record<string, unknown>).identifier ?? '') : '';
+        const idB = b.item && typeof b.item === 'object' ? String((b.item as Record<string, unknown>).identifier ?? '') : '';
+        const ordA = orderIndexById.get(idA) ?? 100_000 + a.idx;
+        const ordB = orderIndexById.get(idB) ?? 100_000 + b.idx;
+        return ordA - ordB;
+      });
+    }
+
+    indexedItems.forEach(({ item, idx }) => {
       if (!item || typeof item !== 'object') return;
       const rec = item as Record<string, unknown>;
-      const rawName = String(rec.name ?? '').trim();
       const id = typeof rec.identifier === 'string' ? rec.identifier : '';
+      const rawName = String(rec.name ?? id ?? '').trim();
       const cleanedLabel = stripEmojiForEntry(rawName).replace(/^[\s·\-_]+/, '').trim();
       const cleanedBody = cleanPresetPromptText(String(rec.content ?? ''));
-      if (!cleanedLabel || isDividerOrBoilerplateEntry(cleanedLabel, cleanedBody, id)) return;
-      const role = inferImportedEntryRole(cleanedLabel, cleanedBody);
+      if (!cleanedLabel || isDividerOrBoilerplateEntry(cleanedLabel, cleanedBody, id, Boolean(rec.marker))) return;
+
+      const rawRole = String(rec.role ?? 'system').trim().toLowerCase();
+      const isAfterHistory = Boolean(id && afterHistoryIds.has(id)) || rawRole === 'assistant';
+      const placement: WritingEntryPlacement = isAfterHistory
+        ? rawRole === 'assistant'
+          ? 'tail_assistant'
+          : rawRole === 'user'
+            ? 'tail_user'
+            : 'tail_system'
+        : 'system';
+      const role = inferImportedEntryRole(cleanedLabel, cleanedBody, id, placement);
       const firstLine =
         cleanedBody
           .split('\n')
           .map((l) => l.replace(/^[#>\-*<\s]+/, '').trim())
-          .find((l) => l.length >= 6 && !l.startsWith('<') && !l.endsWith('>')) ?? '';
+          .find((l) => l.length >= 4 && !l.startsWith('<') && !l.endsWith('>')) ?? '';
       out.push({
         key: `preset_${idx}_${id || cleanedLabel}`,
         label: cleanedLabel.slice(0, 36),
         role,
-        shortDesc: (firstLine || '从酒馆写卡预设导入的条目').slice(0, 64),
+        placement,
+        shortDesc: (firstLine || `${formatWritingEntryPlacementLabel(placement)}预设词条`).slice(0, 64),
         prompt: cleanedBody,
         tokens: estimateTokens(cleanedBody),
         sourceKind: 'preset',
@@ -612,6 +750,7 @@ export function extractImportableEntriesFromJson(rawJsonText: string): ImportedE
         key: `wb_${idx}_${cleanedLabel}`,
         label: cleanedLabel.slice(0, 36),
         role,
+        placement: 'system',
         shortDesc: (firstLine || '从世界书导入的写卡参考条目').slice(0, 64),
         prompt: cleanedBody,
         tokens: estimateTokens(cleanedBody),

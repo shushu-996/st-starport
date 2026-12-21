@@ -72,8 +72,8 @@ html[data-stn-template=paper] body.stn-shell:is(.stn-compact,.stn-paper-desktop)
     border:1px dashed var(--page-dash);border-radius:10px
   }
   & .stm-xz-step-num{color:var(--page-accent);font-size:.9em}
-  & .stm-xz-switch-track:not(.is-on){background:none;box-shadow:inset 0 0 0 1px var(--page-accent)}
-  & .stm-xz-switch-track:not(.is-on)::after{background:var(--page-accent);box-shadow:none}
+  & .stm-xz-entry-toggle-hit[aria-checked=false] > .stn-switch > span{background:none;box-shadow:inset 0 0 0 1px var(--page-accent)}
+  & .stm-xz-entry-toggle-hit[aria-checked=false] > .stn-switch > span::before{background:var(--page-accent);box-shadow:none}
   & .stm-xz-entry-toggle-hit{align-items:flex-start}
   & .stm-xz-entry-tab{flex:1 1 auto;gap:4px}
   & .stm-xz-entries-tabs{flex-wrap:wrap}

@@ -1,6 +1,6 @@
 import { watchCompactViewport } from '../../core/paperViewport';
 import { CardMessageCount, useCardRanking, type RankCell } from './CardChatStats';
-import { SearchField } from '../SearchField';
+import { SearchBox, SearchField, searchHandlesEscape } from '../SearchField';
 import { createPortal, memo } from 'preact/compat';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cardAddedAt, orderCardRows, type CardTableSort as Sort } from '../../core/cardTableOrder';
@@ -408,7 +408,7 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
   useEffect(() => {
     if (!popup) return;
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing) return;
+      if (e.key !== 'Escape' || e.isComposing || searchHandlesEscape(e)) return;
       e.preventDefault();
       e.stopPropagation();
       setPopup(null);
@@ -475,7 +475,7 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
               <button type="button" class="stn-ct-trigger" onClick={() => openNativeDrawerFromSheet('characters')}>原生 ↗</button>
             </div>
             <div class="stn-ct-mobile-toolbar">
-              <SearchBox label="搜索角色" value={q} onInput={search} />
+              <SearchBox className="stn-ct-quick-search" ariaLabel="搜索角色" placeholder="搜索角色…" value={q} onSearch={search} />
               {toggle}
               <button data-stn-part="filter" type="button" class="stn-ct-trigger stn-ct-sort-trigger" aria-expanded={popup === 'sort'} onClick={() => setPopup(popup === 'sort' ? null : 'sort')}>
                 <i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true" /> {SHORT_SORT[sort]} <i class="fa-solid fa-angle-down" aria-hidden="true" />
@@ -558,15 +558,6 @@ function CardsTableBody({ rows, folderInfo, defaults, q, setQ, selectedFolder, s
 
 const SHORT_SORT: Record<Sort, string> = { custom: '专用在前', recent: '最近聊过', most: '聊得最多', newest: '最新添加', oldest: '最早添加', name: '按名称' };
 
-function SearchBox({ label, value, onInput, placeholder, icon = true }: {
-  label: string; value: string; onInput: (value: string) => void; placeholder?: string; icon?: boolean;
-}) {
-  return <label data-stn-part="search-box" class="stn-ct-quick-search">
-    {icon && <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />}
-    <SearchField type="search" aria-label={label} placeholder={placeholder ?? `${label}…`} value={value} onSearch={onInput} />
-  </label>;
-}
-
 function FolderPicker({ info, selected, onPick, onManage }: { info: FolderInfo; selected: FolderFilter; onPick: (value: FolderFilter) => void; onManage: () => void }) {
   const [query, setQuery] = useState('');
   const key = searchKey(query);
@@ -576,7 +567,7 @@ function FolderPicker({ info, selected, onPick, onManage }: { info: FolderInfo; 
     ...info.folders.map((f) => ({ name: f.name, value: f.name, count: f.count })),
   ].filter((f) => searchKey(f.name).includes(key));
   return <div data-stn-part="menu" class="stn-ct-pop stn-ct-folder-pop">
-    <SearchBox label="搜索分类" value={query} onInput={setQuery} />
+    <SearchBox className="stn-ct-quick-search" ariaLabel="搜索分类" placeholder="搜索分类…" value={query} onSearch={setQuery} />
     <div class="stn-ct-pop-list">
       {options.map((f) => <button type="button" key={JSON.stringify(f.value)} data-stn-part="option" class="stn-ct-option" aria-pressed={f.value === selected} onClick={() => onPick(f.value)}>
         <span>{f.name}</span><small>{f.count}</small>
@@ -759,7 +750,7 @@ function CardsDrawer({ row: r, defaults, onClose }: { row?: Row; defaults: Retur
     if (field) back.current?.focus({ preventScroll: true });
     else returnButton.current?.focus({ preventScroll: true });
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.defaultPrevented || searchHandlesEscape(e)) return;
       e.preventDefault();
       e.stopPropagation();
       if (field) setField(null);
@@ -929,8 +920,9 @@ function ConfigPicker({ row, field, source, busy, back, onBack, onClose, onPick,
       <button type="button" class="stn-ct-link" onClick={() => { onClose(); setGlobalTab('models'); }}>去「模型与API」换站点 ›</button>
     </div>}
     <div class="stn-ct-picker-search">
-      <SearchBox label={`搜索${pickerLabel(field)}`} value={q} icon={false} placeholder={field === 'persona' ? '搜索名称、备注或简介…' : undefined}
-        onInput={(value) => { setQ(value); setLimit(PICKER_PAGE); }} />
+      <SearchBox className="stn-ct-quick-search" ariaLabel={`搜索${pickerLabel(field)}`} value={q} icon={false}
+        placeholder={field === 'persona' ? '搜索名称、备注或简介…' : `搜索${pickerLabel(field)}…`}
+        onSearch={(value) => { setQ(value); setLimit(PICKER_PAGE); }} />
     </div>
     <div ref={list} class="stn-ct-drawer-body">
       {filtered.slice(0, limit).map(({ option }) => <button type="button" key={option.key}

@@ -4786,7 +4786,7 @@ export function buildStarMemInjectionPrompts(
             `- ${k.holder} [${k.certainty}]：${clipFieldIfNeeded(k.fact, q.maxFieldChars)}${!q.compactFields && k.source ? `（途径：${k.source}）` : ''}`,
         );
         bodySections.push(
-          `<信息知情边界>\n规则：各角色仅知晓本人名下或公开常识事项，严禁让未获知角色开天眼读心。\n${knLines.join('\n')}\n</信息知情边界>`,
+          `<信息知情边界>\n规则：各角色仅知晓本人名下或公开常识事项，严禁让未获知角色开天眼读心。镜头外的事实仅供校验，不以旁白交代或强调谁不知情。\n${knLines.join('\n')}\n</信息知情边界>`,
         );
       }
     }
@@ -5046,7 +5046,7 @@ export function buildStarMemInjectionPrompts(
             `- ${k.holder} [${k.certainty}]：${clipFieldIfNeeded(k.fact, rq.maxFieldChars)}${!rq.compactFields && k.source ? `（途径：${k.source}）` : ''}`,
         );
         bodySections.push(
-          `<信息知情边界·本轮补充>\n规则：各角色仅知晓本人名下或公开常识事项，严禁让未获知角色开天眼读心。\n${knLines.join('\n')}\n</信息知情边界·本轮补充>`,
+          `<信息知情边界·本轮补充>\n规则：各角色仅知晓本人名下或公开常识事项，严禁让未获知角色开天眼读心。镜头外的事实仅供校验，不以旁白交代或强调谁不知情。\n${knLines.join('\n')}\n</信息知情边界·本轮补充>`,
         );
       }
     }
@@ -7465,6 +7465,7 @@ export function convertLegacyMemorySourcesToStarMem(
   const chatList = Array.isArray(sources.chatMessages) ? sources.chatMessages : [];
   let bbsHit = false;
   let bbsMaxFloor = 0;
+  const leafFloors = new Map<string, number>();
 
   // 1) 离线扫 chat[i].extra.bbs_leaf 提取逐楼叶子摘要
   for (let i = 0; i < chatList.length; i++) {
@@ -7473,17 +7474,18 @@ export function convertLegacyMemorySourcesToStarMem(
     if (!extra || extra.bbs_omit) continue;
     const leaf = asObj(extra.bbs_leaf);
     const leafText = String(leaf?.text ?? '').trim();
-    if (!leafText) continue;
+    if (!leafText || (leaf?.swipe ?? 0) !== (msg?.swipe_id ?? 0)) continue;
+    if (typeof leaf?.id === 'string') leafFloors.set(leaf.id, i);
     bbsHit = true;
     bbsMaxFloor = Math.max(bbsMaxFloor, i);
     if (!archive.timeline.some((t) => t.floor === i)) {
       archive.timeline.push({
         id: `tl_bbs_${i}`,
         floor: i,
-        time: String(leaf?.timeLabel ?? leaf?.timeEnd ?? '').trim(),
+        time: String(leaf?.timeEnd || leaf?.timeStart || leaf?.timeLabel || '').trim(),
         location: '',
         present: [],
-        summary: leafText.slice(0, 140),
+        summary: leafText,
         cause: '',
         effect: '',
       });
@@ -7493,23 +7495,50 @@ export function convertLegacyMemorySourcesToStarMem(
 
   // 2) chat_metadata.baibai_book.summaries 压缩节点 -> 长期章节卷宗
   const bbsSummaries = Array.isArray(bbsMeta?.summaries) ? bbsMeta!.summaries : [];
+  const nodes = new Map<string, Record<string, unknown>>();
+  for (const raw of bbsSummaries) {
+    const node = asObj(raw);
+    if (typeof node?.id === 'string') nodes.set(node.id, node);
+  }
   for (const rawSum of bbsSummaries) {
     const sm = asObj(rawSum);
     const text = String(sm?.text ?? '').trim();
     const level = Number(sm?.level ?? 0);
-    if (!text || level < 1) continue;
+    if (!sm || !text || level < 1) continue;
+    const floors: number[] = [];
+    const seen = new Set<unknown>();
+    const pending = [sm];
+    let incomplete = false;
+    while (pending.length) {
+      const node = pending.pop()!;
+      if (seen.has(node)) continue;
+      seen.add(node);
+      for (const f of [node.importedFloorStart, node.importedFloorEnd]) {
+        if (typeof f === 'number' && Number.isInteger(f) && f >= 0) floors.push(f);
+      }
+      if (node.imported || !Array.isArray(node.childIds)) continue;
+      for (const id of node.childIds) {
+        const child = nodes.get(id);
+        const floor = leafFloors.get(id);
+        if (child) pending.push(child);
+        else if (floor !== undefined) floors.push(floor);
+        else incomplete = true;
+      }
+    }
+    if (incomplete || !floors.length) continue;
     bbsHit = true;
-    const fStart = Math.max(0, Number(sm?.importedFloorStart ?? 1) || 1);
-    const fEnd = Math.max(fStart, Number(sm?.importedFloorEnd ?? (bbsMaxFloor || fStart)) || fStart);
+    const fStart = Math.min(...floors);
+    const fEnd = Math.max(...floors);
     bbsMaxFloor = Math.max(bbsMaxFloor, fEnd);
-    const title = String(sm?.timeLabel || `柏宝书归档卷 L${level}`).slice(0, 20);
+    const timeSpan = [...new Set([sm.timeStart, sm.timeEnd].filter(Boolean))].join(' 至 ') || String(sm.timeLabel ?? '').trim();
+    const title = (timeSpan || `柏宝书归档卷 L${level}`).slice(0, 20);
     if (!archive.chapters.some((c) => c.summary === text)) {
       archive.chapters.push({
         id: `ch_bbs_${archive.chapters.length}`,
         fromFloor: fStart,
         toFloor: fEnd,
         title,
-        timeSpan: String(sm?.timeLabel ?? '').trim(),
+        timeSpan,
         summary: text,
       });
       res.chaptersAdded++;

@@ -90,6 +90,7 @@ function InstallPluginModal({ onClose }: { onClose: () => void }) {
   return (
     <RspModal
       title="安装新扩展"
+      busy={busy}
       onClose={onClose}
       footer={
         <div class="stm-rsp-ed-foot" style={{ justifyContent: 'flex-end' }}>

@@ -506,7 +506,7 @@ function installTauriTavernBackBridge(): void {
     if (importOpen()) { closeImport(); return true; }
     if (document.querySelector('.stm-plugin-header')) {
       if (document.querySelector('dialog[open]:not(.ugd-main)')) return typeof prev === 'function' ? Boolean(prev()) : false;
-      const close = Array.from(document.querySelectorAll<HTMLElement>('.stm-rsp-backdrop .stm-rsp-close')).at(-1);
+      const close = Array.from(document.querySelectorAll<HTMLElement>('.stm-rsp-modal-head > .stn-titlebar-x')).at(-1);
       if (close) { close.click(); return true; }
     }
     if (compass.peek().enabled && dismissCompass()) return true;

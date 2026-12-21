@@ -1,4 +1,4 @@
-import { SearchField } from '../SearchField';
+import { SearchBox } from '../SearchField';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DrawSheet } from './DrawSheet';
 import { drawFloorExcerpt, drawFloors, searchDrawFloors } from './drawFloors';
@@ -55,13 +55,8 @@ function FloorList({ chat, extraTags, picked, latest, onPick }: Props) {
     if (e.key === 'ArrowUp' && index === 0) e.currentTarget.querySelector('input')?.focus();
     else options[index < 0 && e.key === 'ArrowUp' ? options.length - 1 : index + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
   }}>
-    <div data-stn-part="search-box" class="stm-current-search">
-      <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-      <SearchField type="search" value={query} placeholder="搜索楼层号、名字或正文" aria-label="搜索配图楼层"
-        onSearch={setQuery} />
-      {query && <button data-stn-part="icon" type="button" aria-label="清空搜索" class="stm-current-icon"
-        onClick={() => setQuery('')}><i class="fa-solid fa-xmark" /></button>}
-    </div>
+    <SearchBox className="stm-current-search" value={query} placeholder="搜索楼层号、名字或正文"
+      ariaLabel="搜索配图楼层" onSearch={setQuery} />
     <div class="stm-current-sheet-body" ref={list}>
       {showLatest && <button type="button" data-stn-part="option" class="stm-draw-option" aria-pressed={picked === -1} onClick={() => onPick(-1)}>
         <span>跟随最新楼 <small>当前 #{latest}</small></span>

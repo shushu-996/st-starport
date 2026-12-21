@@ -1,7 +1,6 @@
-import { useCardOverlay } from './pages/CardLocalNav';
+import { CardDialog } from './CardDialog';
+import { TitleBar } from './TitleBar';
 import type { ComponentChildren } from 'preact';
-import { createPortal } from 'preact/compat';
-import { useLayoutEffect, useRef } from 'preact/hooks';
 import './illustMobileSheet.css';
 
 /** 手机星绘用独立底抽屉。原生 top layer 避开三栏的遮挡；嵌套面板只关闭最上层。 */
@@ -15,34 +14,14 @@ export function IllustMobileSheet({ title, children, footer, actions, full, busy
   className?: string;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const { host, backdrop } = useCardOverlay(onClose, busy);
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    if (host) dialog?.show();
-    else dialog?.showModal();
-    return () => dialog?.close();
-  }, [host]);
-  const node = (
-    <dialog data-stn-part="drawer" data-stn-frame={full ? 'viewport' : undefined} ref={ref} class={`stn-scope sp-im-sheet ${full ? 'is-full' : ''} ${className}`} aria-label={title}
-      onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation(); }}
-      onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
-      onClick={e => {
-        if (busy || e.target !== e.currentTarget) return;
-        const box = e.currentTarget.getBoundingClientRect();
-        if (e.clientY < box.top || e.clientY > box.bottom || e.clientX < box.left || e.clientX > box.right) onClose();
-      }}>
-      <header class="sp-im-hd">
-        <strong>{title}</strong>
-        {actions}
-        <button data-stn-part="icon" class="sp-im-btn icon" type="button" aria-label="关闭" disabled={busy} onClick={onClose}>✕</button>
-      </header>
+  return (
+    <CardDialog drawer viewport={full} className={`sp-im-sheet ${full ? 'is-full' : ''} ${className}`}
+      title={title} busy={busy} onClose={onClose}>
+      <TitleBar dialog class="sp-im-hd" title={title} disabled={busy} onClose={onClose}>{actions}</TitleBar>
       <div class="sp-im-body">{children}</div>
-      {footer && <footer class="sp-im-ft">{footer}</footer>}
-    </dialog>
+      {footer && <footer class="sp-im-ft stn-dialog-actions">{footer}</footer>}
+    </CardDialog>
   );
-  return createPortal(host ? <div data-stn-part="overlay" ref={backdrop} class="stm-card-local-overlay"
-    onClick={e => { if (!busy && e.currentTarget === e.target) onClose(); }}>{node}</div> : node, host ?? document.body);
 }
 
 /** 在原生抽屉上方确认，避免宿主用非 top-layer 弹窗时删除确认落到遮罩下。 */

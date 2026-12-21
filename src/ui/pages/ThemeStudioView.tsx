@@ -8,7 +8,7 @@ import { paperProfile } from '../../look/paperLayout';
 import { isSeries, series, type Series } from '../../core/portraitSeries';
 import { PortraitPicker } from './PortraitPicker';
 import { activeAvatarMode, avatarForTheme, DEFAULT_BIG_AVATAR, normalizeBigAvatarConfig, type BigAvatarConfig } from '../../core/themeCssScan';
-import { CheckRow, SegmentChoices } from '../common';
+import { CheckRow, SegmentChoices, TextField } from '../common';
 import { SearchField } from '../SearchField';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
@@ -519,13 +519,9 @@ function BodyLayout() {
     <AppearanceFold id="layout" title="正文位置" hint="调整整块正文在消息中的位置。满屏会用足可用宽度，保留主题外框。"
       actions={<button type="button" class="stm-ghost-pill" disabled={!insets} onClick={reset}>跟随主题</button>}>
       <div class="stm-body-layout">
-        <div class="stm-rsp-scope-seg stm-body-options" data-stn-part="segments" role="group" aria-label="正文位置">
-          {bodyPresets.map(p => {
-            const active = insets?.left === p.left && insets.right === p.right;
-            return <button key={p.label} type="button" class={active ? 'on' : ''} aria-pressed={active}
-              onClick={() => updateStudioTypo({bodyLeft:p.left, bodyRight:p.right})}>{p.label}</button>;
-          })}
-        </div>
+        <SegmentChoices label="正文位置" options={bodyPresets.map((p, i) => [i, p.label] as const)}
+          value={bodyPresets.findIndex(p => insets?.left === p.left && insets.right === p.right)}
+          onSelect={i => updateStudioTypo({bodyLeft:bodyPresets[i].left, bodyRight:bodyPresets[i].right})}/>
         <div class="stm-body-sample" aria-hidden="true">
           <div style={{marginLeft:left+'%',marginRight:right+'%',textAlign:align ?? 'left'}}>
             <i/><i/><i/>
@@ -741,19 +737,10 @@ export function FontsTypoPanel() {
           {addingWeb && (
             <div data-stn-part="subsection" class="stm-studio-editor-box stm-font-web">
               <div class="stm-font-fields">
-                <label class="stn-field">
-                  <span class="stn-field-label">显示名称</span>
-                  <input class="text_pole" type="text" placeholder="霞鹜文楷" value={webName} onInput={(e) => setWebName((e.currentTarget as HTMLInputElement).value)} />
-                </label>
-                <label class="stn-field">
-                  <span class="stn-field-label">字体族名（CSS 链接需填写）</span>
-                  <input class="text_pole" type="text" placeholder="LXGW WenKai" value={webFam} onInput={(e) => setWebFam((e.currentTarget as HTMLInputElement).value)} />
-                </label>
+                <TextField label="显示名称" placeholder="霞鹜文楷" value={webName} onInput={setWebName} />
+                <TextField label="字体族名（CSS 链接需填写）" placeholder="LXGW WenKai" value={webFam} onInput={setWebFam} />
               </div>
-              <label class="stn-field">
-                <span class="stn-field-label">字体文件或 CSS 地址</span>
-                <input class="text_pole" type="url" placeholder="https://.../result.css 或 .woff2" value={webUrl} onInput={(e) => setWebUrl((e.currentTarget as HTMLInputElement).value)} />
-              </label>
+              <TextField label="字体文件或 CSS 地址" type="url" placeholder="https://.../result.css 或 .woff2" value={webUrl} onInput={setWebUrl} />
               <div class="stm-font-pair">
                 <button type="button" class="stm-ghost-pill" onClick={() => setAddingWeb(false)}>取消</button>
                 <button data-stn-intent="add"

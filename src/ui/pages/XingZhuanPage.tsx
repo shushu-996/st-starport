@@ -10,6 +10,7 @@
  */
 
 import { MvuWorkbench } from './XingZhuanMvu';
+import { SwitchRow } from '../common';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { WRITER_ASSISTANT_NAME, WRITER_NAME } from '../../core/name';
 import { estimateTokens, matchSearch } from '../../core/text';
@@ -37,12 +38,15 @@ import {
 } from '../../core/xingzhuan/conversation';
 import {
   extractImportableEntriesFromJson,
+  formatWritingEntryPlacementLabel,
   getAllWritingEntries,
+  normalizeWritingEntryPlacement,
   resolveActiveWritingEntries,
   WRITING_ENTRY_CATEGORY_META,
   type CustomWritingEntry,
   type ImportedEntryCandidate,
   type WritingEntryCategory,
+  type WritingEntryPlacement,
   type WritingEntryRole,
 } from '../../core/xingzhuan/writingEntries';
 import { confirmText, currentCharacter, toast } from '../../st/st';
@@ -54,6 +58,7 @@ import {
   acceptMessageProposalItem,
   addWriterChatAttachments,
   applyChatAttachmentAsCover,
+  applyWriterTransportPreset,
   cancelActiveCopilotRun,
   clearActiveWorkflowWritingEntries,
   clearActiveXingZaiThread,
@@ -64,15 +69,21 @@ import {
   deleteDraftById,
   deleteXingZaiMessage,
   deliverFromXingZaiDiscussion,
+  detectWriterTransportPresetTier,
   discardMessageProposalItem,
   ensureXingZhuanInitialized,
   estimatePermanentCardTokens,
   executeWritebackToTavern,
+  exportWriterTransportAsJsonText,
   getChatAttachmentPreviewUrl,
+  getLoadedStChatPresetName,
   getXingZhuanPrefs,
   importCustomWritingEntries,
   importExternalFileToWriter,
+  importWriterTransportFromJsonText,
+  inspectWriterExternalJailbreakSources,
   isDraftDirtyFromBaseline,
+  listStChatPresetNames,
   listWriterChannelOptions,
   loadDraftById,
   openTavernCardInWriter,
@@ -82,6 +93,9 @@ import {
   resendEditedUserMessage,
   runXingZhuanTrialTurn,
   sendXingZaiTurn,
+  syncWriterJailbreakFromBaiBai,
+  syncWriterTransportFromChatu8,
+  syncWriterTransportFromIllust,
   toggleXingZhuanWritingEntry,
   updateXingZhuanPrefs,
   upsertCustomWritingEntry,
@@ -111,7 +125,13 @@ import {
   xzTrialResult,
   xzWorkspaceView,
   xzWritebackBusy,
+  type DirectorTailRole,
+  type DirectorToolChoiceMode,
+  type DirectorToolContextMode,
+  type DirectorTransportPresetTier,
   type WritebackPreflightResult,
+  type WriterPresetMode,
+  type XingZhuanWriterPrefs,
 } from '../../tools/xingzhuan/engine';
 import { exportDraftAsJson, exportDraftAsPng } from '../../tools/xingzhuan/exportCard';
 import { MoreMenu, type MoreItem } from '../Menu';
@@ -884,6 +904,7 @@ function WritingEntriesDrawer({
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customLabel, setCustomLabel] = useState('');
   const [customRole, setCustomRole] = useState<WritingEntryRole>('workflow');
+  const [customPlacement, setCustomPlacement] = useState<WritingEntryPlacement>('system');
   const [customDesc, setCustomDesc] = useState('');
   const [customPrompt, setCustomPrompt] = useState('');
 
@@ -910,6 +931,7 @@ function WritingEntriesDrawer({
     setEditingCustomId(null);
     setCustomLabel('');
     setCustomRole('workflow');
+    setCustomPlacement('system');
     setCustomDesc('');
     setCustomPrompt('');
     setShowCustomForm(true);
@@ -919,6 +941,7 @@ function WritingEntriesDrawer({
     setEditingCustomId(item.id);
     setCustomLabel(item.label);
     setCustomRole(item.role);
+    setCustomPlacement(normalizeWritingEntryPlacement(item.placement));
     setCustomDesc(item.shortDesc);
     setCustomPrompt(item.prompt);
     setShowCustomForm(true);
@@ -930,6 +953,7 @@ function WritingEntriesDrawer({
         ...(editingCustomId ? { id: editingCustomId } : {}),
         label: customLabel,
         role: customRole,
+        placement: customPlacement,
         shortDesc: customDesc,
         prompt: customPrompt,
       },
@@ -981,8 +1005,8 @@ function WritingEntriesDrawer({
           </span>
           <span class="stm-xz-hint">
             {resolved.isManualWorkflowActive
-              ? `已开 ${resolved.activeWorkflowEntries.length} 项工序 + ${resolved.activeGuardrailEntries.length} 项护栏 · 约 ${resolved.totalTokens} Token`
-              : `工序随聊天话题自动挂载 + 已叠加 ${resolved.activeGuardrailEntries.length} 项文风护栏 · 约 ${resolved.totalTokens} Token`}
+              ? `已开 ${resolved.activeWorkflowEntries.length} 项工序 + ${resolved.activeGuardrailEntries.length} 项护栏${resolved.activeTailEntries.length > 0 ? ` + ${resolved.activeTailEntries.length} 项尾置/预填` : ''} · 约 ${resolved.totalTokens} Token`
+              : `工序随聊天话题自动挂载 + 已叠加 ${resolved.activeGuardrailEntries.length} 项文风护栏${resolved.activeTailEntries.length > 0 ? ` + ${resolved.activeTailEntries.length} 项尾置/预填` : ''} · 约 ${resolved.totalTokens} Token`}
           </span>
         </div>
         <div class="stm-xz-row-actions">
@@ -1116,7 +1140,12 @@ function WritingEntriesDrawer({
                     <div class="stm-xz-import-title-row">
                       <b>{cand.label}</b>
                       <span data-stn-part="badge" class="stm-xz-token-pill">
-                        {cand.role === 'workflow' ? '专项工序' : '叠加护栏'} · 约 {cand.tokens}T
+                        {cand.placement !== 'system'
+                          ? formatWritingEntryPlacementLabel(cand.placement)
+                          : cand.role === 'workflow'
+                            ? '专项工序'
+                            : '叠加护栏'}{' '}
+                        · 约 {cand.tokens}T
                       </span>
                     </div>
                     <span class="stm-xz-hint">{cand.shortDesc}</span>
@@ -1146,14 +1175,34 @@ function WritingEntriesDrawer({
               <select
                 data-stn-part="field" aria-label="生效机制" class="stm-xz-input stm-xz-select"
                 value={customRole}
+                disabled={customPlacement !== 'system'}
                 onChange={(e) =>
                   setCustomRole((e.currentTarget as HTMLSelectElement).value as WritingEntryRole)
                 }
               >
                 <option value="workflow">专项工序（开启时接管星仔工序流程）</option>
-                <option value="guardrail">叠加护栏 / 参考资料（始终叠加在当前工序上）</option>
+                <option value="guardrail">叠加护栏 / 框架词条（始终叠加生效）</option>
               </select>
             </div>
+          </div>
+          <div class="stm-xz-field">
+            <span class="stm-xz-label">消息流挂载位置</span>
+            <select
+              data-stn-part="field"
+              aria-label="消息流挂载位置"
+              class="stm-xz-input stm-xz-select"
+              value={customPlacement}
+              onChange={(e) => {
+                const nextPlace = (e.currentTarget as HTMLSelectElement).value as WritingEntryPlacement;
+                setCustomPlacement(nextPlace);
+                if (nextPlace !== 'system') setCustomRole('guardrail');
+              }}
+            >
+              <option value="system">前置 System（拼入顶层系统提示词，默认）</option>
+              <option value="tail_system">尾置 System（追加在当轮用户发言之后）</option>
+              <option value="tail_user">尾置 User（作为末尾用户补充指令发送）</option>
+              <option value="tail_assistant">末尾 Assistant 预填（适合思维链引导或回复开头预填）</option>
+            </select>
           </div>
           <div class="stm-xz-field">
             <span class="stm-xz-label">一句话备注（选填）</span>
@@ -1210,27 +1259,28 @@ function WritingEntriesDrawer({
             return (
               <div key={entry.id} class={`stm-xz-entry-item ${isOn ? 'is-on' : ''}`}>
                 <div class="stm-xz-entry-row">
-                  <button data-stn-part="switch"
-                    type="button"
-                    role="switch"
-                    aria-checked={isOn}
+                  <SwitchRow
+                    checked={isOn}
                     class="stm-xz-entry-toggle-hit"
-                    onClick={() => toggleXingZhuanWritingEntry(entry.id)}
+                    onToggle={() => toggleXingZhuanWritingEntry(entry.id)}
                   >
-                    <span data-stn-part="switch-track" class={`stm-xz-switch-track ${isOn ? 'is-on' : ''}`} aria-hidden="true" />
                     <div class="stm-xz-entry-main">
                       <div class="stm-xz-entry-title-line">
                         <span class="stm-xz-entry-title">{entry.label}</span>
                         {entry.category === 'custom' && (
                           <span class="stm-xz-entry-role-mini">
-                            {entry.role === 'workflow' ? '工序' : '护栏'}
+                            {entry.placement && entry.placement !== 'system'
+                              ? formatWritingEntryPlacementLabel(entry.placement)
+                              : entry.role === 'workflow'
+                                ? '工序'
+                                : '护栏'}
                           </span>
                         )}
                         <span class="stm-xz-entry-tok">~{entryTokens}T</span>
                       </div>
                       <span class="stm-xz-entry-desc">{entry.shortDesc}</span>
                     </div>
-                  </button>
+                  </SwitchRow>
                   <div class="stm-xz-entry-actions">
                     <button
                       type="button"
@@ -1266,6 +1316,740 @@ function WritingEntriesDrawer({
             );
           })
         )}
+      </div>
+    </div>
+  );
+}
+
+// ================================================ 写卡台预设挂载与 ToolCall 传输层面板 ===
+
+function WriterTransportControlBox({ prefs }: { prefs: XingZhuanWriterPrefs }) {
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const presetNames = useMemo(() => listStChatPresetNames(), [prefs.presetMode]);
+  const loadedPresetName = useMemo(() => getLoadedStChatPresetName(), [prefs.presetMode]);
+  const extSources = inspectWriterExternalJailbreakSources();
+  const transport = prefs.writerTransport;
+  const activeTier = detectWriterTransportPresetTier(transport);
+  const hasCustomJb = prefs.jailbreakPrompt.trim().length > 0;
+
+  const patchTransport = (updater: (cur: XingZhuanWriterPrefs['writerTransport']) => XingZhuanWriterPrefs['writerTransport']) => {
+    const cur = getXingZhuanPrefs().writerTransport;
+    updateXingZhuanPrefs({ writerTransport: updater(cur) });
+  };
+
+  const handleImportJsonFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    try {
+      const labels: string[] = [];
+      for (const file of Array.from(files)) {
+        const txt = await file.text();
+        const { kind } = importWriterTransportFromJsonText(txt);
+        labels.push(kind === 'both' ? '完整 Tool + Tail' : kind === 'tool' ? 'Tool 函数配置' : 'Tail 末尾预填');
+      }
+      toast('success', `已导入并适配写卡台传输配置：${labels.join(' + ')}`);
+    } catch (err) {
+      toast('error', `导入失败：${(err as Error)?.message ?? 'JSON 格式有误'}`);
+    }
+  };
+
+  const handleExportJson = () => {
+    const json = exportWriterTransportAsJsonText();
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'xingzhuan-tool-transport.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handlePickTier = (tier: DirectorTransportPresetTier) => {
+    applyWriterTransportPreset(tier, true);
+    const tierName = tier === 'heavy' ? '标准单流档' : tier === 'sandbox' ? '沙盒挂载档' : '轻量双槽档';
+    toast('success', `已启用写卡台「${tierName}」ToolCall 与末尾预填`);
+  };
+
+  const handleSyncFromIllust = () => {
+    const { syncedJailbreak } = syncWriterTransportFromIllust();
+    toast(
+      'success',
+      syncedJailbreak
+        ? '已同步星绘的 ToolCall、末尾预填与自定义前置破限词'
+        : '已同步星绘当前的 ToolCall 与末尾预填传输配置',
+    );
+  };
+
+  const handleSyncFromChatu8 = () => {
+    const res = syncWriterTransportFromChatu8();
+    if (!res.found) {
+      toast(
+        'info',
+        '当前酒馆账户未检测到已安装的智绘姬 (st-chatu8) 配置；若有智绘姬导出的文件，可直接点「导入 Tool/Tail JSON」',
+      );
+      return;
+    }
+    if (!res.syncedTool && !res.syncedTail) {
+      toast('info', '已检测到智绘姬 (st-chatu8)，但其中尚未保存自定义 ToolCall 或 Tail 末尾消息');
+      return;
+    }
+    const parts: string[] = [];
+    if (res.syncedTool) parts.push('ToolCall 函数参数');
+    if (res.syncedTail) parts.push('Tail 末尾预填');
+    if (res.syncedMerge) parts.push('合并 System/User');
+    toast('success', `已从智绘姬读取并适配：${parts.join(' + ')}（可展开下方折叠区按写卡需要微调字段）`);
+  };
+
+  const handleSyncFromBaiBai = () => {
+    const res = syncWriterJailbreakFromBaiBai();
+    if (!res.found) {
+      toast('info', '当前酒馆账户未检测到柏宝绘配置');
+      return;
+    }
+    if (!res.synced) {
+      toast('info', '柏宝绘当前未填写自定义前置破限词');
+      return;
+    }
+    toast('success', '已从柏宝绘读取自定义前置破限词');
+  };
+
+  return (
+    <div class="stm-xz-entries-drawer" style={{ marginTop: '6px' }}>
+      <div class="stm-xz-field">
+        <span class="stm-xz-label">酒馆对话预设挂载</span>
+        <div
+          data-stn-part="segments"
+          class="stm-xz-seg is-compact"
+          role="group"
+          aria-label="写卡台酒馆预设模式"
+          style={{ display: 'flex', flexWrap: 'wrap' }}
+        >
+          {(
+            [
+              ['none', '纯内置直连'],
+              ['current-preset', '跟随当前预设'],
+              ['named-preset', '指定酒馆预设'],
+            ] as const
+          ).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={prefs.presetMode === mode}
+              class={prefs.presetMode === mode ? 'is-active' : ''}
+              style={{ flex: '1 1 auto', minWidth: 'max-content' }}
+              onClick={() =>
+                updateXingZhuanPrefs({
+                  presetMode: mode as WriterPresetMode,
+                  ...(mode === 'named-preset' && !prefs.presetName && presetNames[0]
+                    ? { presetName: presetNames[0] }
+                    : {}),
+                })
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {prefs.presetMode === 'current-preset' && (
+          <p class="stm-xz-hint">
+            当前挂载预设：{loadedPresetName || '跟随酒馆正在使用的对话预设'}（自动附带星撰提案标签保护，不占用主聊天连接）
+          </p>
+        )}
+        {prefs.presetMode === 'named-preset' && (
+          <div class="stm-xz-field" style={{ marginTop: '4px' }}>
+            <select
+              data-stn-part="field"
+              aria-label="选择指定酒馆对话预设"
+              class="stm-xz-input stm-xz-select"
+              value={prefs.presetName}
+              onChange={(e) =>
+                updateXingZhuanPrefs({ presetName: (e.currentTarget as HTMLSelectElement).value })
+              }
+            >
+              <option value="">请选择一个酒馆对话预设…</option>
+              {presetNames.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            {presetNames.length === 0 && (
+              <p class="stm-xz-hint">
+                未读取到预设列表（指定预设需启用酒馆助手 Tavern Helper，无酒馆助手时可改选「跟随当前预设」）。
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div class="stm-xz-field" style={{ borderTop: '1px solid var(--xz-rule)', paddingTop: '8px' }}>
+        <div class="stm-xz-field-head">
+          <span class="stm-xz-label">自定义前置破限词（可选 · 置顶于 System 最前端）</span>
+          <div class="stm-xz-field-tools">
+            {extSources.baibaiHasJailbreak && (
+              <button
+                type="button"
+                class="stm-xz-btn sm ghost"
+                title="从已安装的柏宝绘读取自定义前置破限词"
+                onClick={handleSyncFromBaiBai}
+              >
+                读取柏宝绘破限
+              </button>
+            )}
+            {hasCustomJb && (
+              <button
+                type="button"
+                class="stm-xz-btn sm ghost"
+                onClick={() => {
+                  updateXingZhuanPrefs({ jailbreakPrompt: '' });
+                  toast('info', '已清空写卡台自定义前置破限词');
+                }}
+              >
+                清空
+              </button>
+            )}
+          </div>
+        </div>
+        <textarea
+          data-stn-part="field"
+          aria-label="写卡台自定义前置破限词"
+          class="stm-xz-textarea"
+          rows={3}
+          value={prefs.jailbreakPrompt}
+          placeholder="可在此直接粘贴你自己的前置破限文本（留空则不额外注入；填入后对星仔对话、单字段精修与模拟试跑统一生效）…"
+          onInput={(e) =>
+            updateXingZhuanPrefs({
+              jailbreakPrompt: (e.currentTarget as HTMLTextAreaElement).value,
+            })
+          }
+        />
+      </div>
+
+      <div class="stm-xz-field" style={{ borderTop: '1px solid var(--xz-rule)', paddingTop: '8px' }}>
+        <div class="stm-xz-field-head">
+          <span class="stm-xz-label">ToolCall 函数包裹与末尾预填传输</span>
+          <span class="stm-xz-hint">
+            {transport.toolCall.enabled || transport.tailMessages.enabled
+              ? `当前档位：${activeTier === 'heavy' ? '标准单流' : activeTier === 'sandbox' ? '沙盒挂载' : activeTier === 'light' ? '轻量双槽' : '自定义'}`
+              : '默认关闭 · 按需开启'}
+          </span>
+        </div>
+
+        <div class="stm-xz-entries-list">
+          <div class={`stm-xz-entry-item ${transport.toolCall.enabled ? 'is-on' : ''}`}>
+            <div class="stm-xz-entry-row">
+              <SwitchRow
+                checked={transport.toolCall.enabled}
+                class="stm-xz-entry-toggle-hit"
+                onToggle={() =>
+                  patchTransport((cur) => ({
+                    ...cur,
+                    toolCall: { ...cur.toolCall, enabled: !cur.toolCall.enabled },
+                  }))
+                }
+              >
+                <div class="stm-xz-entry-main">
+                  <div class="stm-xz-entry-title-line">
+                    <span class="stm-xz-entry-title">启用 ToolCall 函数参数包裹</span>
+                  </div>
+                  <span class="stm-xz-entry-desc">
+                    像星绘一样通过 OpenAI Function Calling 参数通道传输回复，支持实时流式解包与不兼容网关自动降级
+                  </span>
+                </div>
+              </SwitchRow>
+            </div>
+          </div>
+
+          <div class={`stm-xz-entry-item ${transport.tailMessages.enabled ? 'is-on' : ''}`}>
+            <div class="stm-xz-entry-row">
+              <SwitchRow
+                checked={transport.tailMessages.enabled}
+                class="stm-xz-entry-toggle-hit"
+                onToggle={() =>
+                  patchTransport((cur) => ({
+                    ...cur,
+                    tailMessages: { ...cur.tailMessages, enabled: !cur.tailMessages.enabled },
+                  }))
+                }
+              >
+                <div class="stm-xz-entry-main">
+                  <div class="stm-xz-entry-title-line">
+                    <span class="stm-xz-entry-title">启用末尾多角色预填消息 (Tail)</span>
+                  </div>
+                  <span class="stm-xz-entry-desc">
+                    在消息流末尾追加 User / Assistant 预填确认轮次，也可展开下方自定义填入自己的尾置破限消息
+                  </span>
+                </div>
+              </SwitchRow>
+            </div>
+          </div>
+
+          <div class={`stm-xz-entry-item ${transport.mergeSystemUser ? 'is-on' : ''}`}>
+            <div class="stm-xz-entry-row">
+              <SwitchRow
+                checked={transport.mergeSystemUser}
+                class="stm-xz-entry-toggle-hit"
+                onToggle={() =>
+                  patchTransport((cur) => ({
+                    ...cur,
+                    mergeSystemUser: !cur.mergeSystemUser,
+                  }))
+                }
+              >
+                <div class="stm-xz-entry-main">
+                  <div class="stm-xz-entry-title-line">
+                    <span class="stm-xz-entry-title">合并 System 至 User 交替序列</span>
+                  </div>
+                  <span class="stm-xz-entry-desc">
+                    将 system 消息并入 user 并合并相邻同角色消息，适配严格要求角色交替的 Claude / Gemini 反代
+                  </span>
+                </div>
+              </SwitchRow>
+            </div>
+          </div>
+        </div>
+
+        <div class="stm-xz-chips" style={{ marginTop: '6px' }}>
+          <button
+            type="button"
+            data-stn-action="choice"
+            class={`stm-xz-btn sm ${transport.toolCall.enabled && activeTier === 'heavy' ? 'primary' : ''}`}
+            onClick={() => handlePickTier('heavy')}
+          >
+            一键标准单流档
+          </button>
+          <button
+            type="button"
+            data-stn-action="choice"
+            class={`stm-xz-btn sm ${transport.toolCall.enabled && activeTier === 'sandbox' ? 'primary' : ''}`}
+            onClick={() => handlePickTier('sandbox')}
+          >
+            一键沙盒挂载档
+          </button>
+          <button
+            type="button"
+            data-stn-action="choice"
+            class={`stm-xz-btn sm ${transport.toolCall.enabled && activeTier === 'light' ? 'primary' : ''}`}
+            onClick={() => handlePickTier('light')}
+          >
+            一键轻量双槽档
+          </button>
+          <button
+            type="button"
+            data-stn-action="secondary"
+            class="stm-xz-btn sm"
+            title="一键只读读取当前酒馆已安装的智绘姬 (st-chatu8) 中的 ToolCall 与 Tail 末尾多角色破限配置"
+            onClick={handleSyncFromChatu8}
+          >
+            {extSources.chatu8Found && extSources.chatu8HasTransport
+              ? '读取智绘姬破限（已检测）'
+              : '读取智绘姬破限'}
+          </button>
+          <button
+            type="button"
+            data-stn-action="secondary"
+            class="stm-xz-btn sm"
+            title="同步你在星绘里已配好的 ToolCall、末尾预填与自定义前置破限词，并自动适配写卡台提案格式"
+            onClick={handleSyncFromIllust}
+          >
+            同步星绘破限
+          </button>
+          <button data-stn-intent="import"
+            type="button"
+            data-stn-action="secondary"
+            class="stm-xz-btn sm"
+            title="支持选择单个完整 JSON，或同时多选 Tool JSON + Tail JSON 文件导入（兼容星绘与智绘姬格式）"
+            onClick={() => importFileRef.current?.click()}
+          >
+            导入 Tool/Tail JSON
+          </button>
+          <button data-stn-intent="export" type="button" class="stm-xz-btn sm ghost" onClick={handleExportJson}>
+            导出 JSON
+          </button>
+          {activeTier === 'custom' && (
+            <button
+              type="button"
+              class="stm-xz-btn sm ghost"
+              onClick={() => {
+                applyWriterTransportPreset('heavy', transport.toolCall.enabled || transport.tailMessages.enabled);
+                toast('info', '已恢复为写卡台默认「标准单流档」');
+              }}
+            >
+              恢复默认档
+            </button>
+          )}
+          <input
+            ref={importFileRef}
+            type="file"
+            multiple
+            accept=".json,application/json"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const input = e.currentTarget as HTMLInputElement;
+              void handleImportJsonFiles(input.files);
+              input.value = '';
+            }}
+          />
+        </div>
+
+        <details style={{ marginTop: '6px' }}>
+          <summary class="stm-xz-hint" style={{ cursor: 'pointer', userSelect: 'none' }}>
+            自定义破限参数与末尾预填字段（{transport.toolCall.fields.length} 个工具参数 · {transport.tailMessages.messages.length} 条末尾消息）
+          </summary>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
+            <div class="stm-xz-grid-2">
+              <div class="stm-xz-field">
+                <span class="stm-xz-label">函数命名方式</span>
+                <select
+                  data-stn-part="field"
+                  aria-label="函数命名方式"
+                  class="stm-xz-input stm-xz-select"
+                  value={transport.toolCall.nameMode}
+                  onChange={(e) => {
+                    const nameMode = (e.currentTarget as HTMLSelectElement).value as 'dynamic' | 'fixed';
+                    patchTransport((cur) => ({
+                      ...cur,
+                      toolCall: { ...cur.toolCall, nameMode },
+                    }));
+                  }}
+                >
+                  <option value="dynamic">动态随机后缀（推荐 · 防缓存指纹）</option>
+                  <option value="fixed">固定工具函数名</option>
+                </select>
+              </div>
+              <div class="stm-xz-field">
+                <span class="stm-xz-label">
+                  {transport.toolCall.nameMode === 'dynamic' ? '随机函数名前缀' : '固定工具函数名'}
+                </span>
+                <input
+                  data-stn-part="field"
+                  aria-label="工具函数名"
+                  class="stm-xz-input"
+                  value={transport.toolCall.fixedName}
+                  placeholder="agw_writer"
+                  onInput={(e) => {
+                    const val = (e.currentTarget as HTMLInputElement).value;
+                    patchTransport((cur) => ({
+                      ...cur,
+                      toolCall: { ...cur.toolCall, fixedName: val },
+                    }));
+                  }}
+                />
+              </div>
+            </div>
+
+            <div class="stm-xz-grid-2">
+              <div class="stm-xz-field">
+                <span class="stm-xz-label">调用策略 (tool_choice)</span>
+                <select
+                  data-stn-part="field"
+                  aria-label="调用策略"
+                  class="stm-xz-input stm-xz-select"
+                  value={transport.toolCall.choiceMode}
+                  onChange={(e) => {
+                    const mode = (e.currentTarget as HTMLSelectElement).value as DirectorToolChoiceMode;
+                    patchTransport((cur) => ({
+                      ...cur,
+                      toolCall: { ...cur.toolCall, choiceMode: mode },
+                    }));
+                  }}
+                >
+                  <option value="auto">自动调用 auto（推荐 · 兼容思考模型）</option>
+                  <option value="function">指定函数名 function</option>
+                  <option value="required">强制必调 required</option>
+                </select>
+              </div>
+              <div class="stm-xz-field">
+                <span class="stm-xz-label">上下文承载方式</span>
+                <select
+                  data-stn-part="field"
+                  aria-label="上下文承载方式"
+                  class="stm-xz-input stm-xz-select"
+                  value={transport.toolCall.contextMode || 'messages'}
+                  onChange={(e) => {
+                    const contextMode = (e.currentTarget as HTMLSelectElement).value as DirectorToolContextMode;
+                    patchTransport((cur) => ({
+                      ...cur,
+                      toolCall: { ...cur.toolCall, contextMode },
+                    }));
+                  }}
+                >
+                  <option value="messages">常规消息流 + 末尾预填（通用）</option>
+                  <option value="tool_desc">沙盒挂载（提示词迁入工具 Schema 描述）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="stm-xz-field">
+              <span class="stm-xz-label">函数顶层用途描述（支持 %TOOL_NAME% 占位）</span>
+              <textarea
+                data-stn-part="field"
+                aria-label="函数顶层用途描述"
+                class="stm-xz-textarea"
+                rows={3}
+                value={transport.toolCall.desc}
+                onInput={(e) => {
+                  const val = (e.currentTarget as HTMLTextAreaElement).value;
+                  patchTransport((cur) => ({
+                    ...cur,
+                    toolCall: { ...cur.toolCall, desc: val },
+                  }));
+                }}
+              />
+            </div>
+
+            <div class="stm-xz-field" style={{ borderTop: '1px solid var(--xz-rule)', paddingTop: '6px' }}>
+              <div class="stm-xz-field-head">
+                <span class="stm-xz-label">
+                  Tool 工具参数字段结构（共 {transport.toolCall.fields.length} 个字段）
+                </span>
+                <button
+                  type="button"
+                  class="stm-xz-btn sm ghost"
+                  onClick={() =>
+                    patchTransport((cur) => ({
+                      ...cur,
+                      toolCall: {
+                        ...cur.toolCall,
+                        fields: [
+                          ...cur.toolCall.fields,
+                          {
+                            name: `field_${cur.toolCall.fields.length + 1}`,
+                            description: '补充输出或破限引导字段',
+                            required: true,
+                            wrapTag: '',
+                          },
+                        ],
+                      },
+                    }))
+                  }
+                >
+                  + 添加参数字段
+                </button>
+              </div>
+              {transport.toolCall.fields.map((field, fIdx) => (
+                <div
+                  key={fIdx}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                    paddingTop: fIdx > 0 ? '6px' : '0',
+                    borderTop: fIdx > 0 ? '1px solid var(--xz-rule)' : '0',
+                  }}
+                >
+                  <div class="stm-xz-field-head" style={{ gap: '6px' }}>
+                    <input
+                      data-stn-part="field"
+                      aria-label={`工具参数 ${fIdx + 1} 字段名`}
+                      class="stm-xz-input"
+                      style={{ flex: '1 1 130px' }}
+                      value={field.name}
+                      placeholder="字段名 (如 thought_and_payload)"
+                      onInput={(e) => {
+                        const name = (e.currentTarget as HTMLInputElement).value;
+                        patchTransport((cur) => ({
+                          ...cur,
+                          toolCall: {
+                            ...cur.toolCall,
+                            fields: cur.toolCall.fields.map((it, i) =>
+                              i === fIdx ? { ...it, name } : it,
+                            ),
+                          },
+                        }));
+                      }}
+                    />
+                    <input
+                      data-stn-part="field"
+                      aria-label={`工具参数 ${fIdx + 1} 包裹标签`}
+                      class="stm-xz-input"
+                      style={{ flex: '1 1 140px' }}
+                      value={field.wrapTag}
+                      placeholder="包裹标签 (如 thinking，留空直出)"
+                      onInput={(e) => {
+                        const wrapTag = (e.currentTarget as HTMLInputElement).value;
+                        patchTransport((cur) => ({
+                          ...cur,
+                          toolCall: {
+                            ...cur.toolCall,
+                            fields: cur.toolCall.fields.map((it, i) =>
+                              i === fIdx ? { ...it, wrapTag } : it,
+                            ),
+                          },
+                        }));
+                      }}
+                    />
+                    {transport.toolCall.fields.length > 1 && (
+                      <button data-stn-action="tool" data-stn-intent="delete"
+                        type="button"
+                        class="stm-xz-msg-tool-btn is-danger"
+                        onClick={() =>
+                          patchTransport((cur) => ({
+                            ...cur,
+                            toolCall: {
+                              ...cur.toolCall,
+                              fields: cur.toolCall.fields.filter((_, i) => i !== fIdx),
+                            },
+                          }))
+                        }
+                      >
+                        删除
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    data-stn-part="field"
+                    aria-label={`工具参数 ${fIdx + 1} 说明`}
+                    class="stm-xz-textarea"
+                    rows={2}
+                    value={field.description}
+                    placeholder="填写该参数的提示说明或自定义破限引导词…"
+                    onInput={(e) => {
+                      const description = (e.currentTarget as HTMLTextAreaElement).value;
+                      patchTransport((cur) => ({
+                        ...cur,
+                        toolCall: {
+                          ...cur.toolCall,
+                          fields: cur.toolCall.fields.map((it, i) =>
+                            i === fIdx ? { ...it, description } : it,
+                          ),
+                        },
+                      }));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div class="stm-xz-field" style={{ borderTop: '1px solid var(--xz-rule)', paddingTop: '6px' }}>
+              <div class="stm-xz-field-head">
+                <span class="stm-xz-label">末尾预填消息序列（按顺序追加 · 支持 %TOOL_NAME%）</span>
+                <button data-stn-intent="create"
+                  type="button"
+                  class="stm-xz-btn sm ghost"
+                  onClick={() =>
+                    patchTransport((cur) => ({
+                      ...cur,
+                      tailMessages: {
+                        ...cur.tailMessages,
+                        messages: [
+                          ...cur.tailMessages.messages,
+                          { role: 'assistant', content: '<thought>\nTHINKING_MODE: false\n</thought>' },
+                        ],
+                      },
+                    }))
+                  }
+                >
+                  + 新增末尾消息
+                </button>
+              </div>
+              {transport.tailMessages.messages.map((tm, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                    paddingTop: idx > 0 ? '6px' : '0',
+                    borderTop: idx > 0 ? '1px solid var(--xz-rule)' : '0',
+                  }}
+                >
+                  <div class="stm-xz-field-head">
+                    <select
+                      data-stn-part="field"
+                      aria-label={`末尾消息 ${idx + 1} 角色`}
+                      class="stm-xz-input stm-xz-select"
+                      style={{ width: 'auto', minWidth: '130px' }}
+                      value={tm.role}
+                      onChange={(e) => {
+                        const role = (e.currentTarget as HTMLSelectElement).value as DirectorTailRole;
+                        patchTransport((cur) => ({
+                          ...cur,
+                          tailMessages: {
+                            ...cur.tailMessages,
+                            messages: cur.tailMessages.messages.map((item, i) =>
+                              i === idx ? { ...item, role } : item,
+                            ),
+                          },
+                        }));
+                      }}
+                    >
+                      <option value="user">user</option>
+                      <option value="assistant">assistant（预填）</option>
+                      <option value="system">system</option>
+                    </select>
+                    <div class="stm-xz-field-tools">
+                      <button data-stn-action="tool" data-stn-intent="move"
+                        type="button"
+                        class="stm-xz-msg-tool-btn"
+                        disabled={idx === 0}
+                        title="上移"
+                        onClick={() =>
+                          patchTransport((cur) => {
+                            const arr = [...cur.tailMessages.messages];
+                            if (idx > 0) [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+                            return { ...cur, tailMessages: { ...cur.tailMessages, messages: arr } };
+                          })
+                        }
+                      >
+                        上移
+                      </button>
+                      <button data-stn-action="tool" data-stn-intent="move"
+                        type="button"
+                        class="stm-xz-msg-tool-btn"
+                        disabled={idx === transport.tailMessages.messages.length - 1}
+                        title="下移"
+                        onClick={() =>
+                          patchTransport((cur) => {
+                            const arr = [...cur.tailMessages.messages];
+                            if (idx < arr.length - 1) [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+                            return { ...cur, tailMessages: { ...cur.tailMessages, messages: arr } };
+                          })
+                        }
+                      >
+                        下移
+                      </button>
+                      <button data-stn-action="tool" data-stn-intent="delete"
+                        type="button"
+                        class="stm-xz-msg-tool-btn is-danger"
+                        onClick={() =>
+                          patchTransport((cur) => ({
+                            ...cur,
+                            tailMessages: {
+                              ...cur.tailMessages,
+                              messages: cur.tailMessages.messages.filter((_, i) => i !== idx),
+                            },
+                          }))
+                        }
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                  <textarea
+                    data-stn-part="field"
+                    aria-label={`末尾消息 ${idx + 1} 内容`}
+                    class="stm-xz-textarea"
+                    rows={3}
+                    value={tm.content}
+                    placeholder="支持 %TOOL_NAME% 动态函数名替换，也可直接填入自定义尾置/预填破限词…"
+                    onInput={(e) => {
+                      const content = (e.currentTarget as HTMLTextAreaElement).value;
+                      patchTransport((cur) => ({
+                        ...cur,
+                        tailMessages: {
+                          ...cur.tailMessages,
+                          messages: cur.tailMessages.messages.map((item, i) =>
+                            i === idx ? { ...item, content } : item,
+                          ),
+                        },
+                      }));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </details>
       </div>
     </div>
   );
@@ -1416,8 +2200,24 @@ function XingZaiChatStage({
     if (!activeEndpoint) return '未配置副 API · 点击选择';
     const opt = channelOptions.find((o) => o.id === prefs.channelId);
     const rawLabel = activeEndpoint.model || opt?.label || '副 API 已就绪';
-    return rawLabel.length > 26 ? `${rawLabel.slice(0, 26)}…` : rawLabel;
-  }, [activeEndpoint, channelOptions, prefs.channelId]);
+    const shortModel = rawLabel.length > 22 ? `${rawLabel.slice(0, 22)}…` : rawLabel;
+    const badges: string[] = [];
+    if (prefs.presetMode === 'current-preset') badges.push('当前预设');
+    else if (prefs.presetMode === 'named-preset') badges.push(prefs.presetName || '指定预设');
+    if (prefs.jailbreakPrompt.trim()) badges.push('破限');
+    if (prefs.writerTransport.toolCall.enabled) badges.push('ToolCall');
+    else if (prefs.writerTransport.tailMessages.enabled) badges.push('预填');
+    return badges.length > 0 ? `${shortModel} · ${badges.join('+')}` : shortModel;
+  }, [
+    activeEndpoint,
+    channelOptions,
+    prefs.channelId,
+    prefs.presetMode,
+    prefs.presetName,
+    prefs.jailbreakPrompt,
+    prefs.writerTransport.toolCall.enabled,
+    prefs.writerTransport.tailMessages.enabled,
+  ]);
 
   const welcomeQuickOptions: readonly string[] = useMemo(() => {
     if (isExistingPopulatedCard) {
@@ -1535,8 +2335,9 @@ function XingZaiChatStage({
               value={prefs.channelId}
               follow={false}
               onPick={(id) => {
+                const wasMissing = !hasValidEndpoint;
                 updateXingZhuanPrefs({ channelId: id });
-                if (resolveSubApiEndpoint(id)) setShowChannelBox(false);
+                if (wasMissing && resolveSubApiEndpoint(id)) setShowChannelBox(false);
               }}
             />
             {!hasValidEndpoint && (
@@ -1544,6 +2345,7 @@ function XingZaiChatStage({
                 请从连接库选择副 API，星仔会用它来回复。
               </p>
             )}
+            <WriterTransportControlBox prefs={prefs} />
           </div>
         )}
 

@@ -1,7 +1,44 @@
-import type { ComponentChildren, ComponentProps } from 'preact';
+import type { ComponentChildren, ComponentProps, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { CATEGORY_META, CATEGORY_ORDER, type Category } from '../core/attribute';
 import { ctx } from '../st/st';
+
+export function TextField({ label, value, onInput, placeholder, type = 'text', rows }: {
+  label: string; value: string; onInput: (value: string) => void; placeholder?: string;
+} & ({ type?: 'text' | 'url'; rows?: never } | { rows: number; type?: never })) {
+  const field = { 'data-stn-part': 'field', class: 'text_pole stn-input', value, placeholder };
+  return (
+    <label class="stn-field">
+      <span class="stn-field-label">{label}</span>
+      {rows === undefined
+        ? <input {...field} type={type} onInput={e => onInput(e.currentTarget.value)} />
+        : <textarea {...field} rows={rows} onInput={e => onInput(e.currentTarget.value)} />}
+    </label>
+  );
+}
+
+export const CHEV_SVG = (
+  <svg class="stm-acc-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="m9 18 6-6-6-6" />
+  </svg>
+);
+
+/** 附加操作放在标题外面，避免键盘激活操作时同时收起面板。 */
+export function FoldToggle({ title, summary, open, onToggle }: {
+  title: string; summary?: ComponentChildren; open: boolean; onToggle: () => void;
+}) {
+  return (
+    <h3 class="stn-card-section-title stm-acc-heading">
+      <button data-stn-part="fold-trigger" type="button" class="stm-acc-toggle" aria-expanded={open} onClick={onToggle}>
+        {CHEV_SVG}
+        <span class="stm-acc-texts">
+          <span class="stm-acc-title">{title}</span>
+          {summary && <small class="stm-acc-sub">{summary}</small>}
+        </span>
+      </button>
+    </h3>
+  );
+}
 
 /** 一段字大约多少 Token：停止改动半秒后再算（用酒馆的分词器，和酒馆面板里显示的一样）。还没算出来是 null。 */
 export function useTokenCount(text: string): number | null {
@@ -70,8 +107,20 @@ export function Legend({ totals, total }: { totals: Record<Category, number>; to
   );
 }
 
-export function Empty({ children }: { children: ComponentChildren }) {
-  return <div class="stn-empty">{children}</div>;
+export function Empty({ children, class: className = 'stn-empty', icon }: {
+  children: ComponentChildren; class?: string; icon?: string;
+}) {
+  return <div class={className}>
+    {icon && <i class={`fa-solid ${icon}`} aria-hidden="true" />}
+    {children}
+  </div>;
+}
+
+export function ListEmpty({ label, query, children }: { label: string; query: string; children?: ComponentChildren }) {
+  const term = query.trim();
+  return <Empty class="stm-lib-empty-inline">
+    {term ? `没有匹配「${term}」的${label}` : children ?? `暂无${label}`}
+  </Empty>;
 }
 
 // A compact command keeps the surrounding layout. Shared themes own its
@@ -83,9 +132,24 @@ export function ToolButton(props: ComponentProps<'button'>) {
 export function Toggle({ checked, onChange, title, disabled }: { checked: boolean; onChange: (v: boolean) => void; title?: string; disabled?: boolean }) {
   return (
     <label class={`stn-switch ${disabled ? 'disabled' : ''}`} title={title}>
-      <input data-stn-part="switch" type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />
+      <input data-stn-part="switch" type="checkbox" role="switch" aria-label={title} checked={checked} disabled={disabled} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />
       <span data-stn-part="switch-track" />
     </label>
+  );
+}
+
+/** 整行可点的开关。文字和滑轨共用一个焦点，其他操作放到按钮外。 */
+export function SwitchRow({ checked, onToggle, class: className, children }: {
+  checked: boolean;
+  onToggle: () => void;
+  class?: string;
+  children: ComponentChildren;
+}) {
+  return (
+    <button data-stn-part="switch" type="button" role="switch" aria-checked={checked} class={className} onClick={onToggle}>
+      <span class="stn-switch" aria-hidden="true"><span data-stn-part="switch-track" /></span>
+      {children}
+    </button>
   );
 }
 
@@ -122,15 +186,15 @@ export function NavRow({ title, sub, img, trailing, external, selected, onClick,
   hint?: string;
 }) {
   return (
-    <button data-stn-part="list-row" type="button" class={`stn-navrow ${selected ? 'is-selected' : ''}`} onClick={onClick} title={hint} aria-current={selected ? 'true' : undefined}>
+    <div data-stn-part="list-row" class={`stn-navrow ${selected ? 'is-selected' : ''}`}>
       {img && <img class="stn-navrow-img" src={img} alt="" loading="lazy" />}
-      <span class="stn-navrow-main">
+      <button type="button" class="stn-navrow-main" onClick={onClick} title={hint} aria-current={selected ? 'true' : undefined}>
         <span class="stn-navrow-title">{title}</span>
         {sub && <span class="stn-navrow-sub">{sub}</span>}
-      </span>
+      </button>
       {trailing && <span class="stn-navrow-trail">{trailing}</span>}
-      <i class={`fa-solid ${external ? 'fa-arrow-up-right-from-square' : 'fa-chevron-right'} stn-navrow-icon`} />
-    </button>
+      <i class={`fa-solid ${external ? 'fa-arrow-up-right-from-square' : 'fa-chevron-right'} stn-navrow-icon`} aria-hidden="true" />
+    </div>
   );
 }
 
@@ -139,8 +203,45 @@ export function Tag({ children, tone, title }: { children: ComponentChildren; to
   return <span data-stn-part="badge" class={`stn-tag ${tone ? `tone-${tone}` : ''}`} title={title}>{children}</span>;
 }
 
+/** 方向键只移动焦点，回车或空格确认，避免浏览标签时直接切换生图通道。 */
+export function handleTabKey(e: JSX.TargetedKeyboardEvent<HTMLElement>) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+  const bar = e.currentTarget;
+  const vertical = bar.getAttribute('aria-orientation') === 'vertical';
+  const prev = vertical ? 'ArrowUp' : 'ArrowLeft';
+  const next = vertical ? 'ArrowDown' : 'ArrowRight';
+  if (![prev, next, 'Home', 'End'].includes(e.key)) return;
+  const tabs = Array.from(bar.querySelectorAll<HTMLButtonElement>('button[role="tab"]:enabled'));
+  const i = tabs.indexOf(e.target as HTMLButtonElement);
+  if (i < 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const index = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1
+    : (i + (e.key === prev ? -1 : 1) + tabs.length) % tabs.length;
+  tabs[index].focus();
+}
+
+export function TabStrip<T extends string>({ label, items, value, onSelect, class: className, activeClass }: {
+  label: string; class: string; activeClass?: 'active' | 'on';
+  items: readonly { id: T; title: string; icon?: string; count?: number }[];
+  value: T; onSelect: (id: T) => void;
+}) {
+  return (
+    <div data-stn-part="segments" class={`stn-tab-strip ${className}`} role="tablist" aria-label={label} onKeyDown={handleTabKey}>
+      {items.map(({ id, title, icon, count }) => (
+        <button key={id} type="button" role="tab" aria-selected={value === id}
+          class={value === id ? activeClass : undefined} tabIndex={value === id ? 0 : -1}
+          onClick={() => onSelect(id)}>
+          {icon ? <><i class={`fa-solid ${icon}`} aria-hidden="true" /><span>{title}</span></> : title}
+          {count !== undefined && count > 0 && <Tag>{count}</Tag>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Shared single-choice strip. Theme templates provide the selected stroke and focus state. */
-export function SegmentChoices<T extends string>({label, options, value, onSelect}: {
+export function SegmentChoices<T extends string | number>({label, options, value, onSelect}: {
   label: string;
   options: readonly (readonly [T, string])[];
   value: T | undefined;

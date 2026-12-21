@@ -52,7 +52,7 @@ export function RuleImportButton({ kind, targets, disabled }: {
       }} />
     <button data-stn-intent="import" type="button" class="stm-rsp-btn soft" disabled={disabled || busy || !targets.length}
       title={'导入' + kind + ' JSON、ZIP 或 RAR，可多选'} onClick={() => input.current?.click()}>导入</button>
-    {rows.length > 0 && <RspModal title={'导入' + kind} onClose={() => !busy && setRows([])}
+    {rows.length > 0 && <RspModal title={'导入' + kind} busy={busy} onClose={() => setRows([])}
       footer={<div class="stm-rsp-import-actions">
         <button type="button" class="stm-rsp-btn soft" disabled={busy} onClick={() => setRows([])}>取消</button>
         <button data-stn-intent="import" type="button" class="stm-rsp-btn primary" disabled={!target || busy || disabled}

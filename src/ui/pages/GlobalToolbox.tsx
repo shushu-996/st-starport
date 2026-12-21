@@ -81,7 +81,7 @@ import { compareVersions, setSeries, sourceFor, sourcesTick, updateSource, type 
 import { openDrawer, openNativeDrawerFromSheet } from '../../shell/drawers';
 import { shortSaveName } from '../../shell/recent';
 import { openBookInEditor } from '../../shell/worldNote';
-import { Empty, NavRow, CheckRow, Tag, Toggle, useTokenCount } from '../common';
+import { Empty, NavRow, CheckRow, TabStrip, Tag, Toggle, handleTabKey, useTokenCount } from '../common';
 import { attachBook, detachBook, globalValue, heldByCard, keptForCard, modelHolder, presetModel, setCardItem, setGlobal, setGlobalModel, setPresetModel, trueGlobalWorlds } from '../../tools/env/setup';
 import { currentModel, modelLabel, modelsApply, presetBindsConnection, presetConnection, sameModel, SOURCE_LABEL, stModelList, type ModelChoice } from '../../tools/model';
 import type { ComponentChildren } from 'preact';
@@ -1761,10 +1761,7 @@ type LooksTopTab = 'library' | 'style' | 'layout';
 function FloorMetaDisplayCard() {
   void usageTick.value;
   return (
-    <section data-stn-part="card" class="stm-flat-card stm-reading-card">
-      <div class="stm-lib-card-head">
-        <h3 class="stm-lib-card-title">楼层外观信息</h3>
-      </div>
+    <Section title="楼层外观信息">
       <CheckRow
         label="显示楼层号 (#0, #1…)"
         detail={paperStats.value ? (paperProfile.value.floorDescription || '显示在消息信息栏。') + '以下四项由纸张主题共用，保留酒馆原有设置。' : '在每条聊天消息头部显示当前楼层序号，便于对照目录与填表范围'}
@@ -1789,7 +1786,7 @@ function FloorMetaDisplayCard() {
         checked={tokensOn()}
         onChange={setTokensOn}
       />
-    </section>
+    </Section>
   );
 }
 type LooksStyleTab = 'palette' | 'typo' | 'material' | 'bg_cover';
@@ -2077,11 +2074,9 @@ function LooksPage() {
             ) : (
               <button
                 type="button"
-                class="stm-inline-apply-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void useStTheme(n);
-                }}
+                class="stm-text-btn"
+                data-stn-action="text"
+                onClick={() => { void useStTheme(n); }}
               >
                 应用
               </button>
@@ -2174,12 +2169,11 @@ function LooksPage() {
       {!org && topTab === 'style' && (
         <div class="stm-looks-subpage">
           <div data-stn-frame="none" class="stm-rsp-filter-row stm-looks-segments">
-            <div data-stn-part="segments" class="stm-rsp-scope-seg" role="tablist" aria-label="样式调整分类">
-              <button type="button" role="tab" aria-selected={styleTab === 'palette'} class={styleTab === 'palette' ? 'on' : ''} onClick={() => setStyleTab('palette')}>调色</button>
-              <button type="button" role="tab" aria-selected={styleTab === 'typo'} class={styleTab === 'typo' ? 'on' : ''} onClick={() => setStyleTab('typo')}>字体排版</button>
-              <button type="button" role="tab" aria-selected={styleTab === 'material'} class={styleTab === 'material' ? 'on' : ''} onClick={() => setStyleTab('material')}>材质效果</button>
-              <button type="button" role="tab" aria-selected={styleTab === 'bg_cover'} class={styleTab === 'bg_cover' ? 'on' : ''} onClick={() => setStyleTab('bg_cover')}>背景与换图</button>
-            </div>
+            <TabStrip class="stm-rsp-scope-seg" activeClass="on" label="样式调整分类" value={styleTab} onSelect={setStyleTab}
+              items={[
+                { id: 'palette', title: '调色' }, { id: 'typo', title: '字体排版' },
+                { id: 'material', title: '材质效果' }, { id: 'bg_cover', title: '背景与换图' },
+              ]} />
           </div>
 
           <AppearanceFoldActions />
@@ -2206,20 +2200,14 @@ function LooksPage() {
       {!org && topTab === 'layout' && (
         <div class="stm-looks-subpage">
           <div data-stn-frame="none" class="stm-rsp-filter-row stm-looks-segments">
-            <div data-stn-part="segments" class="stm-rsp-scope-seg" role="tablist" aria-label="布局设置分类">
-              {['消息外观','正文阅读','楼层信息'].map(item => (
-                <button key={item} type="button" role="tab" aria-selected={layoutTab === item}
-                  class={layoutTab === item ? 'on' : ''} onClick={() => setLayoutTab(item)}>{item}</button>
-              ))}
-            </div>
+            <TabStrip class="stm-rsp-scope-seg" activeClass="on" label="布局设置分类" value={layoutTab} onSelect={setLayoutTab}
+              items={['消息外观', '正文阅读', '楼层信息'].map(title => ({ id: title, title }))} />
           </div>
           {layoutTab === '消息外观' && <>
-            <section data-stn-part="card" class="stm-flat-card">
-              <h3 class="stm-lib-card-title">第三方主题兼容</h3>
-              <small>主题自带的头像版式和思考计时可独立启用。其余主题沿用下方暂停设置。</small>
+            <Section title="第三方主题兼容" hint="主题自带的头像版式和思考计时可独立启用。其余主题沿用下方暂停设置。">
               <CheckRow label="暂停头像款式" detail={pauseAvatars.value?'当前已暂停':'对未提供头像版式的第三方主题生效'} checked={settings().pauseExternalAvatar??true} onChange={v=>{settings().pauseExternalAvatar=v;policyTick.value++;saveSettings()}}/>
               <CheckRow label="暂停思维链美化" detail={pauseThoughts.value?'当前已暂停':'不影响思考内容与折叠偏好'} checked={settings().pauseExternalThought??true} onChange={v=>{settings().pauseExternalThought=v;policyTick.value++;saveSettings()}}/>
-            </section>
+            </Section>
             {paperProfile.value.headers && compact.value && <label class="stn-frow">
               <span class="stn-frow-k">聊天顶栏排版</span>
               <select class="text_pole stn-select" aria-label="聊天顶栏排版" value={headerLayout.value}
@@ -2230,13 +2218,11 @@ function LooksPage() {
             <div data-stn-part="segments" class="stm-rsp-scope-seg">{['头像选择和设置','思维链'].map(v=><button type="button" key={v} class={appearance===v?'on':''} aria-pressed={appearance===v} onClick={()=>setAppearance(v)}>{v}</button>)}</div>
             {appearance==='头像选择和设置'?<BigAvatarStudioCard/>:<ThoughtPicker/>}
           </>}
-          {layoutTab === '正文阅读' && <section data-stn-part="card" class="stm-flat-card stm-reading-card">
-            <div class="stm-lib-card-head">
-              <h3 class="stm-lib-card-title">正文排版与纯享阅读</h3>
-              <button type="button" class="stn-btn stn-btn-small" onClick={openFloorCatalog}>
-                楼层目录与书签
-              </button>
-            </div>
+          {layoutTab === '正文阅读' && <Section title="正文排版与纯享阅读" actions={
+            <button type="button" class="stn-btn stn-btn-small" onClick={openFloorCatalog}>
+              楼层目录与书签
+            </button>
+          }>
             {!compact.value && (
               builtIn ? (
                 <div class="stn-frow stn-look-frow">
@@ -2260,7 +2246,7 @@ function LooksPage() {
               checked={tapPureReadingOn.value}
               onChange={setTapPureReadingEnabled}
             />
-          </section>}
+          </Section>}
           {layoutTab === '楼层信息' && <FloorMetaDisplayCard />}
         </div>
       )}
@@ -2747,11 +2733,6 @@ export const GLOBAL_TAB_SEARCH_META: readonly ModuleSearchEntry[] = HORIZONTAL_G
   desc: GLOBAL_TAB_DESCRIPTIONS[id] ?? '',
   aliases: GLOBAL_TAB_SEARCH_ALIASES[id] ?? '',
 }));
-
-export function isGlobalTabPinned(tab: GlobalTab): boolean {
-  const prefs = readGlobalTabPrefs();
-  return resolveOrderedGlobalTabs(HORIZONTAL_GLOBAL_TABS, prefs, tab, TAB_PREF_OPTIONS).pinnedTabs.includes(tab);
-}
 
 const globalTabPrefsTick = signal(0);
 
@@ -3293,14 +3274,14 @@ export function GlobalTabs({
   );
   const hiddenCount = HORIZONTAL_GLOBAL_TABS.length - resolved.visibleTabs.length;
   const isPinnedActive = resolved.pinnedTabs.includes(cur);
+  // 手机的「全部」在标题栏，当前模块临时随常驻项显示，不写回页签偏好。
+  const trackTabs = hideAllTrigger && !isPinnedActive ? [...resolved.pinnedTabs, cur] : resolved.pinnedTabs;
+  const focusTab = trackTabs.includes(cur) ? cur : trackTabs[0];
 
   // 仅在切换页签或常驻列表内容真正变化时把当前项滚入视野；严禁依赖每次新建的 pinnedTabs 数组引用，否则滑动触发 setFade 重渲染后会瞬间弹回原点
   useEffect(() => {
-    if (vertical) return;
-    const activeEl = trackRef.current?.querySelector<HTMLElement>('.stm-gtab-item.active');
-    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
-      activeEl.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-    }
+    const activeEl = trackRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    activeEl?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: vertical ? 'instant' : 'smooth' });
   }, [cur, vertical, pinnedKey]);
 
   useEffect(() => {
@@ -3377,28 +3358,31 @@ export function GlobalTabs({
     return (
       <>
         <nav class="stn-sheet-rail stm-atlas-rail" aria-label="全局管理分区">
-          {groups.map((g) => {
-            const shown = g.tabs.filter((t) => displaySet.has(t));
-            if (!shown.length) return null;
-            return (
-              <div key={g.id} class="stm-rail-group">
-                <div class="stm-rail-group-title">{g.label}</div>
-                {shown.map((t) => (
-                  <button
-                    key={t} data-module={t}
-                    type="button"
-                    role="tab"
-                    aria-selected={cur === t}
-                    class={cur === t ? 'active' : ''}
-                    onClick={() => setGlobalTab(t)}
-                  >
-                    <i class={`fa-solid ${GLOBAL_TAB_ICONS[t]} fa-fw`} aria-hidden="true" />
-                    <span>{GLOBAL_TAB_LABELS[t]}</span>
-                  </button>
-                ))}
-              </div>
-            );
-          })}
+          <div data-stn-part="segments" ref={trackRef} role="tablist" aria-label="星航台模块" aria-orientation="vertical" onKeyDown={handleTabKey}>
+            {groups.map((g) => {
+              const shown = g.tabs.filter((t) => displaySet.has(t));
+              if (!shown.length) return null;
+              return (
+                <div key={g.id} class="stm-rail-group">
+                  <div class="stm-rail-group-title">{g.label}</div>
+                  {shown.map((t) => (
+                    <button
+                      key={t} data-module={t}
+                      type="button"
+                      role="tab"
+                      tabIndex={cur === t ? 0 : -1}
+                      aria-selected={cur === t}
+                      class={cur === t ? 'active' : ''}
+                      onClick={() => setGlobalTab(t)}
+                    >
+                      <i class={`fa-solid ${GLOBAL_TAB_ICONS[t]} fa-fw`} aria-hidden="true" />
+                      <span>{GLOBAL_TAB_LABELS[t]}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
           <div class="stm-rail-foot">
             <button
               type="button"
@@ -3428,15 +3412,17 @@ export function GlobalTabs({
             ref={trackRef}
             class="stm-gtabs-track"
             role="tablist"
-            aria-label="全局管理常驻分区"
+            aria-label="星航台模块"
+            onKeyDown={handleTabKey}
             onWheel={handleTrackWheel}
             onPointerDown={handleTrackPointerDown}
           >
-            {resolved.pinnedTabs.map((t) => (
+            {trackTabs.map((t) => (
               <button
                 key={t}
                 type="button"
                 role="tab"
+                tabIndex={t === focusTab ? 0 : -1}
                 aria-selected={cur === t}
                 class={`stm-gtab-item ${cur === t ? 'active' : ''}`}
                 onClick={(e) => {

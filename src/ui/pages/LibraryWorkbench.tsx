@@ -1,5 +1,7 @@
 import { AppearanceFold } from './AppearanceFold';
-import { SearchField } from '../SearchField';
+import { TitleBar } from '../TitleBar';
+import { useOverlayFocus } from '../CardDialog';
+import { SearchBox, searchHandlesEscape } from '../SearchField';
 import { themeGroupState, toggleThemeGroup } from '../../core/themeGroupPick';
 import './ThemeGroupPick.css';
 /**
@@ -22,7 +24,7 @@ import { currentBookScopes } from '../../tools/flow/capture';
 import { compareVersions, renameSeries, setSeries, setSeriesBatch, sourceFor, sourcesTick, suggestSeries, updateSource, type SourceKind } from '../../tools/sources';
 import { trash, trashOrganizedThemes, TRASH_LABEL, type TrashKind } from '../../tools/trash';
 import { importIntoFolder, openImport } from '../quickImport';
-import { NavRow, Tag } from '../common';
+import { CHEV_SVG, FoldToggle, ListEmpty, NavRow, Tag } from '../common';
 import { MoreMenu } from '../Menu';
 import { useOrganize } from './parts';
 import {
@@ -51,26 +53,6 @@ import { BgShadeRow } from './BgShadeRow';
 
 // -------------------------------------------------------- inline SVGs ---
 
-const SEARCH_SVG = (
-  <svg class="stm-search-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <circle cx="11" cy="11" r="7" />
-    <path d="m20 20-3.5-3.5" />
-  </svg>
-);
-
-const CLEAR_SVG = (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M18 6 6 18" />
-    <path d="m6 6 12 12" />
-  </svg>
-);
-
-const BACK_SVG = (
-  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="m15 18-6-6 6-6" />
-  </svg>
-);
-
 const GRIP_SVG = (
   <svg width="12" height="16" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
     <circle cx="3" cy="3" r="1.15" />
@@ -90,12 +72,6 @@ const DOTS_SVG = (
   </svg>
 );
 
-const CHEV_SVG = (
-  <svg class="stm-acc-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="m9 18 6-6-6-6" />
-  </svg>
-);
-
 const FOLDER_SVG = (
   <svg class="stm-folder-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
@@ -110,31 +86,8 @@ const FOLDER_SVG = (
  * - 永远不自动聚焦；
  * - 使用 .stm-lib-search 类名，由 mobileViewportGuard 豁免 .stn-kb-editing，键盘弹出不缩面板。
  */
-export function ImeSearchInput({
-  value,
-  onSearch,
-  placeholder,
-  className = '',
-  ariaLabel,
-}: {
-  value: string;
-  onSearch: (next: string) => void;
-  placeholder: string;
-  className?: string;
-  ariaLabel?: string;
-}) {
-  return (
-    <div data-stn-part="search-box" class={`stm-ime-search-wrap ${className}`.trim()}>
-      {SEARCH_SVG}
-      <SearchField type="search" class="text_pole stn-input stm-folder-search stm-lib-search"
-        placeholder={placeholder} aria-label={ariaLabel ?? placeholder} value={value} onSearch={onSearch} />
-      {value && (
-        <button type="button" class="stm-ime-search-clear" aria-label="清空搜索" onClick={() => onSearch('')}>
-          {CLEAR_SVG}
-        </button>
-      )}
-    </div>
-  );
+export function ImeSearchInput({ className = '', ...props }: Parameters<typeof SearchBox>[0]) {
+  return <SearchBox {...props} className={`stm-ime-search-wrap ${className}`.trim()} inputClassName="stm-lib-search" />;
 }
 
 // ---------------------------------------------- BottomSheet / Picker ---
@@ -159,6 +112,39 @@ function MoveDestinations({ folders, move }: { folders: string[]; move: (folder:
   </>;
 }
 
+function LibraryOverlay({ className, title, onClose, children, busy = false }: {
+  className: 'stm-drawer-backdrop' | 'stm-fsp-backdrop';
+  busy?: boolean;
+  title: string;
+  onClose: () => void;
+  children: ComponentChildren;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useOverlayFocus(ref);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229 || searchHandlesEscape(e)) return;
+      if (document.querySelector('dialog:modal, dialog[data-stn-theme-preview][open], .stn-menu-scrim')) return;
+      // 全屏选择器覆盖底部抽屉，同类弹层只退最后打开的一个。
+      const pickers = document.querySelectorAll('.stm-fsp-backdrop');
+      const stack = pickers.length ? pickers : document.querySelectorAll('.stm-drawer-backdrop');
+      if (stack[stack.length - 1] !== ref.current) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!busy) onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose, busy]);
+  return createPortal(
+    <div data-stn-part="overlay" ref={ref} class={`stn-scope ${className}`} role="dialog" aria-modal="true" aria-label={title}
+      onClick={e => { if (!busy && e.target === e.currentTarget) onClose(); }}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
 export function BottomSheetDrawer({
   open,
   title,
@@ -170,40 +156,14 @@ export function BottomSheetDrawer({
   onClose: () => void;
   children: ComponentChildren;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.isComposing && !document.querySelector('dialog[data-stn-theme-preview][open]')) {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onClose]);
-
   if (!open) return null;
-  return createPortal(
-    <div data-stn-part="overlay"
-      class="stn-scope stm-drawer-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+  return (
+    <LibraryOverlay className="stm-drawer-backdrop" title={title} onClose={onClose}>
       <div data-stn-part="drawer" class="stm-drawer-sheet">
-        <div class="stm-drawer-head">
-          <strong class="stm-drawer-title">{title}</strong>
-          <button data-stn-part="icon" type="button" class="stm-icon-32" aria-label="关闭" onClick={onClose}>
-            {CLEAR_SVG}
-          </button>
-        </div>
+        <TitleBar dialog class="stm-drawer-head" title={title} onClose={onClose} />
         <div class="stm-drawer-body">{children}</div>
       </div>
-    </div>,
-    document.body,
+    </LibraryOverlay>
   );
 }
 
@@ -211,6 +171,7 @@ export function FullScreenPicker({
   open,
   title,
   onClose,
+  busy,
   rightAction,
   subHeader,
   footer,
@@ -220,47 +181,23 @@ export function FullScreenPicker({
   title: string;
   onClose: () => void;
   rightAction?: ComponentChildren;
+  busy?: boolean;
   subHeader?: ComponentChildren;
   footer?: ComponentChildren;
   children: ComponentChildren;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.isComposing && !document.querySelector('dialog[data-stn-theme-preview][open]')) {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onClose]);
-
   if (!open) return null;
-  return createPortal(
-    <div data-stn-part="overlay"
-      class="stn-scope stm-fsp-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+  return (
+    <LibraryOverlay className="stm-fsp-backdrop" title={title} onClose={onClose} busy={busy}>
       <div data-stn-part="drawer" class="stm-fsp-overlay">
-        <div class="stm-fsp-header">
-          <button type="button" data-stn-action="tool" class="stm-fsp-back" aria-label="返回" onClick={onClose}>
-            {BACK_SVG}
-          </button>
-          <h3 class="stm-fsp-title">{title}</h3>
+        <TitleBar dialog class="stm-fsp-header" title={title} onBack={onClose} disabled={busy}>
           {rightAction && <div class="stm-fsp-right">{rightAction}</div>}
-        </div>
+        </TitleBar>
         {subHeader && <div class="stm-fsp-subhead">{subHeader}</div>}
         <div class="stm-fsp-body">{children}</div>
-        {footer && <div class="stm-fsp-footer">{footer}</div>}
+        {footer && <div class="stm-fsp-footer stn-dialog-actions">{footer}</div>}
       </div>
-    </div>,
-    document.body,
+    </LibraryOverlay>
   );
 }
 
@@ -283,18 +220,7 @@ export function CollapsibleSectionCard({
   return (
     <section data-stn-part="card" class={`stm-flat-card stm-acc-card ${open ? 'is-open' : ''}`}>
       <div class="stm-acc-head">
-        <button
-          type="button"
-          data-stn-part="fold-trigger" class="stm-acc-toggle"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-        >
-          {CHEV_SVG}
-          <span class="stm-acc-texts">
-            <span class="stm-acc-title">{title}</span>
-            {summary && <small class="stm-acc-sub">{summary}</small>}
-          </span>
-        </button>
+        <FoldToggle title={title} summary={summary} open={open} onToggle={() => setOpen(v => !v)} />
         {trailing && <div class="stm-acc-trail">{trailing}</div>}
       </div>
       {open && <div class="stm-acc-body">{children()}</div>}
@@ -1406,11 +1332,7 @@ export function LazyFolderList({
 
       {searchMore && <button type="button" class="stn-btn stn-btn-small stm-load-more-btn"
         onClick={() => setPage({ query: q, limit: limit + 40 })}>加载更多（{limit} / {names.length}）</button>}
-      {!names.length && (
-        <div class="stm-lib-empty-inline">
-          {q ? `没有匹配「${query}」的${label}` : `暂无${label}`}
-        </div>
-      )}
+      {!names.length && <ListEmpty query={query} label={label} />}
     </div>
   );
 
@@ -1646,7 +1568,8 @@ export function FullScreenCharacterPicker({
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'bound' | 'unbound'>('all');
-  const [busyAvatar, setBusyAvatar] = useState<string | null>(null);
+  const [busyAvatars, setBusyAvatars] = useState<string[]>([]);
+  const busy = busyAvatars.length > 0;
 
   useEffect(() => {
     if (!open) {
@@ -1675,7 +1598,8 @@ export function FullScreenCharacterPicker({
       open={open}
       title={title}
       onClose={onClose}
-      rightAction={<span data-stn-part="badge" class="stm-fsp-badge">已绑 {boundCount}</span>}
+      busy={busy}
+      rightAction={<Tag>已绑 {boundCount}</Tag>}
       subHeader={
         <div class="stm-fsp-tools">
           <ImeSearchInput value={query} onSearch={setQuery} placeholder={`搜索 ${chars.length} 张角色卡…`} />
@@ -1693,20 +1617,20 @@ export function FullScreenCharacterPicker({
         </div>
       }
       footer={
-        <button type="button" class="stn-btn stn-btn-primary stm-fsp-done-btn" onClick={onClose}>
-          完成
+        <button data-stn-intent={busy ? 'save' : undefined} type="button" class="stn-btn stn-btn-primary stm-fsp-done-btn" disabled={busy} onClick={onClose}>
+          {busy ? '保存中…' : '完成'}
         </button>
       }
     >
       {filtered.length === 0 ? (
-        <div class="stm-lib-empty-inline">{q ? `没有匹配「${query}」的角色卡` : '暂无角色卡'}</div>
+        <ListEmpty query={query} label="角色卡" />
       ) : (
         <div class="stm-char-grid">
           {filtered.map((c) => {
             const isBound = boundAvatars.has(c.avatar);
             const fixed = fixedReason?.(c.avatar) ?? null;
             const extraBadge = badgeFor?.(c.avatar) ?? null;
-            const disabled = busyAvatar === c.avatar || (isBound && Boolean(fixed));
+            const disabled = busyAvatars.includes(c.avatar) || (isBound && Boolean(fixed));
             return (
               <button
                 key={c.avatar}
@@ -1715,11 +1639,11 @@ export function FullScreenCharacterPicker({
                 data-stn-part="artwork" class={`stm-char-card ${isBound ? 'is-bound' : ''} ${fixed ? 'is-fixed' : ''}`}
                 onClick={async () => {
                   if (isBound && fixed) return;
-                  setBusyAvatar(c.avatar);
+                  setBusyAvatars(prev => [...prev, c.avatar]);
                   try {
                     await onToggle({ avatar: c.avatar, name: c.name }, !isBound);
                   } finally {
-                    setBusyAvatar(null);
+                    setBusyAvatars(prev => prev.filter(avatar => avatar !== c.avatar));
                   }
                 }}
               >
@@ -1789,7 +1713,7 @@ export function FullScreenGlobalWorldPicker({
       open={open}
       title="添加全局世界书"
       onClose={onClose}
-      rightAction={<span data-stn-part="badge" class="stm-fsp-badge">全局 {globalSet.size}</span>}
+      rightAction={<Tag>全局 {globalSet.size}</Tag>}
       subHeader={
         <div class="stm-fsp-tools">
           <ImeSearchInput value={query} onSearch={setQuery} placeholder={`搜索 ${allBooks.length} 本世界书…`} />
@@ -1813,7 +1737,7 @@ export function FullScreenGlobalWorldPicker({
       }
     >
       {filtered.length === 0 ? (
-        <div class="stm-lib-empty-inline">{q ? `没有匹配「${query}」的世界书` : '暂无世界书'}</div>
+        <ListEmpty query={query} label="世界书" />
       ) : (
         <div class="stm-gw-pick-list">
           {filtered.map((w) => {
@@ -2018,7 +1942,7 @@ export function FullScreenPresetModelPicker({
             </button>
           );
         })}
-        {filteredEndpoints.length === 0 && <div class="stm-lib-empty-inline">没有匹配的接入点</div>}
+        {filteredEndpoints.length === 0 && <ListEmpty query={endpointQuery} label="接入点" />}
       </div>
     </div>
   );
@@ -2064,14 +1988,14 @@ export function FullScreenPresetModelPicker({
               }}
             >
               <span class="stm-mp-model-id">{m.label}</span>
-              {m.tag && <span class="stm-mp-model-tag">{m.tag}</span>}
+              {m.tag && <Tag tone="accent">{m.tag}</Tag>}
             </button>
           );
         })}
         {filteredModels.length === 0 && (
-          <div class="stm-lib-empty-inline">
+          <ListEmpty query={modelQuery} label="模型">
             {activeEndpoint?.url ? '列表为空，可点「刷新模型」拉取或在下方手填模型 ID。' : '当前来源暂无缓存模型，可在下方直接手填模型 ID。'}
-          </div>
+          </ListEmpty>
         )}
       </div>
       <div class="stm-mp-manual">
@@ -2360,7 +2284,7 @@ function FullScreenBgGallery({
       }
     >
       {visible.length === 0 ? (
-        <div class="stm-lib-empty-inline">{query ? `没有匹配「${query}」的背景图` : '暂无背景图'}</div>
+        <ListEmpty query={query} label="背景图" />
       ) : (
         <>
           <div class="stm-bg-gallery-grid">

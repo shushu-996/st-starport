@@ -667,14 +667,16 @@ export function formatStreamingXingZaiBubble(rawPartial: string): {
   draftingLabels: string[];
 } {
   let s = String(rawPartial ?? '');
-  const openThinkMatch = s.match(/^\s*<(?:think|thinking|thought)\b[^>]*>/i);
-  if (openThinkMatch) {
-    const closeMatch = s.match(/<\/(?:think|thinking|thought)>\s*/i);
+  for (;;) {
+    const openThinkMatch = s.match(/^\s*<(?:think|thinking|thought|reasoning)\b[^>]*>/i);
+    if (!openThinkMatch) break;
+    const closeMatch = s.match(/<\/(?:think|thinking|thought|reasoning)>\s*/i);
     if (!closeMatch || closeMatch.index === undefined) {
       return { thinkingOnly: true, visibleProse: '', draftingLabels: [] };
     }
     s = s.slice(closeMatch.index + closeMatch[0].length);
   }
+  s = s.replace(/<\/?context\b[^>]*>/gi, '');
 
   const draftingLabels: string[] = [];
   const tagScanRe = /<xz_(?:field|patch)\s+(?:name|target|field)=["']([^"']+)["']/gi;

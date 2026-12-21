@@ -794,7 +794,7 @@ export function parseAiImageChunks(
       ? (v4Neg.caption as Record<string, unknown>)
       : null;
 
-    const basePrompt = String(
+    let basePrompt = String(
       v4Cap?.base_caption ?? commentObj?.prompt ?? chunks.Description ?? '',
     ).trim();
     const negativePrompt = String(
@@ -806,6 +806,13 @@ export function parseAiImageChunks(
     const rawCharCaps = Array.isArray(v4Cap?.char_captions) ? (v4Cap!.char_captions as unknown[]) : [];
     const rawNegCaps = Array.isArray(v4NegCap?.char_captions) ? (v4NegCap!.char_captions as unknown[]) : [];
     const fallbackCharPrompts = Array.isArray(commentObj?.characterPrompts) ? (commentObj!.characterPrompts as unknown[]) : [];
+    if (!rawCharCaps.length && !fallbackCharPrompts.length) {
+      const [scene, ...parts] = basePrompt.split(/\s*\|\s*(?=Character\s+\d+\s*[:：])/i);
+      if (parts.length && parts.every((part, i) => Number(/^Character\s+(\d+)\s*[:：]\s*\S/i.exec(part)?.[1]) === i + 1)) {
+        basePrompt = scene.trim();
+        for (const part of parts) fallbackCharPrompts.push({ prompt: part.replace(/^Character\s+\d+\s*[:：]\s*/i, '') });
+      }
+    }
 
     if (rawCharCaps.length > 0) {
       for (let i = 0; i < rawCharCaps.length; i++) {

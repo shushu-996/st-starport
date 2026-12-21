@@ -989,6 +989,22 @@ K4 | 删除 | 过时
     expect(convertLegacyMemorySourcesToStarMem(sources, archive).threadsRepaired).toBe(0);
   });
 
+  it('柏宝书按子节点还原楼层，保留长总结并跳过旧候选', () => {
+    const archive = createEmptyStarMemArchive('test', 'test');
+    const sources = {
+      chatMessages: ['a','b','c'].map((id,i)=>({swipe_id: i===1 ? 1 : 0, extra:{bbs_leaf:{id,text:id.repeat(180),swipe:0}}})),
+      baiBaiMeta:{summaries:[
+        {id:'top',level:2,childIds:['sub','c'],text:'合卷',timeStart:'春',timeEnd:'夏'},
+        {id:'sub',level:1,childIds:['a'],text:'开篇'},
+        {id:'old',level:1,childIds:['b'],text:'旧候选'},
+      ]},
+    };
+    expect(convertLegacyMemorySourcesToStarMem(sources,archive)).toMatchObject({timelineAdded:2,chaptersAdded:2});
+    expect(archive.chapters.find(c=>c.summary==='合卷')).toMatchObject({fromFloor:0,toFloor:2,timeSpan:'春 至 夏'});
+    expect(archive.timeline[0].summary).toHaveLength(180);
+    expect(convertLegacyMemorySourcesToStarMem(sources,archive)).toMatchObject({timelineAdded:0,chaptersAdded:0});
+  });
+
   it('converts legacy archives from LittleWhiteBox, BaiBaiBook, and Shujuku (TavernDB_ACU) into StarMem seamlessly', () => {
     const archive = createEmptyStarMemArchive('char:legacy.png::chat1', '沈清秋');
     const res = convertLegacyMemorySourcesToStarMem(

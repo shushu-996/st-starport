@@ -2924,6 +2924,7 @@ export interface StarMemRecallDebug {
   /** 只在实际发送路径准备完成后留存；不是模型供应方回执。 */
   outgoingChecked?: boolean;
   recallBlock?: string;
+  assembledTokens?: { archive: number; state: number; recall: number };
 }
 
 /** 最近一轮语义召回的明细（设置页「召回明细」展示用） */
@@ -2955,6 +2956,7 @@ const lastRecallStage = (chatKey: string, epoch: number, beforeReply: string, de
     ...debug, at: new Date().toISOString(), recallBlock: expectedBlock,
     injectedRecallKeys: built?.semanticInjectedKeys ?? [],
     allInjectedKeys: built?.allInjectedDocKeys ?? [],
+    assembledTokens: built && { archive: built.staticTokens, state: built.stateTokens, recall: built.recallTokens },
     trimmedByBudget: Boolean(built?.trimmedByBudget),
   }};
 };

@@ -1,5 +1,5 @@
 import { ToolButton } from './common';
-import { SearchField } from './SearchField';
+import { SearchBox, searchHandlesEscape } from './SearchField';
 /**
  * 顶栏右上角人设头像「轻量快切浮层」：
  * - 只展示最核心的人设秒切列表、分组筛选与当前人设衣柜状态快照，绝不一股脑堆砌大段描述与世界书详情；
@@ -82,7 +82,7 @@ export function PersonaQuickPopover() {
     else setScopeMode('switch');
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !searchHandlesEscape(e)) {
         e.stopPropagation();
         if (descEditingRef.current) {
           setDescEditing(false);
@@ -513,14 +513,7 @@ export function PersonaQuickPopover() {
 
         {/* 人设超过 6 个时显示紧凑搜索框 */}
         {allIds.length > 6 && (
-          <div data-stn-part="search-box" class="stm-pquick-search">
-            <i class="fa-solid fa-magnifying-glass" aria-hidden="true" />
-            <SearchField type="search"
-              placeholder="搜人设名称或分组…"
-              value={q}
-              onSearch={setQ}
-            />
-          </div>
+          <SearchBox compact className="stm-pquick-search" placeholder="搜人设名称或分组…" value={q} onSearch={setQ} />
         )}
 
         {/* 纯净秒切列表：只显头像 + 名字 + 极简标记，点一下即换 */}

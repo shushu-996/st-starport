@@ -206,7 +206,7 @@
    & .stn-book-diff-t{color:var(--page-accent);width:fit-content;background:var(--page-highlight);padding-bottom:3px}
   }
   & :is(.stn-menu-title,.stm-drawer-head,.stm-current-sheet>header,.sp-im-hd){
-   & :is(b,strong,.stm-drawer-title){background:var(--page-highlight);padding-bottom:3px}
+   & :is(b,strong,.stn-titlebar-text){background:var(--page-highlight);padding-bottom:3px}
   }
   & :is([data-stn-part="card"],.stm-studio-card,.sp-im-card,.stm-studio-fold,.stm-start-guide,
     .stm-detail-hero-card,.stm-greet-card,.stm-data .stn-sec,.stm-mvu-drawer-card,.stm-cl-script-scopes,
@@ -256,7 +256,6 @@
    background:var(--page-search)!important;color:var(--page-ink)!important;
    min-width:0;min-height:36px;box-sizing:border-box;padding-inline:34px 12px!important;
    &>:is(svg,i.fa-magnifying-glass,.stm-search-svg){display:none!important}
-   &.stm-ime-search-wrap{padding-right:32px!important}
    &:focus-within{outline:1px dashed var(--page-rule)!important;outline-offset:2px}
   }
   & :is(.stn-scope,.stn-panel,.stm-rsp-modal,.sp-compass,#stm_pw_wardrobe_modal,#stm_ps_workbench_modal) :is(input[data-stn-part="search"],input.st-pw-themed-search,input.st-ps-search-in:not([data-stn-part=field]),input[type=search]){

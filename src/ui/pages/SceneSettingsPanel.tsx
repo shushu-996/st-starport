@@ -4,7 +4,7 @@ import { NAI_MODELS, OAI_IMAGE_MODELS } from '../../core/illust';
 import { resolveScene, type SceneSettings, type SceneRule, type SceneRoute } from '../../core/sceneRules';
 import type { IllustConfig, StylePreset } from '../../st/st';
 import { SuggestedInput } from '../StarSelect';
-import { SearchField } from '../SearchField';
+import { SearchBox } from '../SearchField';
 import './sceneSettings.css';
 
 const labels = { novelai: 'NovelAI', openai: 'GPT / 兼容接口', sdwebui: 'SD WebUI', comfyui: 'ComfyUI' };
@@ -89,7 +89,7 @@ export function SceneSettingsPanel({cfg, styles, save}: {
     <section>
       <details><summary>随机画师串 · 已选 {pool.length} 套</summary>
         <small>勾选即启用。每张从兼容画风中抽取，多套时避免连续重复，重绘优先沿用。只换画风词，不切换绑定配方或 Vibe。</small>
-        <SearchField type="search" class="text_pole" placeholder="搜索画风" aria-label="搜索画风" value={query} onSearch={setQuery}/>
+        <SearchBox placeholder="搜索画风" value={query} onSearch={setQuery} />
         <div class="stm-pool">{styles.filter(s=>s.name.toLowerCase().includes(query.toLowerCase())).map(s =>
           <label key={s.id}><input data-stn-part="check" type="checkbox" checked={pool.includes(s.id)} onChange={e =>
             patch({pool:e.currentTarget.checked ? [...pool,s.id] : pool.filter(id=>id!==s.id)})}/>{s.name}</label>)}</div>
