@@ -13,7 +13,7 @@ import { signal, useComputed } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { scanOverlappingPlugins } from '../../core/pluginOverlap';
 import { searchKey } from '../../core/text';
-import { IS_PRIVATE_EDITION } from '../../privateSlot';
+import { IS_PRIVATE_EDITION, privateGalleryAddon } from '../../privateSlot';
 import { openNativeDrawerFromSheet, extButtonHandlers, extDrawers } from '../../shell/drawers';
 import { loaded, settings, toast } from '../../st/st';
 import { installedExtensions, type ExtInfo } from '../../tools/cards/cards';
@@ -41,7 +41,7 @@ import {
   pluginStates,
   updatePlugins,
 } from '../../tools/update';
-import { NavRow, Toggle } from '../common';
+import { ActionFeedback, NavRow, RetryButton, TaskProgress, Toggle } from '../common';
 import { FoldSection } from './setupParts';
 import { DuplicatePluginScanner } from '../DuplicatePluginScanner';
 import {
@@ -242,9 +242,9 @@ function PluginDetailModal({
           <div class="stm-rsp-detail-meta">
             <span>目录：{ext.id}</span>
             {pluginChecks.value.get(ext.id) === 'failed' && (
-              <button type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates([ext.id], true)}>未查到更新状态，重试</button>
+              <ActionFeedback tone="error" text="未查到更新状态" onRetry={() => checkPluginUpdates([ext.id], true)} />
             )}
-            {pluginChecks.value.get(ext.id) === 'checking' && <span>正在检查更新…</span>}
+            {pluginChecks.value.get(ext.id) === 'checking' && <ActionFeedback tone="loading" text="正在检查更新…" />}
             {pluginChecks.value.get(ext.id) === 'local' && <span>本地安装，不支持在线更新</span>}
             {!panel && ext.version && <span>版本：v{ext.version}</span>}
             {!panel && src.author && <span>作者：{src.author}</span>}
@@ -338,17 +338,15 @@ function PluginCheckRow({ list, fresh }: { list: ExtInfo[]; fresh: ExtInfo[] }) 
   if (!ids.length) return null;
   return (
     <div class="stm-rsp-check-row" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '8px', padding: '2px 0' }}>
-      <span class="stm-rsp-count-plain" role="status">
-        {pending ? `检查中 ${ids.length - pending}/${ids.length}` : !failed.length && '扩展检查完成'}
-        {failed.length > 0 && `${pending ? ' · ' : ''}${failed.length} 个未查到`}
-      </span>
+      {pending ? <TaskProgress label={failed.length ? `检查扩展 · ${failed.length} 个未查到` : '检查扩展'}
+        done={ids.length - pending} total={ids.length} /> :
+        <span class="stm-rsp-count-plain" role="status">{failed.length ? `${failed.length} 个未查到` : '扩展检查完成'}</span>}
       <div data-stn-part="tools" class="stm-rsp-head-acts" style={{ marginInlineStart: 'auto', flexWrap: 'wrap', maxWidth: '100%' }}>
-        {failed.length > 0 && (
-          <button data-stn-intent="retry" type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates(failed, true)}>重试</button>
-        )}
-        {!pending && (
-          <button type="button" class="stm-rsp-link-btn" onClick={() => checkPluginUpdates(ids, true)}>重新检查</button>
-        )}
+        {!pending && (failed.length > 0 ? (
+          <RetryButton onRetry={() => checkPluginUpdates(failed, true)} label="重试失败项" disabled={updating} />
+        ) : (
+          <button type="button" class="stm-rsp-link-btn" disabled={updating} onClick={() => checkPluginUpdates(ids, true)}>重新检查</button>
+        ))}
         {(fresh.length > 0 || updating) && (
           <button
             type="button"
@@ -418,18 +416,20 @@ export function PluginsPage() {
 
   const [extraPanel, setExtraPanel] = useState<SettingsPanel | null>(null);
   const focus = local ? null : requestedPluginFocus.value;
+  const privateAddon = IS_PRIVATE_EDITION ? privateGalleryAddon.value : null;
   const panels = useMemo(() => local ? [] : settingsPanels(list), [local, list, focus, searchOpen]);
   const extras = useMemo(() => [
     ...(local ? [] : hostSettingsLinks()),
+    ...(privateAddon ? [{ kind: 'private' as const, title: privateAddon.label, keywords: '图库投递 Discord Webhook 跨设备同步', open: privateAddon.open }] : []),
     ...additionalSettings(panels).map(panel => ({ kind: 'panel' as const, title: panel.title, keywords: '', panel })),
-  ], [local, panels]);
+  ], [local, panels, privateAddon]);
 
   useEffect(() => {
     if (!focus || requestedPluginFocus.peek() !== focus) return;
     requestedPluginFocus.value = null;
     const { target } = focus;
     if (!target) { setSearchOpen(true); return; }
-    if (typeof target === 'object' && 'pluginId' in target) {
+    if (typeof target === 'object' && !(target instanceof HTMLElement) && 'pluginId' in target) {
       setExtraPanel(null);
       setDetailExt(list.find(ext => ext.id === target.pluginId) ?? null);
       return;
@@ -847,9 +847,10 @@ export function PluginsPage() {
         <FoldSection key={qKey ? 'search' : 'browse'} title="其他设置" summary={`${otherSettings.length} 项`} defaultOpen={!!qKey}>
           {otherSettings.map((item, index) => (
             <NavRow key={index} title={item.title} external={item.kind !== 'panel'}
-              sub={item.kind === 'workbench' ? '在工作台中打开' : undefined}
+              sub={item.kind === 'workbench' ? '在工作台中打开' : item.kind === 'private' ? '星绘 › 图库投递' : undefined}
               onClick={() => {
                 if (item.kind === 'panel') { setExtraPanel(item.panel); return; }
+                if (item.kind === 'private') { item.open(); return; }
                 if (!hostLinkAvailable(item.button)) {
                   toast('warning', '此入口已不可用，请重新打开扩展页。');
                   return;

@@ -23,7 +23,7 @@ function documentFor(html:string) {
   });
   return '<!doctype html><html lang="zh-CN"><meta charset="utf-8">'+
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">'+
-    '<style>body{margin:12px;font:16px/1.6 system-ui;overflow-wrap:anywhere;color:#243243;background:white}img{max-width:100%}</style><body>'+body+'</body></html>';
+    '<style>body{margin:12px;font:16px/1.6 system-ui;overflow-wrap:anywhere;color:#243243;background:transparent}img{max-width:100%}</style><body>'+body+'</body></html>';
 }
 
 export function FrontendWorkbench({draft,state}:{draft:XingZhuanDraft; state?:State}) {

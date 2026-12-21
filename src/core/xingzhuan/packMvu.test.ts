@@ -41,6 +41,12 @@ it('PNG 双块往返保留可编辑结构、初值和状态栏',()=>{
   expect(d.mvu).toEqual({...mvu,patch:''});
   expect(d.frontend).toEqual({...frontend,text:'',message:''});
 });
+it('状态栏沙盒保持透明背景',()=>{
+  const card=projectDraftToCardJson(packMvu(sample())) as any;
+  const status=card.data.extensions.regex_scripts.find((r:any)=>r.scriptName==='星撰 · 状态栏');
+  expect(status.replaceString).toContain('background:transparent');
+  expect(JSON.stringify(card)).toContain('background:transparent');
+});
 it('空白卡不启用状态栏时仅生成清洗规则',()=>{
   const d=packMvu({...createBlankCardDraft(),mvu:{...mvu,schema:'z.object({好感:z.number()})'}});
   expect(d.regexScripts).toHaveLength(2);

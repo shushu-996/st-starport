@@ -33,7 +33,7 @@ function registration(text:string) {
 function statusHtml(template:string) {
   const encoded=(value:string)=>JSON.stringify(value).replaceAll('<','\\u003c').replaceAll('$','\\u0024').replaceAll('{','\\u007b').replaceAll('\x60','\\u0060');
   const source=ejs+'\n'+runtime+'\nself.onmessage=e=>self.postMessage(renderPreview(e.data));';
-  return '\x60\x60\x60html\n<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';worker-src blob:;script-src \'unsafe-inline\' \'unsafe-eval\';style-src \'unsafe-inline\';img-src data:;frame-src \'self\';base-uri \'none\'"><body style="margin:0"><output></output><iframe sandbox="" style="display:block;width:100%;height:240px;border:0"></iframe><script type="module">\nconst template='+encoded(template)+',source='+encoded(source)+';\n'+frame+'\n</script></body>\n\x60\x60\x60';
+  return '\x60\x60\x60html\n<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';worker-src blob:;script-src \'unsafe-inline\' \'unsafe-eval\';style-src \'unsafe-inline\';img-src data:;frame-src \'self\';base-uri \'none\'"><body style="margin:0;background:transparent"><output></output><iframe sandbox="" style="display:block;width:100%;height:240px;border:0;background:transparent"></iframe><script type="module">\nconst template='+encoded(template)+',source='+encoded(source)+';\n'+frame+'\n</script></body>\n\x60\x60\x60';
 }
 
 function attachScripts(ext:Obj,schema:string) {

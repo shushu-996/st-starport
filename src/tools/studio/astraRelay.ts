@@ -21,7 +21,7 @@ interface RelayRequest {
   provider?: string;
   secretId?: string;
   headers?: Record<string, string>;
-  mode?: 'chat';
+  mode?: 'chat' | 'decisions';
   action?: 'encode-vibe' | 'subscription';
   payload?: Record<string, unknown> | FormData;
 }

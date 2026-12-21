@@ -1,4 +1,5 @@
 import { useStyleLibrary } from './StyleLibraryTools';
+import { styleModelVersion, styleTopicTags } from '../../core/styleLibrary';
 import { lukerNaiV5 } from '../../core/naiTransport';
 import { hasAstraRelay } from '../../tools/studio/astraRelay';
 import { NaiServiceBinding } from './NaiConnections';
@@ -167,6 +168,7 @@ import {
 import { openIllustrationLightbox } from '../../tools/illust/inlineMount';
 import { createStyleThumbnail, openNaiInspector } from '../../tools/illust/naiInspect';
 import { privateGalleryAddon } from '../../privateSlot';
+import { StarYuanCodexAction } from './StarYuanCodexAction';
 import { illustStudioTab, type IllustStudioTab } from '../views';
 import { LibraryBackupModal, type LibraryBackupModalRequest } from '../LibraryBackupModal';
 import {
@@ -426,6 +428,7 @@ export function IllustGlobalPage() {
   const [pickingRemoval, setPickingRemoval] = useState(false);
   const savedProfiles = allIllustProfiles();
   const privAddon = privateGalleryAddon.value;
+  const StyleAction = StarYuanCodexAction;
   const illustTab: IllustStudioTab = rawIllustTab === 'delivery' && !privAddon?.Component ? 'conn' : rawIllustTab;
 
   const naiShortLabel = (NAI_MODELS.find((m) => m.id === cfg.naiModel)?.label || cfg.naiModel || 'V4.5')
@@ -512,7 +515,7 @@ export function IllustGlobalPage() {
 
   const tagCountMap = new Map<string, number>();
   for (const p of presets) {
-    for (const t of p.tags ?? []) {
+    for (const t of styleTopicTags(p)) {
       const clean = t.trim();
       if (!clean) continue;
       tagCountMap.set(clean, (tagCountMap.get(clean) ?? 0) + 1);
@@ -521,7 +524,8 @@ export function IllustGlobalPage() {
   const allStyleTags = [...tagCountMap.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const effectiveTagFilter = styleTagFilter && tagCountMap.has(styleTagFilter) ? styleTagFilter : '';
 
-  const { shown: filteredPresets, toolbar: styleTools } = useStyleLibrary(isGptNatural ? presets : presets.filter((p) => {
+  const { shown: filteredPresets, toolbar: styleTools } = useStyleLibrary(presets, false, isGptNatural ? '' : styleQuery, (p) => {
+    if (isGptNatural) return true;
     if (effectiveTagFilter && !(p.tags ?? []).some((t) => t.toLowerCase() === effectiveTagFilter.toLowerCase())) {
       return false;
     }
@@ -529,7 +533,7 @@ export function IllustGlobalPage() {
     const src = resolveStylePresetSource(p);
     if (effectiveSrcFilter === 'builtin') return src === 'builtin' || src === 'gpt';
     return src === effectiveSrcFilter;
-  }), false, isGptNatural ? '' : styleQuery);
+  });
   const selectedStyle = editingStyleId ? presets.find((p) => p.id === editingStyleId) ?? null : null;
   const isBuiltin = selectedStyle ? BUILTIN_STYLE_PRESETS.some((b) => b.id === selectedStyle.id) : false;
   useEffect(() => {
@@ -585,6 +589,7 @@ export function IllustGlobalPage() {
     const pickCover = (e: Event) => editor ? editor.pickCover() : triggerPickCover(selectedStyle.id, e);
     const inputClass = editor ? 'sp-im-input' : 'text_pole';
     return <>
+      {StyleAction && selectedStyle.catalogRef && <StyleAction preset={selectedStyle} />}
       <div class="stm-style-modal-top">
         {!isGptNatural && (
           <div class="stm-style-modal-cover">
@@ -3530,6 +3535,14 @@ export function IllustGlobalPage() {
                 </button>
                 <button
                   type="button"
+                  class={cfg.autoDirectorThinking ? 'stm-quick-pill on' : 'stm-quick-pill'}
+                  onClick={() => updateIllustConfig({ autoDirectorThinking: !cfg.autoDirectorThinking })}
+                  title="默认自动配图直接请求 JSON。开启后跟随思维链总开关，可能增加回复长度。"
+                >
+                  自动配图跟随思维链
+                </button>
+                <button
+                  type="button"
                   class={`stm-quick-pill ${toolTransportActive ? 'on' : ''}`}
                   onClick={() => {
                     const nextOn = !toolTransportActive;
@@ -4616,6 +4629,7 @@ export function IllustGlobalPage() {
             <input ref={styleJsonInputRef} type="file" accept=".zip,.json,application/zip,application/json" hidden onChange={(e) => { void handleStyleJsonPicked(e); }} />
 
           {mobile ? <MobileStyles presets={presets} current={curStyle}
+            catalog={StyleAction && <StyleAction inToolbar />}
             fields={renderStyleFields} natural={isGptNatural}
             onInspect={() => void openNaiInspector({ preferredTab: 'style' })}
             cover={resolveStyleCoverSrc}
@@ -4630,6 +4644,7 @@ export function IllustGlobalPage() {
               <span class="stm-sec-act-group">
                 {!isGptMode && (
                   <>
+                    {StyleAction && <StyleAction />}
                     <button
                       type="button"
                       class="stn-btn stn-btn-small stn-btn-primary"
@@ -4817,6 +4832,7 @@ export function IllustGlobalPage() {
                       {filteredPresets.map((p) => {
                         const isCur = p.id === curStyle.id;
                         const isSel = selectedStyle?.id === p.id;
+                        const model = styleModelVersion(p);
                         const previewSrc = resolveStyleCoverSrc(p.previewPath);
                         const hue = styleCardHue(p.id + p.name);
                         return (
@@ -4849,9 +4865,10 @@ export function IllustGlobalPage() {
                                 <i class="fa-solid fa-camera" />
                                 <span>封面</span>
                               </button>
-                              {isCur && <span class="stm-style-card-active-badge">✓ 在用</span>}
+                              {isCur && <span class="stm-style-card-active-badge">{model && model+' · '}✓ 在用</span>}
                               {!isCur && (() => {
                                 const src = resolveStylePresetSource(p);
+                                if (model) return <span class="stm-style-card-src-badge">{model}</span>;
                                 return src !== 'builtin' && src !== 'gpt' ? (
                                   <span class={`stm-style-card-src-badge is-${src}`}>{styleSourceLabel(src)}</span>
                                 ) : null;
@@ -4890,6 +4907,7 @@ export function IllustGlobalPage() {
                       const previewSrc = resolveStyleCoverSrc(p.previewPath);
                       const hue = styleCardHue(p.id + p.name);
                       const recipeNote = formatStyleBoundRecipeSummary(p.boundRecipe);
+                      const model = styleModelVersion(p);
                       return (
                         <div
                           key={p.id}
@@ -4931,7 +4949,8 @@ export function IllustGlobalPage() {
                                   if (src === 'custom') return <Tag tone="ok">自建</Tag>;
                                   return <Tag>内置</Tag>;
                                 })()}
-                                {(p.tags ?? []).slice(0, 3).map((tg) => (
+                                {model && <Tag tone="accent">{model}</Tag>}
+                                {styleTopicTags(p).slice(0, 3).map((tg) => (
                                   <Tag key={tg}>#{tg}</Tag>
                                 ))}
                                 {recipeNote && <Tag tone="accent" title={`切到此画风自动套用：${recipeNote}`}>配方</Tag>}

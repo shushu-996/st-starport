@@ -56,6 +56,11 @@ describe('shouldPopUpdateToast', () => {
 });
 
 describe('installed update source', () => {
+  it('区分内置星港和同名第三方安装', () => {
+    expect(extensionIdFromModuleUrl('https://host/scripts/extensions/starport/dist/chunk.js?v=1')).toBe('starport');
+    expect(extensionIdFromModuleUrl('https://host/scripts/extensions/third-party/starport/dist/index.js')).toBe('third-party/starport');
+    expect(extensionIdFromModuleUrl('https://host/scripts/extensions/other/dist/index.js')).toBeNull();
+  });
   it('preserves the exact case of the installation and reads the checked-out fork branch', () => {
     expect(extensionIdFromModuleUrl('https://tavern.example/scripts/extensions/third-party/ST-StarPort/dist/chunk-index.js'))
       .toBe('third-party/ST-StarPort');

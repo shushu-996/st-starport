@@ -17,7 +17,7 @@ function refresh() {
     worker.terminate();
     if (active!==worker) return;
     notice.textContent=data.error || '';
-    panel.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';img-src data:;base-uri \'none\';form-action \'none\'">'+data.html;
+    panel.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';img-src data:;base-uri \'none\';form-action \'none\'"><style>html,body{background:transparent}</style>'+data.html;
   };
   worker.postMessage({template,state:vars.stat_data ?? {},message});
 }

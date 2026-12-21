@@ -1,17 +1,20 @@
+import { nativePerfOn, perfAllowed } from './perfMode';
+import { installRenderLimits } from './renderLimits';
 /**
  * 星港 · 百楼防卡防烫加速引擎与第 0 楼美化样式驻留守护：
- * 1. 动态楼层窗口：分端守护长对话 DOM 数量（手机 28 楼 / 电脑 64 楼），将顶部英文 #show_more_messages 升级为直观中文横条；
+ * 1. 普通酒馆按需限制初次显示的楼层数、手机流式刷新频率，保留原生历史入口和设置；
  * 2. 第 0 楼 <style> 驻留守护：当长对话把第 0 楼开场白折叠卸载出 DOM 时，自动提取其中的全局 <style> 驻留 <head>，确保角色卡自带美化永不崩坏；
- * 3. 离屏楼层休眠与手机温和限帧：最新 8 楼保持全活跃，上方历史楼层启用 content-visibility:auto 渲染隔离与图片异步解码；手机端流式重排限帧 15fps 防发烫。
+ * 3. 离屏楼层休眠：最新 8 楼保持全活跃，上方历史楼层启用 content-visibility:auto 渲染隔离与图片异步解码。
  */
 import { installChatResume } from './chatResume';
 import { applyOptions, installControls, syncCooling } from './perfControls';
 import './perf.css';
 import { hostWindow, virtualChat } from './hostPerf';
 import { installChatReading, readingChat, readingRevision } from './chatReading';
-import { signal } from '@preact/signals';
+import { batch, computed, effect, signal } from '@preact/signals';
 import { extractSafeStyleCss, partitionChatFloors } from '../core/readingTools';
-import { ctx, saveSettings, settings, stModule } from '../st/st';
+import { shellActive } from '../ui/views';
+import { ctx, peekSettings, saveSettings, settings, stModule } from '../st/st';
 
 export interface PerfEngineConfig {
   enabled: boolean;
@@ -20,15 +23,69 @@ export interface PerfEngineConfig {
 
 const FLOOR0_STYLE_ID = 'stm-floor0-style-anchor';
 const HIBERNATE_STYLE_ID = 'stm-offscreen-hibernate-style';
-const MOBILE_KEEP_FLOORS = 28;
-const DESKTOP_KEEP_FLOORS = 64;
-const MOBILE_STREAMING_FPS = 15;
-
 export const perfEngineOn = signal<boolean>(true);
 export const perfFloorWindowOn = signal<boolean>(true);
 
-let savedHostTruncation: number | null = null;
-let savedHostStreamingFps: number | null = null;
+export const perfLoadLimitOn = signal(true);
+export const perfStreamLimitOn = signal(true);
+export const perfFirstStyleOn = signal(true);
+const running = computed(() => perfAllowed.value && perfEngineOn.value);
+
+function readPerfPreferences() {
+  const s = peekSettings();
+  batch(() => {
+    nativePerfOn.value = s.perfNativeEnabled !== false;
+    perfEngineOn.value = s.perfEngineEnabled !== false;
+    perfFloorWindowOn.value = s.perfFloorWindowEnabled !== false;
+    // Up to 3.7.5 the old window option controlled the initial limit.
+    perfLoadLimitOn.value = s.perfLoadLimitEnabled ?? (s.perfFloorWindowEnabled !== false);
+    perfStreamLimitOn.value = s.perfStreamLimitEnabled !== false;
+    perfFirstStyleOn.value = s.perfFirstStyleEnabled !== false;
+  });
+}
+
+let policyInstalled = false;
+export function installPerfPolicy(): void {
+  if (policyInstalled) return;
+  const c = ctx();
+  readPerfPreferences();
+  const revision = signal(0);
+  for (const event of [c.eventTypes?.APP_READY, c.eventTypes?.SETTINGS_LOADED_AFTER]) {
+    if (event) c.eventSource?.on(event, () => batch(() => {
+      readPerfPreferences();
+      revision.value++;
+    }));
+  }
+  effect(() => {
+    void revision.value;
+    if (!running.value || hostWindow()) return;
+    const pu = ctx().powerUserSettings;
+    if (!pu || typeof pu !== 'object') return;
+    return installRenderLimits(pu, { load: perfLoadLimitOn.value, stream: perfStreamLimitOn.value }, isMobileScreen, hostWindow);
+  });
+  policyInstalled = true;
+}
+
+export function setPerfLoadLimitEnabled(on: boolean) {
+  settings().perfLoadLimitEnabled = on;
+  perfLoadLimitOn.value = on;
+  saveSettings();
+}
+
+export function setPerfStreamLimitEnabled(on: boolean) {
+  settings().perfStreamLimitEnabled = on;
+  perfStreamLimitOn.value = on;
+  saveSettings();
+}
+
+export function setPerfFirstStyleEnabled(on: boolean) {
+  settings().perfFirstStyleEnabled = on;
+  perfFirstStyleOn.value = on;
+  if (!on) { removeFloorZeroAnchor(); cachedFloorZeroCss = ''; }
+  else schedulePerfSync();
+  saveSettings();
+}
+
 let cachedChatKey = '';
 let cachedFloorZeroCss = '';
 let installed = false;
@@ -78,7 +135,7 @@ function removeFloorZeroAnchor(): void {
 }
 
 function syncFloorZeroStyleGuard(mesNodes: HTMLElement[]): void {
-  if (!perfEngineOn.value) {
+  if (!perfFirstStyleOn.peek()) {
     removeFloorZeroAnchor();
     return;
   }
@@ -135,42 +192,18 @@ function syncFloorZeroStyleGuard(mesNodes: HTMLElement[]): void {
   }
 }
 
-function syncHostPerfParams(): void {
-  try {
-    const pu = ctx()?.powerUserSettings;
-    if (!pu || typeof pu !== 'object') return;
-    const mobile = isMobileScreen();
-    const wantWindow = !hostWindow() && perfEngineOn.value && perfFloorWindowOn.value;
-    const targetKeep = mobile ? MOBILE_KEEP_FLOORS : DESKTOP_KEEP_FLOORS;
-
-    if (wantWindow) {
-      if (savedHostTruncation === null && typeof pu.chat_truncation === 'number') {
-        savedHostTruncation = pu.chat_truncation;
-      }
-      if (typeof pu.chat_truncation !== 'number' || pu.chat_truncation === 0 || pu.chat_truncation > targetKeep) {
-        pu.chat_truncation = targetKeep;
-      }
-    } else if (savedHostTruncation !== null) {
-      pu.chat_truncation = savedHostTruncation;
-      savedHostTruncation = null;
-    }
-
-    if (perfEngineOn.value && mobile && !hostWindow()) {
-      const curFps = Number(pu.streaming_fps);
-      if (Number.isFinite(curFps) && curFps > MOBILE_STREAMING_FPS) {
-        if (savedHostStreamingFps === null) savedHostStreamingFps = curFps;
-        pu.streaming_fps = MOBILE_STREAMING_FPS;
-      }
-    } else if (savedHostStreamingFps !== null) {
-      pu.streaming_fps = savedHostStreamingFps;
-      savedHostStreamingFps = null;
-    }
-  } catch { /* ignore */ }
+const asyncImages = new WeakSet<HTMLImageElement>();
+function releaseFloor(m: HTMLElement) {
+  m.classList.remove('stm-mes-hibernate');
+  m.style.removeProperty('--stm-floor-h');
+  for (const img of m.querySelectorAll<HTMLImageElement>('img[decoding]')) {
+    if (asyncImages.delete(img) && img.decoding === 'async') img.removeAttribute('decoding');
+  }
 }
 
-function syncOffscreenHibernation(chatEl: HTMLElement, mesNodes: HTMLElement[]): void {
+function syncOffscreenHibernation(mesNodes: HTMLElement[]): void {
   const sleeping = 'stm-mes-hibernate';
-  const { hibernate, awake } = perfEngineOn.value
+  const { hibernate, awake } = perfEngineOn.value && perfFloorWindowOn.value
     ? partitionChatFloors(mesNodes, 8, isMobileScreen() ? 9 : 12)
     : { hibernate: [], awake: mesNodes };
   // Read the entire batch before changing any class or style. A write between
@@ -178,7 +211,7 @@ function syncOffscreenHibernation(chatEl: HTMLElement, mesNodes: HTMLElement[]):
   const entering = hibernate.filter(m => !m.classList.contains(sleeping));
   const heights = entering.map(m => m.offsetHeight);
   for (const m of awake) {
-    if (m.classList.contains(sleeping)) m.classList.remove(sleeping);
+    if (m.classList.contains(sleeping)) releaseFloor(m);
   }
   if (!perfEngineOn.value) return;
   for (const [i, m] of entering.entries()) {
@@ -186,26 +219,15 @@ function syncOffscreenHibernation(chatEl: HTMLElement, mesNodes: HTMLElement[]):
     if (h >= 44) m.style.setProperty('--stm-floor-h', `${h}px`);
     m.classList.add(sleeping);
     for (const img of Array.from(m.querySelectorAll<HTMLImageElement>('img:not([decoding])'))) {
+      asyncImages.add(img);
       img.decoding = 'async';
-    }
-  }
-
-  // 友好中文化顶部 #show_more_messages 横条
-  const showMore = chatEl.querySelector<HTMLElement>(':scope > #show_more_messages');
-  if (showMore && mesNodes.length > 0) {
-    const firstId = Number(mesNodes[0].getAttribute('mesid'));
-    if (Number.isFinite(firstId) && firstId > 0) {
-      const nextText = `↑ 展开更早对话（上方还有 ${firstId} 楼已折叠防卡顿）`;
-      if (showMore.textContent !== nextText) {
-        showMore.textContent = nextText;
-      }
     }
   }
 }
 
 let deferredSync = false;
 function runPerfSync(): void {
-  syncHostPerfParams();
+  if (!running.peek()) return;
   const chat = document.getElementById('chat');
   if (!chat) return;
   const floors = Array.from(chat.querySelectorAll<HTMLElement>(':scope > .mes'));
@@ -213,11 +235,11 @@ function runPerfSync(): void {
   syncCooling(floors);
   // A hidden viewport can report zero or temporary heights. Sample when visible.
   deferredSync = document.hidden;
-  if (!deferredSync && !virtualChat()) syncOffscreenHibernation(chat, floors);
+  if (!deferredSync && !virtualChat()) syncOffscreenHibernation(floors);
 }
 
 function schedulePerfSync(): void {
-  if (syncTimer) return;
+  if (!running.peek() || syncTimer) return;
   syncTimer = window.setTimeout(() => {
     syncTimer = null;
     if (readingChat()) { schedulePerfSync(); return; }
@@ -227,16 +249,15 @@ function schedulePerfSync(): void {
 
 export function setPerfEngineEnabled(on: boolean): void {
   perfEngineOn.value = on;
-  applyOptions(on);
   const s = settings();
   s.perfEngineEnabled = on;
   saveSettings();
-  runPerfSync();
 }
 
 export function setPerfFloorWindowEnabled(on: boolean): void {
   perfFloorWindowOn.value = on;
   const s = settings();
+  s.perfLoadLimitEnabled ??= perfLoadLimitOn.peek();
   s.perfFloorWindowEnabled = on;
   saveSettings();
   runPerfSync();
@@ -248,7 +269,7 @@ export function setPerfFloorWindowEnabled(on: boolean): void {
  * 调用此函数可在保持底部阅读锚点不跳的前提下作废旧高度缓存，并在下一帧按新几何重新采样。
  */
 export function invalidatePerfFloorHeights(defaultFloorHeight = 260): void {
-  if (virtualChat()) return;
+  if (!shellActive.peek() || !running.peek() || !perfFloorWindowOn.peek() || virtualChat()) return;
   const chat = document.getElementById('chat');
   if (!chat) return;
   const clamped = Math.max(160, Math.min(1200, Math.round(defaultFloorHeight || 260)));
@@ -258,12 +279,11 @@ export function invalidatePerfFloorHeights(defaultFloorHeight = 260): void {
   const stickBottom = distFromBottom <= 120 && !readingChat();
   chat.style.setProperty('--stm-default-floor-h', `${clamped}px`);
   for (const m of Array.from(chat.querySelectorAll<HTMLElement>(':scope > .mes'))) {
-    m.style.removeProperty('--stm-floor-h');
-    m.classList.remove('stm-mes-hibernate');
+    releaseFloor(m);
   }
   if (typeof window.requestAnimationFrame === 'function') {
     window.requestAnimationFrame(() => {
-      if (!chat.isConnected || chatKey !== currentChatIdentity()) return;
+      if (!shellActive.peek() || !running.peek() || !chat.isConnected || chatKey !== currentChatIdentity()) return;
       if (readingChat()) { schedulePerfSync(); return; }
       if (stickBottom && revision === readingRevision()) {
         chat.scrollTop = Math.max(0, chat.scrollHeight - chat.clientHeight - distFromBottom);
@@ -287,7 +307,7 @@ export async function jumpToChatFloor(targetMesId: number): Promise<boolean> {
     guard++;
     const found = chat.querySelector<HTMLElement>(`:scope > .mes[mesid="${targetMesId}"]`);
     if (found) {
-      found.classList.remove('stm-mes-hibernate');
+      if (found.classList.contains('stm-mes-hibernate')) releaseFloor(found);
       found.scrollIntoView({ behavior: 'smooth', block: 'center' });
       found.classList.remove('stm-catalog-target');
       void found.offsetWidth;
@@ -321,23 +341,51 @@ export function installPerfEngine(): void {
   }
   installed = true;
 
-  const s = settings();
-  perfEngineOn.value = s.perfEngineEnabled !== false;
-  perfFloorWindowOn.value = s.perfFloorWindowEnabled !== false;
-
+  installPerfPolicy();
   installChatReading(chat);
-  if (!virtualChat()) installChatResume(chat, currentChatIdentity, isMobileScreen);
+  const cancelResume = virtualChat() ? undefined : installChatResume(chat, currentChatIdentity, () => running.peek() && isMobileScreen());
   ensureHibernateCss();
-  installControls(perfEngineOn.value, currentChatIdentity, schedulePerfSync);
-  runPerfSync();
+  installControls(false, currentChatIdentity, schedulePerfSync);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && deferredSync) schedulePerfSync();
   });
 
-  new MutationObserver((records) => {
+  const observer = new MutationObserver((records) => {
     const relevant = (node: Node) => node instanceof Element && node.matches('.mes, #show_more_messages');
     if (records.some(r => Array.from(r.addedNodes).some(relevant) || Array.from(r.removedNodes).some(relevant))) {
       schedulePerfSync();
     }
-  }).observe(chat, { childList: true });
+  });
+  // If both layouts are optimized, switching back to native leaves the
+  // engine running. Discard portrait measurements without scrolling the host.
+  let wasShell = shellActive.peek();
+  shellActive.subscribe(on => {
+    if (wasShell && !on && running.peek() && !virtualChat()) {
+      chat.style.removeProperty('--stm-default-floor-h');
+      for (const m of chat.querySelectorAll<HTMLElement>(':scope > .mes.stm-mes-hibernate')) releaseFloor(m);
+      schedulePerfSync();
+    }
+    wasShell = on;
+  });
+  let wasActive = false;
+  running.subscribe(on => {
+    if (on) {
+      wasActive = true;
+      applyOptions(perfEngineOn.peek());
+      observer.observe(chat, { childList: true });
+      schedulePerfSync();
+    } else if (wasActive) {
+      observer.disconnect();
+      cancelResume?.();
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = null;
+      applyOptions(false);
+      syncCooling([]);
+      deferredSync = false;
+      removeFloorZeroAnchor();
+      cachedFloorZeroCss = '';
+      chat.style.removeProperty('--stm-default-floor-h');
+      for (const m of chat.querySelectorAll<HTMLElement>(':scope > .mes.stm-mes-hibernate')) releaseFloor(m);
+    }
+  });
 }

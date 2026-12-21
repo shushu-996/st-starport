@@ -219,7 +219,7 @@ export async function withoutModelGuard<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } finally { setTimeout(() => { quiet--; }, 1500); }
 }
 
-export function installModelGuard(): void {
+export function installModelGuard(active: () => boolean): void {
   const c = ctx();
   const et = c.eventTypes;
   if (!et?.OAI_PRESET_CHANGED_BEFORE || !et?.OAI_PRESET_CHANGED_AFTER) return;
@@ -232,13 +232,13 @@ export function installModelGuard(): void {
   if (et.CONNECTION_PROFILE_LOADED) {
     c.eventSource.on(et.CONNECTION_PROFILE_LOADED, () => { profileBusyUntil = Date.now() + 1200; });
   }
-  c.eventSource.on(et.OAI_PRESET_CHANGED_BEFORE, () => { before = currentModel(); });
+  c.eventSource.on(et.OAI_PRESET_CHANGED_BEFORE, () => { before = active() ? currentModel() : null; });
   c.eventSource.on(et.OAI_PRESET_CHANGED_AFTER, () => {
     const prev = before;
     before = null;
-    if (!prev?.model || quiet > 0 || Date.now() < profileBusyUntil) return;
+    if (!active() || !prev?.model || quiet > 0 || Date.now() < profileBusyUntil) return;
     setTimeout(() => {
-      if (quiet > 0 || Date.now() < profileBusyUntil) return;
+      if (!active() || quiet > 0 || Date.now() < profileBusyUntil) return;
       const now = currentModel();
       if (sameModel(prev, now)) return;
       // 预设里没存模型 → 模型被清空，没法聊天，没人想要这个结果：直接换回原来的，说一声

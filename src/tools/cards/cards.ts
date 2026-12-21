@@ -179,8 +179,7 @@ export function cachedCardFacts(char: Any, facts = settings().cardFacts): CardFa
  * 卡里的正则、脚本、世界书各有多少。完整的卡现读，顺便记下；只有名字等几项的卡（懒加载）用记下的，
  * 没记过或卡换过了 = null（这张卡就不显示这几样的提醒，而不是显示成「没有」）。
  */
-export function cardFacts(char: Any, deferSave?: { dirty: boolean }): CardFacts | null {
-  const all = (settings().cardFacts ??= {});
+export function cardFacts(char: Any, deferSave?: { dirty: boolean }, all = (settings().cardFacts ??= {})): CardFacts | null {
   if (char.shallow) return cachedCardFacts(char, all);
   const d = char.data ?? {};
   const key = cardFactsKey(char);

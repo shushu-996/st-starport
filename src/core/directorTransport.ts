@@ -1440,7 +1440,7 @@ export interface ExtractedDirectorJsonResult {
  * 3. 兼容模型忘记写 `</thinking>` 直接输出 `{"scenes":[...]}`（平衡括号扫描器跳过 `[NAI 三层输出前思维链协议]` 等方括号直接定位真实 JSON）；
  * 4. 自动修复末尾多余逗号，仅在思考标签未闭合且无可用答案时标记 `truncatedInThinking`。
  */
-export function extractDirectorJsonValue(rawText: string): ExtractedDirectorJsonResult {
+export function extractDirectorJsonValue(rawText: string, finalOnly = false): ExtractedDirectorJsonResult {
   const raw = String(rawText ?? '');
 
   let stripped = raw
@@ -1460,6 +1460,10 @@ export function extractDirectorJsonValue(rawText: string): ExtractedDirectorJson
     stripped = stripped.slice(lastCloseEnd).trim();
   }
 
+  // 自动配图不能把未闭合思考块里的草稿当成最终分镜。
+  if (finalOnly && OPENING_THINK_TAG_RE.test(stripped)) {
+    return { found: false, cleanedReply: '', truncatedInThinking: true, truncatedInJson: false };
+  }
   const fullScan = scanTextForBestJson(stripped);
   if (fullScan.found) {
     return {

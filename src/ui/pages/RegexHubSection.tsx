@@ -48,7 +48,7 @@ import {
   type UnifiedRegexItem,
 } from '../../tools/studio/regexHub';
 import { trash } from '../../tools/trash';
-import { Empty, Toggle } from '../common';
+import { ActionFeedback, Toggle } from '../common';
 import { requestedRegex } from '../views';
 import { ImeSearchInput } from './LibraryWorkbench';
 import {
@@ -411,6 +411,7 @@ export function SubRegexManagerModal({
   const [items, setItems] = useState<UnifiedRegexItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, retry] = useState(0);
   const [allowed, setAllowed] = useState(() =>
     kind === 'preset' ? isPresetRegexAllowed(targetKey) : isCardRegexAllowed(targetKey),
   );
@@ -445,7 +446,7 @@ export function SubRegexManagerModal({
     return () => {
       alive = false;
     };
-  }, [kind, targetKey]);
+  }, [kind, targetKey, attempt]);
 
   const qKey = searchKey(query);
   const shown = useMemo(
@@ -555,9 +556,9 @@ export function SubRegexManagerModal({
         </div>
 
         {loading ? (
-          <div class="stm-rsp-empty">正在读取正则…</div>
+          <ActionFeedback tone="loading" text="正在读取正则…" />
         ) : loadFailed ? (
-          <div class="stm-rsp-empty">未能完整读取{kind === 'preset' ? '预设' : '角色卡'}，请重新打开后再试。</div>
+          <ActionFeedback tone="error" text={`未能完整读取${kind === 'preset' ? '预设' : '角色卡'}正则`} onRetry={() => retry(n => n + 1)} />
         ) : !shown.length ? (
           <div class="stm-rsp-empty">{qKey ? '没有匹配的正则规则' : '暂无正则规则，可导入或新建'}</div>
         ) : (
@@ -649,6 +650,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
   const latest = useRef(items);
   latest.current = items;
   const [loadError, setLoadError] = useState(false);
+  const [attempt, retry] = useState(0);
   const loadKey = JSON.stringify([char?.avatar, report?.presetApi, report?.presetName, archiveVersion.value, tick]);
   // 仅首次加载未完成时显示骨架占位；后续开关/保存触发的静默同步原位更新，绝不把列表清空闪回「正在读取…」
   const loading = loadedKey === '';
@@ -725,7 +727,7 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
     return () => {
       active = false;
     };
-  }, [loadKey, globalOnly]);
+  }, [loadKey, globalOnly, attempt]);
 
   const globalItems = useMemo(() => items.filter((x) => x.scope === 'global'), [items]);
 
@@ -1160,9 +1162,9 @@ export function RegexHubSection({ initialScope, initialId, globalOnly }: { initi
         )}
 
         {loading ? (
-          <Empty>正在读取全局 / 预设 / 本卡正则…</Empty>
+          <ActionFeedback tone="loading" text="正在读取全局、预设和本卡正则…" />
         ) : loadError ? (
-          <Empty>读取正则失败，请刷新页面重试。</Empty>
+          <ActionFeedback tone="error" text="读取正则失败" onRetry={() => { setLoadedKey(''); retry(n => n + 1); }} />
         ) : !shown.length ? (
           <div class="stm-rsp-empty">当前筛选下暂无正则规则</div>
         ) : (

@@ -14,29 +14,13 @@
 
 .stn-left, .stn-nav { display: none; }
 .stn-sheet-head { display: none; }
-/* 复用星港标题栏和公共按钮，只让人设入口在关闭三栏时继续显示。 */
-body:not(.stn-shell) #PersonaManagement > .stn-sheet-head {
-  display: flex;
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  gap: var(--stnd-s-2, 8px);
-  padding-inline: 0;
-}
-body:not(.stn-shell) #PersonaManagement > .stn-sheet-head .stm-drawer-jump {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  min-height: 32px;
-  white-space: nowrap;
-  color: var(--SmartThemeBodyColor, inherit);
-}
 /* 魔法棒菜单：原版界面里显示「打开星航三栏界面」，三栏界面里显示「关闭星航三栏界面」 */
 body.stn-shell :is(#stm_shell_button, #stn_shell_button) .stn-wand-open,
 body:not(.stn-shell) :is(#stm_shell_button, #stn_shell_button) .stn-wand-close { display: none; }
 
 body.stn-shell {
+  --stn-ui-zoom-close-bg: #10172699;
+  --stn-ui-zoom-close-radius: 50%;
   --stn-nav-h: 48px;
   --stn-L: 260px;
   --stn-R: 0px;
@@ -270,7 +254,7 @@ body.stn-shell.stn-open-modal #top-settings-holder {
 }
 /* 重要：SillyTavern 点击预设条目弹出的 #completion_prompt_manager_popup、以及 #shadow_popup / #character_popup / #shadow_select_chat_popup 等全部直接挂在 <body> 下，
    必须统一抬高至 2147483645+ 压过 #top-settings-holder (2147481001) 与星航台 .stn-sheet (2147483613)，否则点预设条目会弹在当前页面背面！ */
-body :is(
+body:is(.stn-open-modal,.stn-docked,.stn-sheet-open) :is(
   #toast-container,
   #completion_prompt_manager_popup,
   #shadow_popup,
@@ -279,8 +263,7 @@ body :is(
   #select_chat_popup,
   #character_popup,
   #export_format_popup,
-  .popup:not(dialog),
-  #movingDivs > *,
+  #movingDivs > :has(.floating_panel_close),
   #stm_ps_confirm_dialog,
   .st-ps-async-dialog
 ) {
@@ -291,15 +274,15 @@ body :is(
 body.stn-shell > .TH-popup {
   z-index: 2147483645 !important;
 }
-body #completion_prompt_manager_popup {
+body.stn-shell.stn-open-modal #completion_prompt_manager_popup {
   pointer-events: auto !important;
 }
 body.stn-shell.stn-open-modal #character_popup.open {
   z-index: 2147483645 !important;
   pointer-events: auto !important;
 }
-body .select2-container--open,
-body .select2-container--open .select2-dropdown {
+body:is(.stn-open-modal,.stn-docked,.stn-sheet-open) .select2-container--open,
+body:is(.stn-open-modal,.stn-docked,.stn-sheet-open) .select2-container--open .select2-dropdown {
   z-index: 2147483646 !important;
 }
 
@@ -487,6 +470,12 @@ button.stn-ver.new:hover { background: color-mix(in srgb, var(--stnd-text1, #888
 .stn-recent-avatar { width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; object-fit: cover; }
 .stn-recent-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .stn-recent-line1 { display: flex; align-items: baseline; gap: 6px; }
+.stn-recent-task { flex: none; font-size: 12px; color: var(--stnd-accent-ink, var(--stnd-accent)); }
+.stn-recent-task[data-state="completed"]::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 4px;
+  border-radius: 50%; vertical-align: 2px; background: currentColor;
+}
+.stn-recent-task[data-state="failed"] { color: var(--stnd-danger, var(--stnd-text2)); }
 .stn-recent-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .stn-recent-time { flex-shrink: 0; font-size: 11px; color: var(--stnd-text3, #6b707a); }
 .stn-recent-preview {
@@ -3236,14 +3225,14 @@ body.stn-shell .stn-nav.stm-nav-home {
   box-shadow: inset 3px 0 var(--stnd-accent, #5b8def); opacity: 1;
 }
 
-body > .zoomed_avatar[forchar] {z-index:110!important}
-body > .zoomed_avatar[forchar] .panelControlBar {
+body.stn-shell > .zoomed_avatar[forchar] {z-index:110!important}
+body.stn-shell > .zoomed_avatar[forchar] .panelControlBar {
   display:flex!important; opacity:1!important; pointer-events:auto!important;
   visibility:visible!important; top:6px; right:6px; z-index:2100;
 }
-body > .zoomed_avatar[forchar] .dragClose {
+body.stn-shell > .zoomed_avatar[forchar] .dragClose {
   display:grid!important; place-items:center; width:42px!important; height:42px!important;
-  cursor:pointer; background:#10172699; border-radius:50%; color:#fff!important;
+  cursor:pointer; background:var(--stn-ui-zoom-close-bg); border-radius:var(--stn-ui-zoom-close-radius); color:#fff!important;
   font-size:20px!important; opacity:1!important; touch-action:manipulation;
 }
 
@@ -3251,4 +3240,11 @@ body > .zoomed_avatar[forchar] .dragClose {
 body.stn-shell #chat[data-stn-portrait=small]>.mes[data-stm-small-avatar] .mesAvatarWrapper>.avatar,
 body.stn-shell #chat[data-stn-portrait=small]>.mes[data-stm-small-avatar] .mesAvatarWrapper>.avatar img{
   width:42px!important;height:42px!important;object-fit:cover;flex:none
+}
+
+/* A large native book has dozens of controls per row. Keep the original
+   nodes and tab order. Only skip offscreen collapsed rows in our layout. */
+body.stn-shell #WorldInfo:not(.stn-wi-off) #world_popup_entries_list > .world_entry:not(:focus-within, .ui-sortable-helper, .ui-sortable-placeholder, .sortable-drag, .sortable-ghost):has(> form > .inline-drawer > .inline-drawer-header > .world_entry_thin_controls .inline-drawer-icon.down):not(:has(.world_entry_edit)) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 90px;
 }

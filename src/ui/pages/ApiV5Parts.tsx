@@ -1,12 +1,13 @@
 import { ApiSearch } from '../SearchField';
 export { ApiSearch } from '../SearchField';
 import { CardDialog } from '../CardDialog';
+import { ActionFeedback } from '../common';
 import { TitleBar } from '../TitleBar';
 import { type ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 
-export function ApiDialog({ title, children, footer, onClose, busy = false, headerAction, studioSheet }: {
-  headerAction?: ComponentChildren; studioSheet?: boolean;
+export function ApiDialog({ title, children, footer, onClose, busy = false, headerAction, studioSheet, problem }: {
+  headerAction?: ComponentChildren; studioSheet?: boolean; problem?: string;
   title: string; children: ComponentChildren; footer?: ComponentChildren; onClose: () => void; busy?: boolean;
 }) {
   return (
@@ -15,7 +16,10 @@ export function ApiDialog({ title, children, footer, onClose, busy = false, head
       <div class="stm-api-v5-dialog-inner">
         <TitleBar dialog title={title} disabled={busy} onClose={onClose}>{headerAction}</TitleBar>
         <div class="stm-api-v5-dialog-body">{children}</div>
-        {footer && <footer data-stn-part="tools" class="stm-api-v5-actions stn-dialog-actions">{footer}</footer>}
+        {(footer || problem) && <footer data-stn-part="tools" class="stm-api-v5-actions stn-dialog-actions">
+          {problem && <ActionFeedback tone="error" text={problem} />}
+          {footer}
+        </footer>}
       </div>
     </CardDialog>
   );

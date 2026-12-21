@@ -11,6 +11,7 @@ import {
 import { API_SOURCES, COMMON_API_SOURCE_COUNT, getApiSourceMeta, getAvailableApiSources } from '../../tools/studio/apiSources';
 import { ApiChoiceField, ApiDialog } from './ApiV5Parts';
 import { IllustMobileSheet, IllustSheetConfirm } from '../IllustMobileSheet';
+import { ActionFeedback, type ActionResult } from '../common';
 
 const EXAMPLES = [
   '【薄荷公益站】\n接口地址：https://mint-relay.example.com/v1\nAPI Key：sk-mint-example-not-a-real-key\n推荐模型：claude-sonnet-4-5-20250929',
@@ -42,7 +43,11 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
   const [visible, setVisible] = useState(false);
   const [raw, setRaw] = useState('');
   const [sample, setSample] = useState(0);
-  const [status, setStatus] = useState<{ text: string; error?: boolean } | null>(null);
+  const [status, setStatus] = useState<ActionResult | null>(null);
+  const changeRaw = (text: string) => {
+    setRaw(text);
+    setStatus(null);
+  };
   const [busy, setBusy] = useState('');
   const def = getApiSourceMeta(entry.source, mode);
   const chat = mode === 'cc';
@@ -58,7 +63,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
     let cancelled = false;
     void verifyApiSecretBinding('vertexai', entry.secretId).then(key => {
       if (!cancelled) setEntry(old => ({ ...old, vertexAuth: key === vertexAccountKey ? 'full' : 'express' }));
-    }).catch(() => { if (!cancelled) setStatus({ text: '无法确认原密钥类型，请重新选择验证模式和密钥', error: true }); });
+    }).catch(() => { if (!cancelled) setStatus({ text: '无法确认原密钥类型，请重新选择验证模式和密钥', tone: 'error' }); });
     return () => { cancelled = true; };
   }, [vertex, entry.secretId, entry.vertexAuth]);
   const [pendingList, setPendingList] = useState(false);
@@ -92,19 +97,19 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
       setVisible(false);
       setAccountJson(json);
       setRaw('');
-      setStatus({ text: 'JSON 格式检查通过，保存后可测试连通' });
-    } catch (e) { setStatus({ text: (e as Error).message, error: true }); }
+      setStatus({ text: 'JSON 格式检查通过，保存后可测试连通', tone: 'success' });
+    } catch (e) { setStatus({ text: (e as Error).message, tone: 'error' }); }
   };
   const parse = () => {
     if (looksLikeServiceAccount(raw)) { importAccount(raw); return; }
     const result = parseApiPaste(raw);
-    if (!Object.keys(result).length) { setStatus({ text: '未识别到地址、密钥或模型', error: true }); return; }
+    if (!Object.keys(result).length) { setStatus({ text: '未识别到地址、密钥或模型', tone: 'error' }); return; }
     if (!chat || !sources.some(({ value }) => value === result.source)) delete result.source;
     patch({
       ...result,
       ...(result.source && result.source !== entry.source ? { secretId: undefined } : {}),
     });
-    setStatus({ text: '已填入识别到的字段，请核对后保存' });
+    setStatus({ text: '已填入识别到的字段，请核对后保存', tone: 'success' });
   };
 
   async function run(action: 'models' | 'test' | 'save') {
@@ -148,13 +153,14 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
           setPendingList(!history.remember(found));
           setModels(found);
         }
-        setStatus({ text: action === 'test' ? `连通成功 · ${entry.model}`
-          : found.length ? `已拉取 ${found.length} 个模型，可在下方选择`
+        setStatus({ tone: action === 'test' || found.length ? 'success' : 'info',
+          text: action === 'test' ? `连通成功 · ${entry.model}`
+          : found.length ? `已拉取 ${found.length} 个模型`
           : models.length ? '接口未返回模型，已保留上次列表' : '接口未返回模型列表，可手动填写模型 ID' });
       }
     } catch (error) {
       const message = (error as Error).message + (action === 'models' && !vertex ? '。可直接手填模型 ID 并保存。' : '');
-      setStatus({ text: entry.apiKey.trim() ? message.replaceAll(entry.apiKey.trim(), '••••') : message, error: true });
+      setStatus({ text: entry.apiKey.trim() ? message.replaceAll(entry.apiKey.trim(), '••••') : message, tone: 'error' });
     } finally { setBusy(''); }
   }
 
@@ -180,11 +186,12 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
       setConfirmRemoval(false);
       setBusy('delete');
       try { await onStudioDelete(); }
-      catch (e) { setStatus({text:(e as Error).message,error:true}); }
+      catch (e) { setStatus({text:(e as Error).message,tone:'error'}); }
       finally { setBusy(''); }
     };
     return <IllustMobileSheet title={entry.id?'编辑副 API 渠道':'新建副 API 渠道'} onClose={onClose} busy={!!busy}
       footer={<>
+        {status && <ActionFeedback {...status} />}
         {onStudioDelete ? <button data-stn-intent="delete" type="button" class="sp-im-btn danger" disabled={!!busy} onClick={()=>setConfirmRemoval(true)}>删除</button>
           : <button type="button" class="sp-im-btn" disabled={!!busy} onClick={onClose}>取消</button>}
         <button data-stn-intent="save" type="button" class="sp-im-btn primary" disabled={!!busy} onClick={()=>void run('save')}>
@@ -240,15 +247,13 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
           <summary>智能识别与连通测试</summary>
           <div>
             <div class="sp-im-between">
-              <button type="button" class="sp-im-link" onClick={()=>{setRaw(EXAMPLES[sample]);setSample((sample+1)%EXAMPLES.length);}}>填入示例</button>
+              <button type="button" class="sp-im-link" onClick={()=>{changeRaw(EXAMPLES[sample]);setSample((sample+1)%EXAMPLES.length);}}>填入示例</button>
               <button type="button" class="sp-im-link" disabled={!entry.model.trim()} onClick={()=>void run('test')}>{busy==='test'?'测试中…':'测试连通'}</button>
             </div>
-            <textarea class="sp-im-input" value={raw} placeholder="粘贴整段配置文本，自动拆填名称、地址、密钥与模型…" onInput={e=>setRaw(e.currentTarget.value)}/>
+            <textarea class="sp-im-input" value={raw} placeholder="粘贴整段配置文本，自动拆填名称、地址、密钥与模型…" onInput={e=>changeRaw(e.currentTarget.value)}/>
             <button type="button" class="sp-im-btn" style={{alignSelf:'flex-end'}} onClick={parse}>一键识别填入</button>
           </div>
         </details>
-        {status && <span class="sp-im-sub" style={{color:status.error?'var(--im-danger)':'var(--im-blue)',overflowWrap:'anywhere'}}
-          role={status.error?'alert':'status'}>{status.text}</span>}
       </fieldset>
       {confirmRemoval && <IllustSheetConfirm title="删除 API 配置" message={`从酒馆连接库删除「${initial?.name}」？此操作会影响共用这条连接的其他功能。`}
         onClose={()=>setConfirmRemoval(false)} onConfirm={()=>void remove()}/>}
@@ -256,15 +261,17 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
   }
   return (
     <ApiDialog title={`${entry.id ? '编辑' : '新建'}${chat ? ' API 配置' : modeName}`} onClose={onClose} busy={Boolean(busy)}
-      footer={<><button type="button" onClick={onClose} disabled={Boolean(busy)}>取消</button>
+      footer={<>
+        {status && <ActionFeedback {...status} />}
+        <button type="button" onClick={onClose} disabled={Boolean(busy)}>取消</button>
         <button data-stn-intent="save" type="button" class="primary" onClick={() => void run('save')} disabled={Boolean(busy)}>{busy === 'save' ? '保存中…' : onStored ? '保存并返回星忆' : onSaved ? '存入酒馆并选用' : chat ? '保存到酒馆' : '保存到 Luker'}</button></>}>
       <fieldset class="stm-api-v5-fields stm-api-v5-editor" disabled={Boolean(busy)}>
         {onSaved && <small>存入酒馆原生连接库，已填密钥会一起保存。所有引用此连接的功能都会跟随修改。</small>}
         <div class="stm-api-v5-smart">
           <div class="stm-api-v5-between"><b>智能识别粘贴</b>
-            <button type="button" data-stn-action="tool" class="link" onClick={() => { setRaw(EXAMPLES[sample]); setSample((sample + 1) % EXAMPLES.length); }}>填入示例</button>
+            <button type="button" data-stn-action="tool" class="link" onClick={() => { changeRaw(EXAMPLES[sample]); setSample((sample + 1) % EXAMPLES.length); }}>填入示例</button>
           </div>
-          <textarea value={raw} onInput={(event) => setRaw(event.currentTarget.value)} placeholder="粘贴整段配置文本，自动拆填名称、地址、密钥与模型（不限于 sk- 开头）…" />
+          <textarea value={raw} onInput={(event) => changeRaw(event.currentTarget.value)} placeholder="粘贴整段配置文本，自动拆填名称、地址、密钥与模型（不限于 sk- 开头）…" />
           <div data-stn-part="tools" class="stm-api-v5-actions"><button type="button" class="primary" onClick={parse}>一键识别填入</button></div>
         </div>
         <label>{chat ? '连接名称' : '配置名称'}<input value={entry.name} onInput={(event) => patch({ name: event.currentTarget.value })} /></label>
@@ -305,7 +312,7 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
                   if (!file) return;
                   setBusy('file');
                   try { importAccount(await file.text()); }
-                  catch { setStatus({ text: '无法读取 JSON 文件', error: true }); }
+                  catch { setStatus({ text: '无法读取 JSON 文件', tone: 'error' }); }
                   finally { setBusy(''); }
                 }}/>
               <button type="button" data-stn-action="tool" class="link" onClick={async () => {
@@ -314,8 +321,8 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
                   const secretId = await activeVertexAccountId();
                   if (!secretId) throw new Error('酒馆未启用服务账号，请导入 JSON');
                   patch({ secretId, apiKey: '', url: '' }); setAccountJson('');
-                  setStatus({ text: '已关联酒馆当前启用的服务账号' });
-                } catch (error) { setStatus({ text: (error as Error).message, error: true }); }
+                  setStatus({ text: '已关联酒馆当前启用的服务账号', tone: 'success' });
+                } catch (error) { setStatus({ text: (error as Error).message, tone: 'error' }); }
                 finally { setBusy(''); }
               }}>使用酒馆已启用的账号</button>
             </div>
@@ -384,8 +391,6 @@ export function ApiV5Editor({ initial, mode = 'cc', onClose, onApplyMvu, onSaved
           <option value="" disabled>从 {choices.length} 个模型中选择</option>
           {choices.map(model => <option key={model} value={model}>{model}</option>)}
         </select></label>)}
-        {status && <p class={`stm-api-v5-feedback ${status.error ? 'is-error' : 'is-success'}`}
-          role={status.error ? 'alert' : 'status'}>{status.text}</p>}
         {chat && !onSaved && !onStored && <div class="stm-api-v5-divider">
           <label class="stm-api-v5-between"><b>{onApplyMvu ? '保存后立即应用到 MVU 副 API' : '保存后立即切换为当前主连接'}</b>
             <input data-stn-part="check" type="checkbox" checked={apply} onChange={(event) => setApply(event.currentTarget.checked)} />

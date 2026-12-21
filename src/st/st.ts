@@ -58,7 +58,7 @@ export async function stModule(url: string): Promise<Any | null> {
  * 酒馆的 openGroupChat 只在已经选中这个群时换聊天，不会选中群，所以先用 openGroupById 选中群。
  */
 export async function openGroup(groupId: string, chatId?: string): Promise<void> {
-  if (!canSwitchChat()) return;
+  if (!canSwitchChat('group')) return;
   const c = ctx();
   if (String(c.groupId ?? '') !== groupId) {
     const gc = await stModule('/scripts/group-chats.js');
@@ -107,11 +107,42 @@ export function charaFileName(avatar: string | undefined): string {
   return (avatar ?? '').replace(/\.[^/.]+$/, '');
 }
 
-/** 正在生成回复，或有消息正在编辑（编辑框还没保存）。 */
-/**
- * 正在生成回复时，酒馆不让换卡、换群（什么也不做，也不提示）。工具箱换聊天前先问一句，没法换就告诉玩家。
- */
-export function canSwitchChat(): boolean {
+export interface ChatTask {
+  id: string;
+  avatar: string;
+  chatId: string;
+  state: 'running' | 'completed' | 'failed';
+  unread: boolean;
+}
+
+interface ChatTaskHost {
+  switchState(): 'idle' | 'saving' | 'editing' | 'managed' | 'busy';
+  subscribe(listener: (tasks: readonly ChatTask[]) => void): () => void;
+}
+
+let taskHost: ChatTaskHost | undefined;
+
+export async function watchChatTasks(listener: (tasks: readonly ChatTask[]) => void): Promise<void> {
+  const host = (globalThis as { __ASTRA_HOST__?: {
+    hasCapability(feature: string): boolean;
+    getChatTasks(): Promise<ChatTaskHost>;
+  } }).__ASTRA_HOST__;
+  if (!host?.hasCapability('chat-tasks')) return;
+  taskHost = await host.getChatTasks();
+  taskHost.subscribe(listener);
+}
+
+/** 只有宿主已接手的单聊可以边生成边切换到其他单聊。 */
+export function canSwitchChat(target: 'single' | 'group'): boolean {
+  if (taskHost) {
+    const state = taskHost.switchState();
+    if (state === 'idle' || (state === 'managed' && target === 'single')) return true;
+    if (state === 'editing') toast('info', '请先保存或取消正在编辑的消息。');
+    else if (state === 'saving') toast('info', '正在保存聊天，请稍后再切换。');
+    else if (state === 'managed') toast('info', '回复生成中，暂时只能切换到其他单聊。');
+    else toast('info', '回复还在生成，请稍后再切换聊天。');
+    return false;
+  }
   const stop = document.getElementById('mes_stop');
   if (!stop || getComputedStyle(stop).display === 'none') return true;
   toast('info', '回复还在生成，写完才能换聊天。想马上换，先点停止。');
@@ -336,6 +367,8 @@ export interface StylePreset {
   /** 首次加入本地画风库的时间，旧记录按原库顺序排列。 */
   addedAt?: number;
   id: string;
+  /** Stable upstream reference, independent of local renaming and copy IDs. */
+  catalogRef?: string;
   name: string;
   /** 给人看的简明中文风格说明（展示在卡片副标题，避免糊一脸英文 Tag） */
   descZh?: string;
@@ -444,6 +477,7 @@ export interface IllustConfig {
   autoGenerate: boolean;
   /** 手动临时暂停自动生图（保持 autoGenerate 开启状态，但收到新回复时暂不自动触发，一键即可恢复） */
   autoGeneratePaused?: boolean;
+  autoDirectorThinking?: boolean;
   trackOutfits?: boolean;
   placement: 'inline' | 'bottom';
   backend: IllustBackendId;
@@ -694,6 +728,8 @@ export interface StnSettings {
   seriesNoSuggest?: Record<string, string[]>;
   /** 收起回复开头的思考过程：只改显示和发给 AI 的那份，消息原文和酒馆设置都不动（见 tools/thinkFold.ts）。 */
   thinkFold: boolean;
+  /** 原版界面也记录每轮用量和提示词分析（默认关闭）。 */
+  recordNativeUsage?: boolean;
   /** 点按正文段落局部编辑/AI 重写的触发手势：划选触发 (select，默认最稳) / 双击段落 (dblclick) / 三击段落 (triple) / 关闭 (off)。 */
   paraEditTrigger?: 'select' | 'dblclick' | 'triple' | 'off';
   /** 段落精修（划线局部重写）使用的 LLM 渠道选择（'' / 'auto-sub' 默认优先走副 API，可指定具体副 API 渠道 ID 或 'st-main'） */
@@ -753,14 +789,19 @@ export interface StnSettings {
   themeStudioSync?: ThemeStudioSyncSnapshot;
   /** 百楼防卡防烫与第 0 楼美化 <style> 驻留守护（默认开启） */
   perfEngineEnabled?: boolean;
+  /** 关闭三栏时是否继续运行已勾选的性能项。 */
+  perfNativeEnabled?: boolean;
+  perfLoadLimitEnabled?: boolean;
+  perfStreamLimitEnabled?: boolean;
+  perfFirstStyleEnabled?: boolean;
   performanceTools?: import('../tools/perfControls').PerfOptions;
-  /** 动态楼层渲染窗口（默认开启：手机保留 28 楼 / 电脑保留 64 楼，上翻按需展开） */
+  /** 屏外历史楼层按需渲染（不改酒馆的楼层数和帧率） */
   perfFloorWindowEnabled?: boolean;
   /** 轻触聊天正文空白处进入纯享阅读（默认关闭，按需开启） */
   tapPureReading?: boolean;
   /** 删除聊天消息后自动锁定在最新楼层底部（修复 TT iOS 等移动端删楼跳回第 1 楼的问题，默认开启） */
   lockLatestOnDelete?: boolean;
-  /** 粘贴/选图自动防 413 压缩、开启多模态识图与缩略图预览（默认开启） */
+  /** 粘贴/选图自动防 413 压缩、多模态识图提示与缩略图预览（默认开启） */
   chatVisionEnabled?: boolean;
   /** 快捷回复弹窗显示发图片按钮，沿用原输入栏图标的显隐设置。 */
   chatVisionQuickBtn?: boolean;

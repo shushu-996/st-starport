@@ -267,6 +267,7 @@ export function worldExists(name: string): boolean {
 let envRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
 let chatSettling = false;
+let envVisible = () => true;
 
 /** 合并短时间内的多次环境刷新请求，避免保存预设/世界书时重复同步扫描主线程。 */
 export function scheduleRefreshEnv(delayMs = 120, chatChanged = false): void {
@@ -275,6 +276,7 @@ export function scheduleRefreshEnv(delayMs = 120, chatChanged = false): void {
   if (envRefreshTimer) clearTimeout(envRefreshTimer);
   envRefreshTimer = setTimeout(() => {
     envRefreshTimer = null;
+    if (!envVisible()) { chatSettling = false; envReport.value = null; return; }
     if (chatSettling || envReport.value) refreshEnv();
   }, delayMs);
 }
@@ -290,7 +292,8 @@ export function refreshEnv(): EnvReport {
   return r;
 }
 
-export function installEnvWatch(): void {
+export function installEnvWatch(active = () => true): void {
+  envVisible = active;
   const c = ctx();
   const es = c.eventSource;
   const et = c.eventTypes;

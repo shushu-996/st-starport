@@ -373,7 +373,7 @@ export async function jumpToQuoteFloor(item: QuoteMarkItem): Promise<boolean> {
 
   try {
     if (!sameOwner || !sameChat) {
-      if (!canSwitchChat()) return false;
+      if (!canSwitchChat(item.groupId ? 'group' : 'single')) return false;
       if (item.groupId) {
         await openGroup(item.groupId, item.chatId);
       } else if (item.charAvatar) {

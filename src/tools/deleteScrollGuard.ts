@@ -1,3 +1,4 @@
+import { perfAllowed } from './perfMode';
 /**
  * 星港 · 删楼防跳回顶部（锁定最新楼层）守护：
  * - 修复 TauriTavern iOS / Safari WKWebView 在删除单条或批量消息时，因确认弹窗关闭、
@@ -7,7 +8,7 @@
  *   2. `MESSAGE_DELETED` 落地后跨多动画帧与 `50~360ms` 稳定窗口持续护航，若 WebView 偷改 `scrollTop` 则瞬时拉回最新楼层；
  * - 玩家一旦主动手指触屏或滚轮滑动（`touchstart / pointerdown / wheel`），立即解除本轮锁定，绝不与手动翻阅抢控制权。
  */
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { virtualChat } from './hostPerf';
 import {
   computeBottomScrollTop,
@@ -17,6 +18,7 @@ import {
 import { ctx, saveSettings, settings } from '../st/st';
 
 export const lockLatestOnDeleteOn = signal<boolean>(true);
+const guarding = computed(() => perfAllowed.value && lockLatestOnDeleteOn.value);
 
 const DELETE_TRIGGER_SELECTOR = [
   '.mes_edit_delete',
@@ -64,7 +66,7 @@ function clearStabilization(): void {
 }
 
 function pinChatToLatestFloor(chatEl: HTMLElement, forceBottom = false): void {
-  if (!lockLatestOnDeleteOn.value || userInteracted) return;
+  if (!guarding.peek() || virtualChat() || userInteracted) return;
 
   const lastMes = chatEl.querySelector<HTMLElement>(':scope > .mes:last-of-type');
   if (!lastMes) return;
@@ -98,7 +100,7 @@ function pinChatToLatestFloor(chatEl: HTMLElement, forceBottom = false): void {
 }
 
 export function engageLatestFloorLock(chatEl?: HTMLElement | null): void {
-  if (!lockLatestOnDeleteOn.value || virtualChat()) return;
+  if (!guarding.peek() || virtualChat()) return;
   const chat = chatEl ?? document.getElementById('chat');
   if (!chat) return;
 
@@ -158,7 +160,7 @@ export function installDeleteScrollGuard(): void {
   document.addEventListener(
     'click',
     (e) => {
-      if (!lockLatestOnDeleteOn.value) return;
+      if (!guarding.peek() || virtualChat()) return;
       const target = e.target instanceof Element ? e.target : null;
       if (!target) return;
 
@@ -181,7 +183,7 @@ export function installDeleteScrollGuard(): void {
   );
 
   // 2. 阶段一：DOM 节点同步移除当帧立即锁底（消除等待后端 patchChatMessages 期间闪回 1 楼）
-  new MutationObserver((records) => {
+  const deletionObserver = new MutationObserver((records) => {
     const nowKey = currentChatKey();
     const sameChat = Boolean(nowKey && nowKey === lastChatKey);
     lastChatKey = nowKey;
@@ -212,7 +214,15 @@ export function installDeleteScrollGuard(): void {
     ) {
       engageLatestFloorLock(chat);
     }
-  }).observe(chat, { childList: true });
+  });
+  guarding.subscribe(on => {
+    deleteIntentUntil = 0;
+    clearStabilization();
+    if (on && !virtualChat()) {
+      lastChatKey = currentChatKey();
+      deletionObserver.observe(chat, { childList: true });
+    } else deletionObserver.disconnect();
+  });
 
   // 3. 阶段二：酒馆 MESSAGE_DELETED 正式事件兜底（覆盖 /del 斜杠命令及任意第三方脚本删楼）
   const c = ctx();

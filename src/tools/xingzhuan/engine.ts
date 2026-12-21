@@ -159,6 +159,7 @@ import {
   subApiAuth,
 } from '../studio/apiVault';
 import { greetingsTick } from '../studio/greetings';
+import { startRequestAudit } from '../../core/requestAudit';
 import { idbDel, idbGet, idbSet } from '../studio/idb';
 import {
   normalizeRegexItem,
@@ -1501,6 +1502,7 @@ export async function dispatchWriterSubApiChat(
 
   // 有流式回调时优先启用 SSE 实时流式打字；若个别反代不支持流式则自动回退非流式一次
   const preferStream = onStreamText ? endpoint.stream !== false : Boolean(endpoint.stream);
+  const audit = startRequestAudit({ task: '星撰副 API', channel: prefs.channelId, model: endpoint.model, stream: preferStream });
   const usePreset =
     prefs.presetMode === 'current-preset' || prefs.presetMode === 'named-preset';
 
@@ -1529,13 +1531,19 @@ export async function dispatchWriterSubApiChat(
         transportBridgeNote: notes.bridgeNote,
         onStreamText,
         customChannel: presetChannel,
+        auditSession: audit,
         signal,
       });
 
     try {
-      return await runPresetOnce(applyTransport ? transport : undefined);
+      const out = await runPresetOnce(applyTransport ? transport : undefined);
+      audit.complete(out.length);
+      return out;
     } catch (err) {
-      if (signal.aborted || (err as Error)?.name === 'AbortError') throw err;
+      if (signal.aborted || (err as Error)?.name === 'AbortError') {
+        audit.abort();
+        throw err;
+      }
       const errMsg = (err as Error)?.message ?? String(err);
       if (hasActiveTransport && isToolTransportUpstreamErrorMessage(errMsg)) {
         if (transport.toolCall.enabled && transport.toolCall.choiceMode !== 'auto') {
@@ -1545,13 +1553,28 @@ export async function dispatchWriterSubApiChat(
               toolCall: { ...transport.toolCall, choiceMode: 'auto' },
             });
           } catch (retryErr) {
-            if (signal.aborted || (retryErr as Error)?.name === 'AbortError') throw retryErr;
+            if (signal.aborted || (retryErr as Error)?.name === 'AbortError') {
+              audit.abort();
+              throw retryErr;
+            }
             const retryMsg = (retryErr as Error)?.message ?? String(retryErr);
-            if (!isToolTransportUpstreamErrorMessage(retryMsg)) throw retryErr;
+            if (!isToolTransportUpstreamErrorMessage(retryMsg)) {
+              audit.fail(retryErr instanceof Error ? retryErr.name || 'Error' : 'UnknownError');
+              throw retryErr;
+            }
           }
         }
-        return await runPresetOnce(undefined);
+        try {
+          const out = await runPresetOnce(undefined);
+          audit.complete(out.length);
+          return out;
+        } catch (retryErr) {
+          if (signal.aborted || (retryErr as Error)?.name === 'AbortError') audit.abort();
+          else audit.fail(retryErr instanceof Error ? retryErr.name || 'Error' : 'UnknownError');
+          throw retryErr;
+        }
       }
+      audit.fail(err instanceof Error ? err.name || 'Error' : 'UnknownError');
       throw err;
     }
   }
@@ -1589,10 +1612,13 @@ export async function dispatchWriterSubApiChat(
           : {}),
         signal,
         ...(streamFlag ? { onStreamText } : {}),
+        auditSession: audit,
       });
 
     try {
-      return await invokeOnce(preferStream);
+      const out = await invokeOnce(preferStream);
+      audit.complete(out.length);
+      return out;
     } catch (err) {
       const msg = (err as Error)?.message ?? '';
       if (
@@ -1601,7 +1627,9 @@ export async function dispatchWriterSubApiChat(
         !isToolTransportUpstreamErrorMessage(msg) &&
         /stream|sse|空|empty|400|422|502/i.test(msg)
       ) {
-        return invokeOnce(false);
+        const out = await invokeOnce(false);
+        audit.complete(out.length);
+        return out;
       }
       throw err;
     }
@@ -1610,7 +1638,10 @@ export async function dispatchWriterSubApiChat(
   try {
     return await runProxyWithTransport(transport, !applyTransport);
   } catch (err) {
-    if (signal.aborted || (err as Error)?.name === 'AbortError') throw err;
+    if (signal.aborted || (err as Error)?.name === 'AbortError') {
+      audit.abort();
+      throw err;
+    }
     const errMsg = (err as Error)?.message ?? String(err);
     if (hasActiveTransport && isToolTransportUpstreamErrorMessage(errMsg)) {
       if (transport.toolCall.enabled && transport.toolCall.choiceMode !== 'auto') {
@@ -1623,20 +1654,33 @@ export async function dispatchWriterSubApiChat(
             false,
           );
         } catch (retryErr) {
-          if (signal.aborted || (retryErr as Error)?.name === 'AbortError') throw retryErr;
+          if (signal.aborted || (retryErr as Error)?.name === 'AbortError') {
+            audit.abort();
+            throw retryErr;
+          }
           const retryMsg = (retryErr as Error)?.message ?? String(retryErr);
-          if (!isToolTransportUpstreamErrorMessage(retryMsg)) throw retryErr;
+          if (!isToolTransportUpstreamErrorMessage(retryMsg)) {
+            audit.fail(retryErr instanceof Error ? retryErr.name || 'Error' : 'UnknownError');
+            throw retryErr;
+          }
         }
       }
-      return await runProxyWithTransport(
-        {
-          ...transport,
-          toolCall: { ...transport.toolCall, enabled: false },
-          tailMessages: { ...transport.tailMessages, enabled: false },
-        },
-        true,
-      );
+      try {
+        return await runProxyWithTransport(
+          {
+            ...transport,
+            toolCall: { ...transport.toolCall, enabled: false },
+            tailMessages: { ...transport.tailMessages, enabled: false },
+          },
+          true,
+        );
+      } catch (retryErr) {
+        if (signal.aborted || (retryErr as Error)?.name === 'AbortError') audit.abort();
+        else audit.fail(retryErr instanceof Error ? retryErr.name || 'Error' : 'UnknownError');
+        throw retryErr;
+      }
     }
+    audit.fail(err instanceof Error ? err.name || 'Error' : 'UnknownError');
     throw err;
   }
 }

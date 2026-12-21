@@ -416,6 +416,32 @@ describe('BaiBai Image (柏宝绘) automatic migration & NAI v5 compatibility', 
     expect(assembled.basePrompt).toContain('. A girl in silk pajamas gazes out the window at night.');
   });
 
+  it('passes the previous illustration continuity as a separate director context', () => {
+    const prompt = buildDirectorPrompt({
+      messageText: '她把杯子递给他。',
+      charName: '沈砚',
+      userName: '林晚',
+      recentContinuity: {
+        interactionTags: 'holding hands',
+        characters: [{
+          characterName: '林晚',
+          pose: 'standing, leaning forward',
+          relativePosition: 'left of 沈砚, facing him',
+          temporaryAction: 'passing a cup',
+          frameTags: 'smile, reaching hand',
+          naturalLanguage: 'She leans forward from the left and offers him a cup.',
+          center: { x: 0.3, y: 0.6 },
+        }],
+      },
+    });
+    expect(prompt.user).toContain('<上一张插图连续性参考>');
+    expect(prompt.user).toContain('姿态：standing, leaning forward');
+    expect(prompt.user).toContain('相对位置：left of 沈砚, facing him');
+    expect(prompt.user).toContain('临时动作：passing a cup');
+    expect(prompt.user).toContain('画面中心：(0.3, 0.6)');
+    expect(prompt.user).toContain('holding hands');
+  });
+
   it('strips preset watermarks, <thinking>, broken </!--> comments, XML status bars, <sidestory>, and <small> options so inline anchors hit mid-story paragraphs', () => {
     const realisticPresetMes = [
       '<!-- e183:blk --></!--><!-- rev-4a --></!-->',

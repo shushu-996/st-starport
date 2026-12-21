@@ -26,6 +26,7 @@ import { chatBusy, ctx, loaded, stModule, toast, type Any } from '../../st/st';
 import { withoutModelGuard } from '../model';
 import { ensureModelOption, API_SOURCES, getApiSourceMeta, isRegisteredApiSource, type ApiMode } from './apiSources';
 import { idbDel, idbGet } from './idb';
+import { type RequestAuditSession } from '../../core/requestAudit';
 
 export { API_SOURCES, getApiSourceMeta } from './apiSources';
 export type { ApiMode, ApiSourceDef } from './apiSources';
@@ -1806,6 +1807,8 @@ async function readChatSseResponse(
  * - 不写入酒馆 secrets，也不污染主界面当前聊天模型。
  */
 export async function requestChatViaStProxy(opts: {
+  /** 非流式多工具请求需要完整的调用编号和参数，不能按导演格式展开。 */
+  rawToolCalls?:boolean;
   requireCompletePlan?: boolean;
   rawUrl: string;
   apiKey: string;
@@ -1827,6 +1830,8 @@ export async function requestChatViaStProxy(opts: {
   onStreamText?: (partialContent: string) => void;
   /** 调用方统一管理重试上限时，参数降级也计入其额度。 */
   allowParamRetry?: boolean;
+  /** 星港内部请求审计，会记录阶段和 HTTP 状态，不记录请求/回复正文。 */
+  auditSession?: RequestAuditSession;
 }): Promise<string> {
   const base = normalizeOpenAiBaseUrl(opts.rawUrl);
   if (!base && !opts.nativePayload) throw new Error('尚未填写 API 地址');
@@ -1856,6 +1861,7 @@ export async function requestChatViaStProxy(opts: {
   const useCustomSource =
     !cleanKey || Boolean(effort || hasTools || extraHeaders || extraBody || opts.customSecretId || isNonOfficialOpenAiBase);
   const c = ctx();
+  const audit = opts.auditSession;
 
   const shouldRetryParamRange = (errMsg: string) =>
     !isDirectorContextLimit(errMsg) && opts.allowParamRetry !== false && (maxTokens > 4096 || Boolean(effort)) &&
@@ -1908,6 +1914,7 @@ export async function requestChatViaStProxy(opts: {
         };
 
     const relay = !opts.nativePayload && hasAstraRelay('chat', opts.provider);
+    audit?.beginAttempt({ route: relay ? 'astra-relay' : 'st-proxy', model, stream: useStream });
     const resp = relay
       ? await astraRelay('chat', {
           apiUrl: base, provider: opts.provider ?? 'custom', apiKey: cleanKey || undefined,
@@ -1921,6 +1928,7 @@ export async function requestChatViaStProxy(opts: {
           signal: opts.signal,
         });
     if (relay || resp.status !== 404 || opts.nativePayload) {
+      audit?.markResponse(resp.status);
       if (!resp.ok) {
         const detail = (await resp.text().catch(() => '')).slice(0, 180);
         const httpErr = `HTTP ${resp.status}${detail ? `：${detail}` : ''}`;
@@ -1936,11 +1944,19 @@ export async function requestChatViaStProxy(opts: {
       if (useStream) {
         const streamed = await readChatSseResponse(resp, opts.requireCompletePlan, opts.toolCallConfig, opts.onStreamText);
         if (!streamed.trim()) throw new Error('模型没有返回正文（流式）');
+        audit?.markParsed(streamed.length);
         return streamed;
       }
       const data: Any = await resp.json();
+      if(opts.rawToolCalls && data?.choices?.[0]?.message?.tool_calls?.length) {
+        checkChatFinish(data,true);
+        const content = JSON.stringify(data.choices[0].message);
+        audit?.markParsed(content.length);
+        return content;
+      }
       const content = extractChatPayloadText(data, opts.toolCallConfig, opts.requireCompletePlan);
       if (!content) throw new Error('模型没有返回正文');
+      audit?.markParsed(content.length);
       return content;
     }
   }
@@ -1954,6 +1970,7 @@ export async function requestChatViaStProxy(opts: {
   if (cleanKey && !('Authorization' in headers) && !('authorization' in headers)) {
     headers.Authorization = `Bearer ${cleanKey}`;
   }
+  audit?.beginAttempt({ route: 'browser-direct', model, stream: useStream });
   const res = await fetchDirectApi(endpoint, {
     method: 'POST',
     headers,
@@ -1974,6 +1991,7 @@ export async function requestChatViaStProxy(opts: {
       messages: wireMessages,
     }),
   });
+  audit?.markResponse(res.status);
   if (!res.ok) {
     const detail = (await res.text().catch(() => '')).slice(0, 180);
     const httpErr = `HTTP ${res.status}${detail ? `：${detail}` : ''}`;
@@ -1989,11 +2007,19 @@ export async function requestChatViaStProxy(opts: {
   if (useStream) {
     const streamed = await readChatSseResponse(res, opts.requireCompletePlan, opts.toolCallConfig, opts.onStreamText);
     if (!streamed.trim()) throw new Error('流式返回内容为空');
+    audit?.markParsed(streamed.length);
     return streamed;
   }
   const data: Any = await res.json();
+  if(opts.rawToolCalls && data?.choices?.[0]?.message?.tool_calls?.length) {
+    checkChatFinish(data,true);
+    const content = JSON.stringify(data.choices[0].message);
+    audit?.markParsed(content.length);
+    return content;
+  }
   const content = extractChatPayloadText(data, opts.toolCallConfig, opts.requireCompletePlan);
   if (!content) throw new Error('返回内容为空');
+  audit?.markParsed(content.length);
   return content;
 }
 
@@ -2349,6 +2375,8 @@ export async function requestChatViaStPreset(opts: {
   lastUserMacroOverride?: string;
   transportBridgeNote?: string;
   onStreamText?: (partialContent: string) => void;
+  /** 星港内部请求审计，会记录阶段和路由摘要，不记录请求/回复正文。 */
+  auditSession?: RequestAuditSession;
   customChannel?: {
     rawUrl: string;
     apiKey: string;
@@ -2582,6 +2610,7 @@ export async function requestChatViaStPreset(opts: {
       es?.on?.(afterDataEvt, onAfterData);
       es?.on?.(settingsReadyEvt, onSettingsReady);
 
+      opts.auditSession?.beginAttempt({ route: 'tavern-helper', model: String(customApi.model ?? c?.chatCompletionSettings?.openai_model ?? ''), stream: shouldStream });
       const rawRes: Any = await th.generate({
         generation_id: genId,
         preset_name: selectedPreset,
@@ -2597,6 +2626,7 @@ export async function requestChatViaStPreset(opts: {
 
       const out = typeof rawRes === 'string' ? rawRes.trim() : extractChatPayloadText(rawRes, unwrapScope.toolCfg, opts.requireCompletePlan).trim();
       if (!out) throw new Error('酒馆预设模式下导演模型返回内容为空');
+      opts.auditSession?.markParsed(out.length);
       return out;
     } finally {
       releaseToolUnwrap();
@@ -2654,11 +2684,16 @@ export async function requestChatViaStPreset(opts: {
         : {}),
       customHeaders: opts.customChannel.customHeaders,
       customBody: opts.customChannel.customBody,
+      auditSession: opts.auditSession,
     });
   }
   if (typeof c?.generateRaw === 'function') {
+    opts.auditSession?.beginAttempt({ route: 'tavern-generate-raw', model: String(c?.chatCompletionSettings?.openai_model ?? ''), stream: false });
     const out = await c.generateRaw({ prompt: builtFallback.messages });
-    if (typeof out === 'string' && out.trim()) return out.trim();
+    if (typeof out === 'string' && out.trim()) {
+      opts.auditSession?.markParsed(out.trim().length);
+      return out.trim();
+    }
     throw new Error('酒馆预设模式下模型没有返回正文');
   }
   throw new Error('当前酒馆环境无法执行预设导演请求，请切换为独立组装模式或配置独立导演 API');

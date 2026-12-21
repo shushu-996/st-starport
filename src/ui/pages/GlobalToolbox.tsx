@@ -81,7 +81,7 @@ import { compareVersions, setSeries, sourceFor, sourcesTick, updateSource, type 
 import { openDrawer, openNativeDrawerFromSheet } from '../../shell/drawers';
 import { shortSaveName } from '../../shell/recent';
 import { openBookInEditor } from '../../shell/worldNote';
-import { Empty, NavRow, CheckRow, TabStrip, Tag, Toggle, handleTabKey, useTokenCount } from '../common';
+import { ActionFeedback, Empty, NavRow, CheckRow, TabStrip, Tag, Toggle, handleTabKey, useTokenCount } from '../common';
 import { attachBook, detachBook, globalValue, heldByCard, keptForCard, modelHolder, presetModel, setCardItem, setGlobal, setGlobalModel, setPresetModel, trueGlobalWorlds } from '../../tools/env/setup';
 import { currentModel, modelLabel, modelsApply, presetBindsConnection, presetConnection, sameModel, SOURCE_LABEL, stModelList, type ModelChoice } from '../../tools/model';
 import type { ComponentChildren } from 'preact';
@@ -185,7 +185,7 @@ function LazyGlobalStarMemoryPage() {
     );
   }
   if (error) return <LazyErrorFallback detail={error} onRetry={retry} />;
-  return <div class="stn-empty">正在载入星忆…</div>;
+  return <ActionFeedback tone="loading" text="正在载入星忆…" />;
 }
 
 function LazyGlobalXingZhuanPage() {
@@ -198,7 +198,7 @@ function LazyGlobalXingZhuanPage() {
     );
   }
   if (error) return <LazyErrorFallback detail={error} onRetry={retry} />;
-  return <div class="stn-empty">正在载入星撰…</div>;
+  return <ActionFeedback tone="loading" text="正在载入星撰…" />;
 }
 import { WishPoolPage } from './WishPoolPage';
 import { NotebookView } from '../NotebookView';
@@ -2546,9 +2546,9 @@ function ThemeDetail({ name, onDeleted }: { name: string; onDeleted?: () => void
         )}
       </SymmetricDetailHead>
       {!row && !themesLoading.value && <div data-stn-part="card" data-stn-frame="focus" class="stn-warn">找不到这个主题，可能已被删除。</div>}
-      {row && !t && (failed === row
-        ? <button class="stn-btn" onClick={() => void loadThemes(true)}>主题内容读取失败，刷新重试</button>
-        : <small class="stn-muted">正在读取主题内容…</small>)}
+      {row && !t && (failed === row && !themesLoading.value
+        ? <ActionFeedback tone="error" text="主题内容读取失败" onRetry={() => void loadThemes(true)} />
+        : <ActionFeedback tone="loading" text="正在读取主题内容…" />)}
       <ThemeBindScriptsSection themeName={name} />
       <PreviewSection name={name} />
       <BoundCards

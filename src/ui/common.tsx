@@ -107,6 +107,35 @@ export function Legend({ totals, total }: { totals: Record<Category, number>; to
   );
 }
 
+export type ActionResult = { text: string; tone: 'info' | 'success' | 'error' | 'loading' };
+
+export function RetryButton({ onRetry, label = '重试', disabled }: {
+  onRetry: () => void; label?: string; disabled?: boolean;
+}) {
+  return <button type="button" class="stm-text-btn" data-stn-action="text" data-stn-intent="retry" disabled={disabled} onClick={onRetry}>
+    <i class="fa-solid fa-rotate-right" aria-hidden="true" /> {label}
+  </button>;
+}
+
+/** 只展示实际处理完的数量。没有总量的任务使用 ActionFeedback 的 loading 状态。 */
+export function TaskProgress({ label, done, total }: { label: string; done: number; total: number }) {
+  return <div class="stn-task-progress">
+    <span>{label}</span><span aria-hidden="true">{done} / {total}</span>
+    <progress aria-label={label} value={done} max={total} />
+  </div>;
+}
+
+/** 在触发操作的区域显示结果。弹窗中放在底部操作栏首位，避免被长表单卷走。 */
+export function ActionFeedback({ text, tone, onRetry }: ActionResult & { onRetry?: () => void }) {
+  if (!text) return null;
+  const icon = tone === 'error' ? 'circle-exclamation' : tone === 'success' ? 'circle-check' : 'circle-info';
+  return <div class="stn-action-feedback" data-stn-part="notice-row" data-tone={tone} role={tone === 'error' ? 'alert' : 'status'}>
+    <i class={tone === 'loading' ? 'stn-spin' : `fa-solid fa-${icon}`} aria-hidden="true" />
+    <span>{text}</span>
+    {tone === 'error' && onRetry && <RetryButton onRetry={onRetry} />}
+  </div>;
+}
+
 export function Empty({ children, class: className = 'stn-empty', icon }: {
   children: ComponentChildren; class?: string; icon?: string;
 }) {

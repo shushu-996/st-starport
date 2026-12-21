@@ -150,7 +150,7 @@ export function orbitKey(): string {
   return id ? JSON.stringify([c.groupId, stBridge.currentCharacter?.()?.avatar, id]) : '';
 }
 
-function stamp(floor: number): number {
+export function stamp(floor: number): number {
   const m = hostCtx()?.chat?.[floor];
   return m ? computeStarMemVectorHash(JSON.stringify([m.send_date, m.swipe_id, m.mes])) : 0;
 }

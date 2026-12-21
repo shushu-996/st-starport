@@ -5,7 +5,7 @@
  * 1. 这张卡的本卡专用：预设、模型、全局世界书 / 全局正则在这张卡停用或启用（只给这张卡用的书是附加世界书，酒馆自己加载）；
  * 2. 没设专用的项只做确定该做的事：
  *    - 预设专用模型（预设文件里存的，见 setup.ts modelFor）；
- *    - 别的卡绑定的世界书被开成了全局 → 关掉。
+ *    - 其他卡绑定的全局书只提示，不自动关闭。
  * 换之前记下原值（baseline），离卡时换回去。插件（酒馆不能在运行中开关）提示一键启用并刷新。
  */
 import { timedNotice } from '../../st/timedNotice';
@@ -54,7 +54,7 @@ export const applyingPreset = signal<string | null>(null);
  */
 export const applyingCard = signal<string | null>(null);
 
-export function planFor(char: Any): ApplyPlan {
+export function planFor(char: Any, options = { checkStrayBooks: true, checkPlugins: true }): ApplyPlan {
   const avatar: string = char.avatar;
   const profile = profileOf(avatar);
   const api = presetApi();
@@ -100,12 +100,16 @@ export function planFor(char: Any): ApplyPlan {
     if (on && !now.includes(w) && existing.has(w)) plan.worldsOn.push(w);
     if (!on && now.includes(w)) plan.worldsOff.push(w);
   }
-  const others = bookOwners(avatar);
-  const mine = ownBooks(avatar);
-  for (const w of now) if (!(w in set) && others.has(w) && !mine.has(w)) plan.worldsOff.push(w);
+  // Flag unrelated books for review only. Automatic switches should never
+  // turn off a global book just because a different card happens to use it.
+  if (options.checkStrayBooks && now.some(w => !(w in set))) {
+    const others = bookOwners(avatar);
+    const mine = ownBooks(avatar);
+    for (const w of now) if (!(w in set) && others.has(w) && !mine.has(w)) plan.worldsOff.push(w);
+  }
 
   // --- global regex: 本卡专用的照它
-  for (const r of globalRegex()) {
+  for (const r of profile?.regex ? globalRegex() : []) {
     const id = String(r.id);
     const want: boolean | undefined = profile?.regex?.[id];
     if (want === undefined) continue;
@@ -115,6 +119,7 @@ export function planFor(char: Any): ApplyPlan {
   }
 
   // --- plugins (reported; enabling needs a page reload)
+  if (!options.checkPlugins) return plan;
   const installed = installedExtensions();
   for (const r of requiredExtensions(cardInfo(char))) {
     const st = extStatus(r.req, installed);
@@ -221,7 +226,7 @@ let switchSeq = 0;
 const cardChange = timedNotice();
 const cardWarning = timedNotice();
 
-export function autoApplyOnSwitch(openStatus: () => void): Promise<void> {
+export function autoApplyOnSwitch(openStatus: () => void, shell = () => false): Promise<void> {
   const c = ctx();
   const char = c.groupId ? null : c.characters?.[Number(c.characterId)];
   const avatar: string | null = char?.avatar ?? null;
@@ -235,21 +240,22 @@ export function autoApplyOnSwitch(openStatus: () => void): Promise<void> {
     const b = settings().baseline;
     if (b && b.avatar !== avatar) await leaveCard({ inChatLoad: true });
     if (!char || my !== switchSeq) return;
+    if (!shell() && !profileOf(char.avatar) && !modelFor(char.avatar, currentPresetName())) return;
     applyingCard.value = char.name;
     // 先结束的那次不能把后来那张卡的进度条清掉
-    try { await applyForCard(char, openStatus); } finally { if (my === switchSeq) applyingCard.value = null; }
+    try { await applyForCard(char, openStatus, shell); } finally { if (my === switchSeq) applyingCard.value = null; }
   });
 }
 
-async function applyForCard(char: Any, openStatus: () => void): Promise<void> {
+async function applyForCard(char: Any, openStatus: () => void, shell: () => boolean): Promise<void> {
   // The card's own lorebook first (same rule as 角色档案: only creates, never overwrites).
   const imported: string[] = [];
-  const w = cardInfo(char).world;
-  if (settings().autoImportWorld && w.embedded && (w.state === 'missing' || w.state === 'unbound')) {
+  const w = shell() && settings().autoImportWorld ? cardInfo(char).world : undefined;
+  if (w?.embedded && (w.state === 'missing' || w.state === 'unbound')) {
     if ((await importCardWorld(char.avatar, { quiet: true })) === 'imported') imported.push(`从卡里导入并绑定了世界书「${w.importName}」`);
   }
   if (String(currentCharacter()?.avatar ?? '') !== char.avatar) return;
-  const plan = planFor(char);
+  const plan = planFor(char, { checkStrayBooks: false, checkPlugins: shell() });
   // 没什么要换的：本卡专用的项也要记下原值（这时在全局工具箱里改全局，这张卡才能接着用自己的）
   if (!planHasChanges(plan)) {
     const p = profileOf(char.avatar);

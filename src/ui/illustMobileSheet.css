@@ -1,3 +1,4 @@
+dialog.sp-im-sheet { --stn-ui-gallery-radius: 20px; }
 /* 星绘原稿的抽屉规格。挂在 body 的弹窗不会继承页面配色，显式映射主题变量。 */
 dialog.sp-im-sheet {
   --im-bg:var(--stnd-bg1,#10131a); --im-card:var(--stnd-bg2,#181d27); --im-text:var(--stnd-text1,#eef2f8);
@@ -111,20 +112,3 @@ dialog.sp-im-sheet select.sp-im-input {height:34px;padding:0 26px 0 10px}
 .sp-im-sheet .sp-im-api-name > span + span {background:var(--im-tint);color:var(--im-blue)}
 
 /* Only standalone sheets get tablet geometry; local right-column sheets keep their own bounds. */
-@media (min-width:680px) and (min-height:520px) {
-  body > dialog.sp-im-sheet:is(.sp-im-style-library,.sp-im-style-editor,.sp-rg-editor,.sp-v-editor,.sp-vibe-editor) {
-    inset:0; margin:auto; width:min(700px,calc(100% - 40px));
-    height:fit-content; max-height:min(90dvh,920px); border-radius:20px;
-  }
-  body > dialog.sp-im-sheet.sp-vibe-editor {
-    width:min(480px,calc(100% - 40px));
-  }
-  body > dialog.sp-im-sheet.sp-im-style-library {
-    width:min(880px,calc(100% - 40px)); height:min(88dvh,900px);
-  }
-  body > .sp-im-style-library .sp-im-styles-list {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  body > .sp-im-style-library .sp-im-styles-grid {grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
-  body > .sp-im-style-editor .stm-illust-editor-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
-  body > .sp-im-style-editor .sp-im-card textarea.sp-im-input {min-height:110px}
-  body > .sp-im-style-editor .sp-im-ft button {height:42px}
-}

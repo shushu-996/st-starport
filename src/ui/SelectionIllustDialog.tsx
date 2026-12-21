@@ -39,6 +39,7 @@ import {
   type QueuedSelectionPassage,
 } from '../tools/paraEdit';
 import { TitleBar } from './TitleBar';
+import { RetryButton } from './common';
 import { IllustMobileSheet } from './IllustMobileSheet';
 import { useStudioMobile } from './useStudioMobile';
 import { groupParagraphs } from '../core/selectionGroups';
@@ -693,9 +694,7 @@ export function SelectionIllustDialog() {
             <div class="stm-sel-illust-err">
               <span><i class="fa-solid fa-circle-exclamation" /> {errMsg}</span>
               <div class="stm-sel-illust-err-acts">
-                <button data-stn-intent="retry" type="button" class="stn-btn stn-btn-small" onClick={() => { void runDraftGen({ keepExistingForRefine: false }); }}>
-                  重试拆词
-                </button>
+                <RetryButton label="重试拆词" onRetry={() => void runDraftGen({ keepExistingForRefine: false })} />
                 {drafts.length === 0 && (
                   <button
                     type="button"

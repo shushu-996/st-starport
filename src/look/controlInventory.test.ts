@@ -78,6 +78,9 @@ it('requires a frame decision for new cards in both JSX and bundled HTML', async
   expect(scan('const a = <div data-stn-frame="none" class="stm-future-card"/>')).toEqual([]);
   expect(scan('const a = <div class="stm-future-card-body"/>')).toEqual([]);
   expect(scan('const a = <div data-stn-frame="typo"/>')).toEqual(['valid frame']);
+  expect(scan('const a = <dialog data-stn-part={drawer ? "drawer" : "dialog"}/>')).toEqual([]);
+  expect(scan('const a = <dialog data-stn-part={drawer ? "drawer" : undefined}/>')).toEqual(['dialog']);
+  expect(scan('const a = <dialog data-stn-part={drawer ? "typo" : "dialog"}/>')).toEqual(['dialog']);
   expect(scan("const a = <div data-stn-frame={wide ? 'body' : 'typo'}/>")).toEqual(['valid frame']);
 });
 

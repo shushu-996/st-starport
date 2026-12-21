@@ -2,10 +2,11 @@ import { useState } from 'preact/hooks';
 import { settings, saveSettings, type StylePreset } from '../../st/st';
 import { illustTick } from '../../tools/illust/engine';
 import { matchStylePreset } from '../../core/illust';
-import { moveStyles, proposeStyleGroups, sortStyles, styleMembership, styleOrders, type StyleGroup, type StyleOrder } from '../../core/styleLibrary';
+import { moveStyles, proposeStyleGroups, sortStyles, styleMembership, styleModelChoices, styleModelVersion, styleOrders, type StyleGroup, type StyleOrder } from '../../core/styleLibrary';
 import type { StyleShortcuts } from '../../core/styleShortcuts';
 import { IllustMobileSheet } from '../IllustMobileSheet';
 import { SearchField } from '../SearchField';
+import { SegmentChoices } from '../common';
 import { RspModal, RspGroupPickerModal, type GroupOption } from './rspShared';
 
 function saveLibrary(change: Partial<StyleShortcuts>) {
@@ -43,13 +44,17 @@ function GroupChoice({mobile, label, options, value, select}: {
 }
 
 // 两端复用画风库原有的来源、标签与搜索结果。排序只作用于展示，不改变默认画风。
-export function useStyleLibrary(source: StylePreset[], mobile: boolean, query: string) {
+export function useStyleLibrary(source: StylePreset[], mobile: boolean, query: string, matchesSource: (style: StylePreset) => boolean) {
   const [filter, setFilter] = useState('');
+  const [version, setVersion] = useState('');
+  const models = styleModelChoices(source);
+  const model = models.some(([key]) => key === version) ? version : '';
   const [open, setOpen] = useState(false);
   const prefs = settings().styleShortcuts ?? { favorites: [], recent: [] };
   const groups = prefs.groups ?? [];
   const membership = styleMembership(groups);
-  const items = query.trim() ? source.filter(p => matchStylePreset(p,query,membership.get(p.id))) : source;
+  const items = source.filter(p => matchesSource(p) && (!model || (styleModelVersion(p) || '-') === model)
+    && matchStylePreset(p, query, membership.get(p.id)));
   const current = groups.some(g => 'g:' + g.name === filter) || filter === '-' ? filter : '';
   const counts = new Map<string,number>();
   for (const p of items) {
@@ -60,6 +65,7 @@ export function useStyleLibrary(source: StylePreset[], mobile: boolean, query: s
     : membership.get(p.id) === current.slice(2)) : items, prefs);
   const select = mobile ? 'sp-im-input' : 'text_pole stn-select';
   const toolbar = <>
+    {models.length > 0 && <SegmentChoices label="画风模型版本" options={models} value={model} onSelect={setVersion} />}
     <div data-stn-part="tools" class={mobile ? 'sp-im-row' : 'stm-style-toolbar'}>
       <div class={mobile ? 'sp-im-grid' : 'stm-style-toolbar'} style={{flex:1,minWidth:0}}>
         <GroupChoice mobile={mobile} label="画风分组" value={current} select={setFilter} options={[

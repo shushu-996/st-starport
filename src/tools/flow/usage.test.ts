@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { installUsage } from './usage';
 import { installFlowCapture } from './capture';
 
+let enabled = true;
 const host = vi.hoisted(() => ({
   chat: [] as any[], mainApi: 'openai', powerUserSettings: {},
   eventSource: { on: vi.fn() },
@@ -14,7 +15,7 @@ vi.mock('../../look/paperLayout', () => ({paperStats:{value:false}}));
 vi.mock('../../look/look', () => ({lookShown:()=>false}));
 vi.mock('../chatReading', () => ({readingChat:()=>false}));
 vi.mock('./floorDisplay', () => ({installFloorDisplay:vi.fn(),restoreFloorDisplay:vi.fn()}));
-vi.mock('../../ui/views', () => ({compactLayout:{value:false}}));
+vi.mock('../../ui/views', () => ({compactLayout:{value:false},shellActive:{value:false,peek:()=>false,subscribe:vi.fn()}}));
 
 const url='/api/backends/chat-completions/generate';
 const send=(type:string, internal=false)=>window.fetch(url,{
@@ -31,8 +32,9 @@ beforeEach(()=>{
   vi.stubGlobal('getComputedStyle',()=>({display:'block'}));
   host.chat.length=0;
   host.eventSource.on.mockClear();
-  installFlowCapture();
-  installUsage();
+  enabled = true;
+  installFlowCapture(() => enabled);
+  installUsage(() => enabled);
 });
 afterEach(async()=>{
   await emit('CHAT_CHANGED');
@@ -85,4 +87,18 @@ it('keeps the full wait for non-streaming main requests and ignores a cancelled 
   host.chat.push({mes:'整段回复'});
   await emit('MESSAGE_RECEIVED',0,'normal');
   expect(host.chat[0].extra.stn_usage).toMatchObject({wait:6000,think:0,write:0});
+});
+
+it('leaves native generation responses and message metadata alone while recording is disabled', async () => {
+  enabled = false;
+  const clone = vi.spyOn(Response.prototype, 'clone');
+  try {
+    await emit('GENERATION_STARTED','normal',{},false);
+    await emit('CHAT_COMPLETION_PROMPT_READY',{chat:[]});
+    await send('normal');
+    host.chat.push({mes:'原生消息'});
+    await emit('MESSAGE_RECEIVED',0,'normal');
+    expect(host.chat[0].extra).toBeUndefined();
+    expect(clone).not.toHaveBeenCalled();
+  } finally { clone.mockRestore(); }
 });

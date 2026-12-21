@@ -1,3 +1,4 @@
+import { shellActive } from '../ui/views';
 import { FloatingQrSettings, floatingReplies, syncFloatingBalls } from './floatingQr';
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
@@ -60,6 +61,7 @@ function sync() {
   if (bar) { render(null, bar); bar.remove(); }
   document.removeEventListener('keydown', onKey);
   narrow.removeEventListener('change', sync);
+  if (!shellActive.peek()) { syncFloatingBalls(); return; }
   const p = prefs();
   if (!p.enabled) { syncFloatingBalls(); return; }
   document.addEventListener('keydown', onKey);
@@ -94,7 +96,7 @@ function sync() {
   }
 }
 export function installComposer() {
-  sync();
+  shellActive.subscribe(() => sync());
   const c = ctx();
   c.eventSource.on(c.eventTypes.APP_READY, sync);
   c.eventSource.on(c.eventTypes.CHAT_CHANGED, () => { close(); sync(); });

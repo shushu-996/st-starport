@@ -130,12 +130,12 @@ async function load(chatId: string): Promise<void> {
   if (add.length) restoreCaptures(add);
 }
 
-export function installKeep(): void {
+export function installKeep(active: () => boolean): void {
   if (typeof indexedDB === 'undefined') return;
   const c = ctx();
-  const open = () => { const id = chatNow(); if (id) void load(id); };
+  const open = () => { const id = chatNow(); if (id && active()) void load(id); };
   c.eventSource.on(c.eventTypes.CHAT_CHANGED, open);
-  open();
+  effect(() => { if (active()) open(); });
   // 删了存档：它的记录（里面有整份提示词）也删掉
   const drop = (name: unknown) => {
     const id = String(name ?? '').replace(/\.jsonl$/, '');
@@ -168,6 +168,7 @@ export function installKeep(): void {
   const pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   effect(() => {
+    if (!active()) return;
     void captures.value;
     void usageTick.value;
     // 当前存档，加上最新一轮所属的存档（回复写完前换了存档，那一轮也要存到它自己的存档里）

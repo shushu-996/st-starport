@@ -220,10 +220,6 @@
    @media(max-width:445px){
     &>[name=selectChatPopupHeader]:has(#merge_chats_button) .menu_button{flex:1 1 44%}
    }
-   @media(max-height:475px){
-    overflow-y:auto!important;overscroll-behavior:contain;
-    & #select_chat_div{height:auto;flex:none;overflow:visible}
-   }
   }
   /* Luker's merge and split editors start with a 480px minimum width. */
   & .popup:has(.cms-dialog,.cms-picker){

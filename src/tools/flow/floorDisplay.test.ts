@@ -38,8 +38,12 @@ describe('floor display preferences', () => {
     vi.stubGlobal('window', {setTimeout});
     vi.stubGlobal('MutationObserver', class { observe() {} });
   });
-  afterEach(() => vi.unstubAllGlobals());
-  it.each([true,false])('restores enabled and disabled switches after reload, builtIn=%s', async builtIn => {
+  afterEach(() => {
+    env.prefs = {};
+    restoreFloorDisplay();
+    vi.unstubAllGlobals();
+  });
+  it.each([true,false])('restores display after reload without overwriting native switches, builtIn=%s', async builtIn => {
     env.builtIn = builtIn;
     for (const value of [true,false]) {
       keys.forEach(key=>setFloorVisible(key,value));
@@ -52,15 +56,30 @@ describe('floor display preferences', () => {
       env.ready.mock.calls.at(-1)![1]();
       await new Promise(resolve=>setTimeout(resolve,10));
       expect(keys.map(floorVisible)).toEqual(keys.map(()=>value));
-      expect(env.pu.mesIDDisplay_enabled).toBe(value);
-      expect(inputs.get('messageTimestampsEnabled')?.checked).toBe(value);
+      expect(env.pu.mesIDDisplay_enabled).toBe(!value);
+      expect(inputs.get('messageTimestampsEnabled')?.checked).toBe(!value);
       expect(flags.has('no-mesIDDisplay')).toBe(!value);
       if (builtIn) {
         expect(env.prefs.showFloorTokens).toBe(value);
         expect(env.prefs.showFloorDuration).toBe(value);
-      } else expect(env.pu.message_token_count_enabled).toBe(value);
+      } else expect(env.pu.message_token_count_enabled).toBeUndefined();
     }
     expect(env.save).toHaveBeenCalledTimes(8);
+  });
+  it('returns display to the current host settings when disabled', () => {
+    let on = true;
+    env.prefs.floorDisplay = { number: true };
+    env.pu.mesIDDisplay_enabled = false;
+    flags.add('no-mesIDDisplay');
+    installFloorDisplay(vi.fn(), () => on);
+    expect(flags.has('no-mesIDDisplay')).toBe(false);
+    on = false;
+    restoreFloorDisplay();
+    expect(flags.has('no-mesIDDisplay')).toBe(true);
+    setFloorVisible('number',true);
+    expect(env.pu.mesIDDisplay_enabled).toBe(false);
+    expect(flags.has('no-mesIDDisplay')).toBe(true);
+    on = true;
   });
   it('leaves untouched controls alone and keeps independent built-in statistics',()=>{
     env.pu={timestamps_enabled:false, timer_enabled:true};

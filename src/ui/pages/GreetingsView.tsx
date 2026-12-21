@@ -13,7 +13,7 @@ import {
   saveCharacterGreetings,
   type GreetingItem,
 } from '../../tools/studio/greetings';
-import { Empty } from '../common';
+import { ActionFeedback, Empty } from '../common';
 
 export function GreetingsView() {
   void statusTick.value;
@@ -247,7 +247,7 @@ function GreetingEditor({ avatar }: { avatar: string }) {
       </section>
 
       {loading ? (
-        <Empty>正在读取开场白…</Empty>
+        <ActionFeedback tone="loading" text="正在读取开场白…" />
       ) : !filtered.length ? (
         <Empty>没有匹配的开场白。</Empty>
       ) : (

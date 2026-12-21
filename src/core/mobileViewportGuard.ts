@@ -267,6 +267,18 @@ export function createViewportFreezeController(adapter: ViewportGuardAdapter): V
 }
 
 let activeController: ViewportFreezeController | null = null;
+let publishHeight = true;
+
+// A root custom property invalidates inherited styles across the whole host.
+// Keep measuring for deferred saves but publish only while StarPort is visible.
+export function setViewportSurfaceActive(active: boolean) {
+  if (active === publishHeight) return;
+  publishHeight = active;
+  const root = document.documentElement;
+  const height = activeController?.getFullHeight();
+  if (!active) root.style.removeProperty('--stn-full-vh');
+  else if (height) root.style.setProperty('--stn-full-vh', Math.round(height) + 'px');
+}
 let widthChanges: ReturnType<typeof createViewportWidthChanges> | undefined;
 
 function readBrowserViewportSize(): { width: number; height: number } {
@@ -305,6 +317,7 @@ export function installMobileViewportGuard(): ViewportFreezeController {
   const ctrl = createViewportFreezeController({
     getViewportSize: () => viewportSize,
     setFullVhPx: (px) => {
+      if (!publishHeight) return;
       const val = `${px}px`;
       if (root.style.getPropertyValue('--stn-full-vh') !== val) {
         root.style.setProperty('--stn-full-vh', val);

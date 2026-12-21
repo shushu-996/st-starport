@@ -1,3 +1,4 @@
+import { shellActive } from '../../ui/views';
 /**
  * 星声聊天内入口：
  * - 每楼 `.mes_buttons` 加一个喇叭按钮（点一下读、正在读这一楼时变成停止）；
@@ -63,6 +64,7 @@ function ensureFloorButton(mesEl: Element): void {
 
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
 export function syncTtsFloorButtonsSoon(delay = 30): void {
+  if (!shellActive.peek()) return;
   if (syncTimer) clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
     syncTimer = null;
@@ -75,6 +77,12 @@ export function installTtsChatIntegration(): void {
   if (installed) return;
   installed = true;
 
+  shellActive.subscribe(on => {
+    if (on) { syncTtsFloorButtonsSoon(); return; }
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = null;
+    document.querySelectorAll('#chat .' + BTN_CLS).forEach(btn => btn.remove());
+  });
   ttsTick.subscribe(() => syncTtsFloorButtonsSoon(15));
   ttsPlaybackState.subscribe(() => syncTtsFloorButtonsSoon(0));
 

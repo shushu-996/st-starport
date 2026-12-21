@@ -1,5 +1,6 @@
 import { Component, type ComponentChildren, type ComponentType } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
+import { RetryButton } from './common';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const resolvedCache = new Map<() => Promise<{ default: ComponentType<any> }>, ComponentType<any>>();
@@ -91,11 +92,7 @@ export function LazyErrorFallback({
       <p>若刚拉取过插件新版本，浏览器可能仍持有旧入口脚本，刷新页面即可恢复正常。</p>
       {detail && <code class="stm-load-error-code">{detail}</code>}
       <div class="stm-load-error-acts">
-        {onRetry && (
-          <button data-stn-intent="retry" type="button" class="stm-ghost-pill" onClick={onRetry}>
-            <i class="fa-solid fa-rotate-right" aria-hidden="true" /> 重试载入
-          </button>
-        )}
+        {onRetry && <RetryButton onRetry={onRetry} label="重试载入" />}
         <button data-stn-intent="refresh" type="button" class="stm-solid-btn" onClick={() => window.location.reload()}>
           <i class="fa-solid fa-arrows-rotate" aria-hidden="true" /> 刷新页面
         </button>

@@ -11,6 +11,7 @@ import {
 import { canUseLukerImageKey, naiBinding, supportsNaiSecretId } from '../../tools/studio/naiConnection';
 import { missingShared, naiCredentialVersion, rememberSharedKey, resolveSharedApi, sharedEntry, sharedUrl, vaultRef } from '../../tools/studio/sharedApi';
 import { ApiDialog, ApiSearch } from './ApiV5Parts';
+import { ActionFeedback } from '../common';
 
 type Endpoint = { name: string; url: string; key?: string };
 
@@ -51,7 +52,7 @@ function Supplement({ entry, onClose, onDone, replacing }: { entry:ApiVaultEntry
     try { useInPaint(entry, token); onDone(); }
     catch (err) { setError((err as Error).message); }
   }
-  return <ApiDialog title={replacing ? '更换本页 NAI 密钥' : '补填 NAI 密钥'} onClose={onClose} footer={<>
+  return <ApiDialog title={replacing ? '更换本页 NAI 密钥' : '补填 NAI 密钥'} onClose={onClose} problem={error} footer={<>
     {standard && <button type="button" onClick={()=>finish('')}>只用原生代发</button>}
     <button type="button" class="primary" disabled={!key.trim()} onClick={()=>finish(key.trim())}>本页使用</button>
   </>}>
@@ -60,8 +61,7 @@ function Supplement({ entry, onClose, onDone, replacing }: { entry:ApiVaultEntry
       <p class="stm-api-v5-note">{replacing ? '只替换这个页面使用的密钥，不会修改酒馆密钥库。'
         : '填入生图站的密钥，本页即可使用。刷新后需重新填写。'}</p>
       {standard && <small>当前配置可直接点「只用原生代发」。</small>}
-      <KeyField value={key} set={setKey} placeholder="填写这个站点的密钥" />
-      {error && <small role="alert">{error}</small>}
+      <KeyField value={key} set={value=>{setKey(value);setError('');}} placeholder="填写这个站点的密钥" />
     </div>
   </ApiDialog>;
 }
@@ -89,17 +89,16 @@ function NaiEditor({ initial, onClose, onDone, pick }: {
     } catch (err) { setProblem((err as Error).message); }
     finally { setBusy(false); }
   }
-  return <ApiDialog title={initial.id ? '编辑 NAI 连接' : '新建 NAI 连接'} onClose={onClose} busy={busy}
+  return <ApiDialog title={initial.id ? '编辑 NAI 连接' : '新建 NAI 连接'} onClose={onClose} busy={busy} problem={problem}
     footer={<button data-stn-intent="save" type="button" class="primary" disabled={busy || !name.trim() || !url.trim() || (!retain && !key.trim())}
       onClick={()=>void save()}>{busy ? '保存中…' : pick ? '保存并选用' : '保存到连接库'}</button>}>
-    <fieldset disabled={busy} class="stm-api-v5-fields">
+    <fieldset disabled={busy} class="stm-api-v5-fields" onInput={()=>setProblem('')}>
       <label>连接名称<input value={name} placeholder="例如：我的 NAI 账号" onInput={e=>setName(e.currentTarget.value)} /></label>
       <label>NAI 接口地址<input value={url} spellcheck={false} autoComplete="off" placeholder={NAI_OFFICIAL_URL}
         onInput={e=>{ setUrl(e.currentTarget.value); if (key) setKey(''); }} /></label>
       <small>官方使用 {NAI_OFFICIAL_URL}，中转站填写支持 NovelAI 协议的地址。</small>
       <KeyField value={key} set={setKey} placeholder={retain ? '留空保留原密钥' : '填写此地址的 API Key 或 Token'} />
       <small>密钥单独存入酒馆密钥库。更改地址需要重填。连接可在星港内复用，不切换主聊天。</small>
-      {problem && <p role="alert" class="stm-api-v5-note">{problem}</p>}
     </fieldset>
   </ApiDialog>;
 }
@@ -163,7 +162,7 @@ export function NaiConnectionLibrary({ onClose, endpoints = [] }: { onClose?:()=
       </div>
     </header>
     <ApiSearch value={search} onChange={setSearch} placeholder="搜索 NAI 连接名称或地址…" />
-    {problem && !panel && <p role="alert" class="stm-api-v5-note">{problem}</p>}
+    {!panel && !onClose && <ActionFeedback tone="error" text={problem} />}
     {active && <p class="stm-api-v5-caption">星绘跟随 {active.name} · 更换连接不改变生图模型</p>}
     {filtered.map(e=>row(e,true))}
     {!!entries.length && !filtered.length && <p class="stm-api-v5-empty">没有匹配的 NAI 连接。</p>}
@@ -195,16 +194,15 @@ export function NaiConnectionLibrary({ onClose, endpoints = [] }: { onClose?:()=
   if (panel && 'remove' in panel) {
     const id = panel.remove.id;
     const used = getApiDeletionBlocks([id]).length > 0;
-    return <ApiDialog title="删除 NAI 连接" busy={busy} onClose={back} footer={<>
+    return <ApiDialog title="删除 NAI 连接" busy={busy} onClose={back} problem={problem} footer={<>
       <button type="button" onClick={back} disabled={busy}>取消</button>
       <button data-stn-intent="delete" type="button" class="danger" disabled={busy || used} onClick={()=>void run(async()=>{await deleteNaiConnection(id);back();})}>确认删除</button>
     </>}>
       <p>{panel.remove.name}</p>
       <p>{used ? '星绘或已保存的生图方案仍在使用这条连接，请先解除绑定。' : '仅移除连接，保留酒馆密钥库里的密钥。'}</p>
-      {problem && <small role="alert">{problem}</small>}
     </ApiDialog>;
   }
-  return onClose ? <ApiDialog title="选择 NAI 副 API" onClose={onClose} busy={busy}>{library}</ApiDialog> : library;
+  return onClose ? <ApiDialog title="选择 NAI 副 API" onClose={onClose} busy={busy} problem={problem}>{library}</ApiDialog> : library;
 }
 
 export function NaiServiceBinding({ cfg, endpoints }: { cfg:IllustConfig; endpoints?:Endpoint[] }) {

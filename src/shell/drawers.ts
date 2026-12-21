@@ -5,14 +5,13 @@
  * 原则：每个时刻用户只关注一件事。打开面板就是要专心调它，所以给足空间，不和聊天挤在一起。
  * 开关一律通过点击酒馆自己的 .drawer-toggle 完成，所以酒馆的逻辑（互斥、钉住、动画）都保留。
  */
-import { effect, signal } from '@preact/signals';
+import { signal } from '@preact/signals';
 import { titleBarElement } from '../ui/TitleBar';
-import { closeSheet, sheetOpen } from '../ui/views';
+import { closeSheet, sheetOpen, shellActive } from '../ui/views';
 import { closePanelThen } from '../ui/Panel';
 import { toast } from '../st/st';
 import { createNestedLayerGuard, NESTED_POPUP_SELECTORS, syncAllNestedPopupLayers, syncNestedPopupLayer } from './drawerPopupGuard';
 import { currentChatKey } from './recent';
-import { shellOn } from './Shell';
 
 export type DrawerKey =
   | 'preset' | 'api' | 'persona' | 'extensions' | 'settings' | 'backgrounds' | 'formatting'
@@ -102,8 +101,10 @@ export function openNativeExtensionSection(selector: string): void {
       box.querySelector<HTMLElement>('.inline-drawer-toggle')?.click();
     }
     const head = document.querySelector<HTMLElement>('#rm_extensions_block > .stn-sheet-head');
-    box.style.scrollMarginTop = `${(head?.offsetHeight ?? 0) + 8}px`;
-    box.scrollIntoView({ block: 'start' });
+    const previous = box.style.scrollMarginTop;
+    if (head) box.style.scrollMarginTop = `${head.offsetHeight + 8}px`;
+    try { box.scrollIntoView({ block: 'start' }); }
+    finally { if (head) box.style.scrollMarginTop = previous; }
   }, 350);
 }
 
@@ -137,7 +138,7 @@ export function drawerButtonHandlers(key: DrawerKey): { onPointerDown: () => voi
 
 // ------------------------------------------------ title bar + close ---
 
-/** 人设抽屉在两种布局下共用一个标题栏，其他抽屉仅在三栏模式显示。 */
+/** 只在三栏启用时挂载原生抽屉标题栏。 */
 function injectHeaders(): void {
   for (const d of DRAWERS) {
     const node = el(d);
@@ -148,6 +149,7 @@ function injectHeaders(): void {
     note.className = 'stn-sheet-note';
     head.insertBefore(note, head.querySelector('.stn-titlebar-x'));
     node.prepend(head);
+    ownedHeaders.add(head);
   }
 }
 
@@ -227,6 +229,7 @@ function closeNestedOf(key: DrawerKey): void {
   if (!document.body.classList.contains('stn-shell')) return;
   // 下一帧再看：在面板正在关的这一刻读样式会逼浏览器马上重新计算整页样式（手机上 60 多毫秒）
   requestAnimationFrame(() => {
+    if (!shellActive.peek() || isOpen(key)) return;
     for (const { layer, close } of layers) {
       if (!nestedLayerGuard.shouldCloseNestedLayer(layer)) continue;
       const el = document.querySelector<HTMLElement>(layer);
@@ -247,6 +250,7 @@ function schedulePopupLayerSync(): void {
 }
 
 function syncOpenState(): void {
+  if (!shellActive.peek()) return;
   const open = DRAWERS.filter((d) => el(d)?.classList.contains('openDrawer')).map((d) => d.key);
   for (const k of openDrawers.value) if (!open.includes(k)) closeNestedOf(k);
   if (open.includes('characters')) { syncCharacterTitle(); syncCharacterTokens(); }
@@ -295,7 +299,7 @@ function describe(holder: HTMLElement, toggle: HTMLElement): { label: string; ic
 let extSeq = 0;
 function scanExtDrawers(): void {
   // 三栏界面关着时不碰别的插件的面板（不加标题栏、不起 id）
-  if (!shellOn.value) return;
+  if (!shellActive.peek()) return;
   const host = document.getElementById('top-settings-holder');
   if (!host) return;
   const found: ExtDrawer[] = [];
@@ -305,28 +309,34 @@ function scanExtDrawers(): void {
     if (holder.style.display === 'none') continue;
     const toggle = holder.querySelector<HTMLElement>(':scope > .drawer-toggle');
     if (!toggle) continue;
-    if (!holder.id) holder.id = `stn-ext-${++extSeq}`;
+    if (!holder.id) {
+      holder.id = `stn-ext-${++extSeq}`;
+      assignedIds.set(holder, holder.id);
+    }
     const content = holder.querySelector<HTMLElement>(':scope > .drawer-content');
     const { label, icon, img } = describe(holder, toggle);
     if (content) {
-      content.classList.add('stn-ext-drawer');
+      if (!content.classList.contains('stn-ext-drawer')) {
+        content.classList.add('stn-ext-drawer');
+        ownedContents.add(content);
+      }
       if (!content.querySelector(':scope > .stn-sheet-head')) {
         const { bar } = titleBarElement(icon, label, () => clickExtToggle(toggle), 'stn-sheet-head');
         content.prepend(bar);
+        ownedHeaders.add(bar);
       }
-      if (!observedExt.has(content)) {
-        observedExt.add(content);
-        extMo?.observe(content, { attributes: true, attributeFilter: ['class'] });
-      }
+      extMo?.observe(content, { attributes: true, attributeFilter: ['class'] });
     }
     found.push({ id: holder.id, label, icon, img, toggle, content });
   }
   const prev = extDrawers.value;
-  if (found.length !== prev.length || found.some((x, i) => x.id !== prev[i].id || x.label !== prev[i].label || x.icon !== prev[i].icon)) extDrawers.value = found;
+  if (found.length !== prev.length || found.some((x, i) => x.id !== prev[i].id || x.label !== prev[i].label || x.icon !== prev[i].icon || x.toggle !== prev[i].toggle || x.content !== prev[i].content)) extDrawers.value = found;
   syncOpenState();
 }
 
-const observedExt = new WeakSet<HTMLElement>();
+const ownedHeaders = new Set<HTMLElement>();
+const ownedContents = new Set<HTMLElement>();
+const assignedIds = new Map<HTMLElement, string>();
 let extMo: MutationObserver | null = null;
 
 function clickExtToggle(toggle: HTMLElement): void {
@@ -355,29 +365,37 @@ function closeAllOpen(): void {
   for (const x of extDrawers.value) if (x.content?.classList.contains('openDrawer')) clickExtToggle(x.toggle);
 }
 
-function installExtDrawers(): void {
+function installExtDrawers() {
   extMo = new MutationObserver(syncOpenState);
-  // 打开三栏界面时找一遍（关着时 scanExtDrawers 什么都不做）
-  effect(() => { if (shellOn.value) scanExtDrawers(); });
+  scanExtDrawers();
   const host = document.getElementById('top-settings-holder');
   if (!host) return;
-  // 插件常常在启动后才加按钮，或通过魔法棒菜单动态切换顶栏图标的 display:none（如 Novel Injector 的「顶栏图标：开/关」）
-  let queued = false;
-  const scheduleScan = () => {
-    if (queued) return;
-    queued = true;
-    // 用 setTimeout 不用 rAF：页面在后台时 rAF 不跑，插件可能正好在那时加按钮
-    setTimeout(() => { queued = false; scanExtDrawers(); }, 50);
-  };
-  new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      if (m.type === 'childList') { scheduleScan(); return; }
-      if (m.type === 'attributes' && m.target instanceof HTMLElement && m.target.parentElement === host) {
-        scheduleScan();
-        return;
+  // Only direct drawers can be added to the toolbar. In particular, rebuilding
+  // a book or typing inside a drawer must not trigger a full toolbar scan.
+  let timer = 0;
+  const children = new MutationObserver(() => {
+    if (timer) return;
+    timer = window.setTimeout(() => {
+      timer = 0;
+      scanExtDrawers();
+      observeHolders();
+    }, 50);
+  });
+  function observeHolders() {
+    children.disconnect();
+    if (!host) return;
+    children.observe(host, { childList: true });
+    for (const child of host.children) {
+      if (!KNOWN_HOLDERS.has(child.id)) {
+        children.observe(child, { childList: true, attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
       }
     }
-  }).observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
+  }
+  observeHolders();
+  return () => {
+    clearTimeout(timer);
+    children.disconnect();
+  };
 }
 
 /**
@@ -460,6 +478,7 @@ function syncChatsHead(): void {
   if (!head) {
     head = titleBarElement('fa-clock-rotate-left', '存档', () => document.getElementById('select_chat_cross')?.click(), 'stn-sheet-head stn-chats-head').bar;
     pop.prepend(head);
+    ownedHeaders.add(head);
   }
   const text = chatsTitle();
   const span = head.querySelector<HTMLElement>('.stn-titlebar-text')!;
@@ -468,11 +487,11 @@ function syncChatsHead(): void {
 
 let installed = false;
 
-export function installDrawers(): void {
-  if (installed) return;
-  installed = true;
+function mountDrawers() {
+  const controller = new AbortController();
+  const { signal } = controller;
   injectHeaders();
-  installExtDrawers();
+  const stopExtensions = installExtDrawers();
   syncOpenState();
   const mo = new MutationObserver(syncOpenState);
   for (const d of DRAWERS) {
@@ -480,11 +499,11 @@ export function installDrawers(): void {
     if (node) mo.observe(node, { attributes: true, attributeFilter: ['class'] });
   }
   // capture：在酒馆自己的 Esc 处理（会先关掉嵌套的那一层）之前判断，免得关完那一层又把面板也关了
-  document.addEventListener('keydown', onKeyDown, true);
-  document.addEventListener('mousedown', onBackdropDown);
+  document.addEventListener('keydown', onKeyDown, { capture: true, signal });
+  document.addEventListener('mousedown', onBackdropDown, { signal });
   // capture：要赶在酒馆（<html> 冒泡阶段）和第三方主题（pointerdown/click）收面板之前
   for (const type of ['pointerdown', 'mousedown', 'touchstart']) {
-    document.addEventListener(type, nestedLayerGuard.onLayerPress, { capture: true, passive: true });
+    document.addEventListener(type, nestedLayerGuard.onLayerPress, { capture: true, passive: true, signal });
   }
   // 监听原生嵌套弹窗（如 #character_popup）的显示/样式变化，防止第三方主题将其 z-index 压到抽屉下面
   // 兼容 Luker 异步模板渲染：用 WeakSet 按需补挂 observer，并轻量监听 body / #movingDivs 直接子节点挂载
@@ -497,6 +516,7 @@ export function installDrawers(): void {
   });
   const popupRootMo = new MutationObserver(() => ensurePopupObservers());
   const ensurePopupObservers = (syncNow = true) => {
+    if (signal.aborted) return;
     for (const root of [document.body, document.getElementById('movingDivs')]) {
       if (root && !observedPopupRoots.has(root)) {
         observedPopupRoots.add(root);
@@ -513,14 +533,7 @@ export function installDrawers(): void {
       if (syncNow) syncNestedPopupLayer(popupEl);
     }
   };
-  ensurePopupObservers();
-  // 切开/关闭三栏模式或打开任意抽屉时延后到下一帧补挂 observer 与同步层级，避免点击当帧触发同步样式重算
-  effect(() => {
-    void shellOn.value;
-    void openDrawers.value;
-    ensurePopupObservers(false);
-    schedulePopupLayerSync();
-  });
+  ensurePopupObservers(false);
   // 事件委托：兼容 Luker 异步挂载 #advanced_div
   document.addEventListener('click', (e) => {
     const t = e.target;
@@ -530,7 +543,60 @@ export function installDrawers(): void {
       requestAnimationFrame(() => ensurePopupObservers());
       setTimeout(() => ensurePopupObservers(), 90);
     }
-  }, true);
+  }, { capture: true, signal });
+  const characterObserver = new MutationObserver(() => {
+    if (isOpen('characters')) { syncCharacterTitle(); syncCharacterTokens(); }
+  });
+  const chatObserver = new MutationObserver(syncChatsHead);
+  // 角色面板：token 数变了（换卡、改描述）就更新标题栏那行灰字
+  // 新建 / 编辑切换时（同一个面板）更新标题
+  const form = document.getElementById('form_create');
+  if (form) characterObserver.observe(form, { attributes: true, attributeFilter: ['actiontype'] });
+  const tokenBox = document.getElementById('result_info_text');
+  if (tokenBox) characterObserver.observe(tokenBox, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+  // 存档弹窗：每次打开时更新标题里的名字
+  const shadow = document.getElementById('shadow_select_chat_popup');
+  if (shadow) {
+    syncChatsHead();
+    chatObserver.observe(shadow, { attributes: true, attributeFilter: ['style', 'class'] });
+  }
+
+  return () => {
+    controller.abort();
+    stopExtensions?.();
+    extMo?.disconnect();
+    extMo = null;
+    for (const observer of [mo, popupMo, popupRootMo, characterObserver, chatObserver]) observer.disconnect();
+    cancelAnimationFrame(popupSyncRaf);
+    popupSyncRaf = 0;
+    nestedLayerGuard.releaseTemporaryPins();
+    wasOpen.clear();
+    extWasOpen.clear();
+    for (const [holder, id] of assignedIds) if (holder.id === id) holder.removeAttribute('id');
+    assignedIds.clear();
+    for (const item of ownedContents) item.classList.remove('stn-ext-drawer');
+    ownedContents.clear();
+    for (const head of ownedHeaders) {
+      if (head.nextElementSibling?.classList.contains('stn-world-loaded')) head.nextElementSibling.remove();
+      head.remove();
+    }
+    ownedHeaders.clear();
+    document.body.classList.remove('stn-open-modal', 'stn-creating-char');
+    syncAllNestedPopupLayers();
+    openDrawers.value = [];
+    openExt.value = [];
+    extDrawers.value = [];
+  };
+}
+
+export function installDrawers(): void {
+  if (installed) return;
+  installed = true;
+  let unmount: (() => void) | undefined;
+  shellActive.subscribe(active => {
+    if (active) unmount = mountDrawers();
+    else { unmount?.(); unmount = undefined; }
+  });
   // 换到别的聊天、回首页时，关掉还开着的面板（手机上面板是整页的，不关就一直盖在新页面上）
   const c = (window as unknown as { SillyTavern?: { getContext?: () => { eventSource?: { on: (e: string, f: () => void) => void }; eventTypes?: Record<string, string> } } }).SillyTavern?.getContext?.();
   // 酒馆在面板「钉住」过、上次关页面时开着的话，刷新后会自己再打开它（手机浏览器没被认成手机时也会）。
@@ -543,11 +609,6 @@ export function installDrawers(): void {
       setTimeout(() => {
         if (!document.body.classList.contains('stn-shell')) return;
         closeAllOpen();
-        // 酒馆记的「上次关页面时开着」也清掉，下次刷新就不会先闪一下再关（钉住的设置不动）
-        try {
-          const st = (window as unknown as { SillyTavern?: { getContext?: () => { accountStorage?: { setItem: (k: string, v: string) => void } } } }).SillyTavern?.getContext?.();
-          for (const k of ['NavOpened', 'LNavOpened', 'WINavOpened']) st?.accountStorage?.setItem(k, 'false');
-        } catch { /* ignore */ }
       }, 800);
     });
   }
@@ -562,17 +623,5 @@ export function installDrawers(): void {
       lastChat = chat;
       if (changed && document.body.classList.contains('stn-shell')) closeAllOpen();
     });
-  }
-  // 角色面板：token 数变了（换卡、改描述）就更新标题栏那行灰字
-  // 新建 / 编辑切换时（同一个面板）更新标题
-  const form = document.getElementById('form_create');
-  if (form) new MutationObserver(() => { syncCharacterTitle(); syncCharacterTokens(); }).observe(form, { attributes: true, attributeFilter: ['actiontype'] });
-  const tokenBox = document.getElementById('result_info_text');
-  if (tokenBox) new MutationObserver(() => { syncCharacterTitle(); syncCharacterTokens(); }).observe(tokenBox, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
-  // 存档弹窗：每次打开时更新标题里的名字
-  const shadow = document.getElementById('shadow_select_chat_popup');
-  if (shadow) {
-    syncChatsHead();
-    new MutationObserver(syncChatsHead).observe(shadow, { attributes: true, attributeFilter: ['style', 'class'] });
   }
 }

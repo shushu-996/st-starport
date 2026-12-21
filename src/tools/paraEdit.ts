@@ -1,3 +1,4 @@
+import { shellActive } from '../ui/views';
 /**
  * 聊天正文局部精修与 AI 单段重写运行时桥接（v2.0 精准防误触版）：
  * 1. 默认「先划选（框选）文字」触发：选中聊天内任意一句/一段话时，旁侧浮现轻量「✦ 精修 / AI重写」胶囊（或在选区上再点两下直接打开），
@@ -931,12 +932,13 @@ export function installParagraphQuickEdit(): void {
   };
 
   document.addEventListener('selectionchange', () => {
+    if (!shellActive.peek()) return;
     clearTimeout(selTimer);
     selTimer = setTimeout(updateSelectionPill, 120);
   });
   // 许多插件在松手（mouseup / touchend / pointerup）时才弹出划词按钮，松手后立即补跑两次对齐实现零遮挡
   const recheckAfterPointerRelease = () => {
-    if (!captureLiveSelection()) return;
+    if (!shellActive.peek() || !captureLiveSelection()) return;
     if (!pillEl || pillEl.hidden) {
       clearTimeout(selTimer);
       selTimer = setTimeout(updateSelectionPill, 40);
@@ -961,7 +963,7 @@ export function installParagraphQuickEdit(): void {
   window.addEventListener('blur', resetGesture);
   document.addEventListener('pointerdown', (e) => {
     const target = e.target;
-    if (!e.isPrimary || e.button !== 0 || !(target instanceof HTMLElement)
+    if (!shellActive.peek() || !e.isPrimary || e.button !== 0 || !(target instanceof HTMLElement)
       || !target.closest('#chat .mes .mes_text') || target.closest(IGNORE_SELECTOR)) return resetGesture();
     down = e;
     initialSelection = captureLiveSelection();
@@ -1011,6 +1013,11 @@ export function installParagraphQuickEdit(): void {
 
   // 3. 同楼多段划线待生图悬浮篮（自动高亮已选段落，支持一键单次 API 批量拆解全部生图词或直接批量出图）
   const syncMultiSelectionDom = () => {
+    if (!shellActive.value) {
+      multiBarEl?.remove();
+      document.querySelectorAll('#chat .stm-para-queued').forEach(el => el.classList.remove('stm-para-queued'));
+      return;
+    }
     const q = multiSelectionQueue.value;
     const dialogOpen = selectionIllustState.value.open;
     document.querySelectorAll('.stm-para-queued').forEach((el) => el.classList.remove('stm-para-queued'));
@@ -1029,7 +1036,7 @@ export function installParagraphQuickEdit(): void {
     }
 
     if (q.items.length === 0 || dialogOpen) {
-      if (multiBarEl) multiBarEl.hidden = true;
+      multiBarEl?.remove();
       return;
     }
 
@@ -1109,6 +1116,13 @@ export function installParagraphQuickEdit(): void {
     multiBarEl.appendChild(chips);
   };
 
+  shellActive.subscribe(active => {
+    if (active) return;
+    clearTimeout(selTimer);
+    resetGesture();
+    hidePill(0);
+    pillEl?.remove();
+  });
   effect(syncMultiSelectionDom);
   const c = ctx();
   c.eventSource?.on(c.eventTypes.CHAT_CHANGED, () => {

@@ -2,6 +2,7 @@ import { useId, useState } from 'preact/hooks';
 import { allDirectorChannels, deleteDirectorChannel, fetchDirectorModels, getIllustConfig,
   saveDirectorToNative, saveIllustSettingsNow, testDirectorConnection, type upsertDirectorChannel } from '../../tools/illust/engine';
 import { IllustMobileSheet, IllustSheetConfirm } from '../IllustMobileSheet';
+import { ActionFeedback, type ActionResult } from '../common';
 
 type Draft = Parameters<typeof upsertDirectorChannel>[0] & {id:string};
 
@@ -14,7 +15,7 @@ export function MobileDirectorEditor({initial,onClose,onChange}: {
   const [visible,setVisible] = useState(false);
   const [confirm,setConfirm] = useState(false);
   const [busy,setBusy] = useState('');
-  const [message,setMessage] = useState('');
+  const [message,setMessage] = useState<ActionResult | null>(null);
   const [models,setModels] = useState<string[]>([]);
   const channels = allDirectorChannels().filter(c=>!c.vaultRef);
   const saved = channels.find(c=>c.id===draft.id);
@@ -23,21 +24,21 @@ export function MobileDirectorEditor({initial,onClose,onChange}: {
       ...('url' in fields || 'key' in fields ? {vaultRef:undefined,vaultEntryId:undefined,modelOverride:undefined}
         : prev.vaultRef && 'model' in fields ? {modelOverride:fields.model} : {})}));
     if ('url' in fields || 'key' in fields) setModels([]);
-    setMessage('');
+    setMessage(null);
   };
   const run = async (action:'models'|'test'|'save'|'delete') => {
     if (busy) return;
     setBusy(action);
-    setMessage('');
+    setMessage(null);
     try {
       if (action==='models') {
         const ids = await fetchDirectorModels(draft);
         if (ids.length) {
           setModels(ids);
           if (!draft.model.trim()) change({model:ids[0]});
-        } else setMessage('该渠道未返回模型列表，可手动填写模型 ID。');
+        } else setMessage({tone:'info',text:'该渠道未返回模型列表，可手动填写模型 ID。'});
       } else if (action==='test') {
-        setMessage('导演渠道可用：'+await testDirectorConnection(draft));
+        setMessage({tone:'success',text:'导演渠道可用：'+await testDirectorConnection(draft)});
       } else if (action==='save') {
         const next=await saveDirectorToNative(draft);
         await saveIllustSettingsNow();
@@ -50,12 +51,13 @@ export function MobileDirectorEditor({initial,onClose,onChange}: {
       }
     } catch (error) {
       const text=(error as Error).message;
-      setMessage(draft.key.trim()?text.replaceAll(draft.key.trim(),'••••'):text);
+      setMessage({tone:'error',text:draft.key.trim()?text.replaceAll(draft.key.trim(),'••••'):text});
     } finally { setBusy(''); }
   };
   const remove = <button data-stn-intent="delete" class="sp-im-btn danger" type="button" disabled={!!busy} onClick={()=>setConfirm(true)}>删除</button>;
   return <IllustMobileSheet title={draft.id?'编辑副 API 渠道':'新建副 API 渠道'} busy={!!busy} onClose={onClose}
     footer={<>
+      {message && <ActionFeedback {...message} />}
       {saved && allDirectorChannels().length>1 ? remove : <button class="sp-im-btn" type="button" onClick={onClose} disabled={!!busy}>取消</button>}
       <button data-stn-intent="save" class="sp-im-btn primary" type="button" disabled={!!busy || !draft.url.trim()} onClick={()=>void run('save')}>
         {busy==='save'?'保存中…':'存入酒馆并选用'}
@@ -68,7 +70,7 @@ export function MobileDirectorEditor({initial,onClose,onChange}: {
         {channels.length>0 && <label class="sp-im-field">已存导演渠道
           <select class="sp-im-input" value={draft.id} onChange={event=>{
             const next=channels.find(c=>c.id===event.currentTarget.value);
-            if (next) {setDraft(next);setModels([]);setMessage('');setVisible(false);}
+            if (next) {setDraft(next);setModels([]);setMessage(null);setVisible(false);}
           }}>
             {!draft.id && <option disabled value="">请选择渠道</option>}
             {channels.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
@@ -116,7 +118,6 @@ export function MobileDirectorEditor({initial,onClose,onChange}: {
           {saved && channels.length===1 && remove}
         </div>
       </details>
-      {message && <span role="status" class="sp-im-sub" style={{overflowWrap:'anywhere'}}>{message}</span>}
     </fieldset>
     {confirm && saved && <IllustSheetConfirm title="删除导演渠道" message={`删除星绘导演渠道「${saved.name}」？`}
       onClose={()=>setConfirm(false)} onConfirm={()=>void run('delete')}/>}

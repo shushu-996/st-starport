@@ -1876,6 +1876,19 @@ K4 | 删除 | 过时
     ).toBe(false);
   });
 
+  it('校准混合纪年时修复重复日期，保留同楼时刻和锁定项', () => {
+    const archive = createEmptyStarMemArchive('chat:era');
+    const prefix = '衍朝贞明三年10月14日 周三';
+    const event = { id: 'a', floor: 2, time: (prefix + ' ').repeat(18) + '17:40 左右', location: '庙外', present: [], summary: '出门', cause: '', effect: '' };
+    archive.timeline = [event, { ...event, id: 'b', time: '18:10' }, { ...event, id: 'c', locked: true }];
+    const floors = [{ floor: 2, storyTime: parseSjcTimeMarkers('<!-- SJC-end | date=衍朝贞明三年10月14日 | weekday=周三 | time=19:00 -->')! }];
+    expect(applyFloorStoryTimesToArchive(archive, [])).toBe(true);
+    expect(applyFloorStoryTimesToArchive(archive, floors)).toBe(true);
+    expect(archive.timeline.map(e => e.time)).toEqual([prefix + ' 17:40 左右', prefix + ' 18:10', (prefix + ' ').repeat(18) + '17:40 左右']);
+    expect(extractTimelineClockLabel(event.time)).toBe('17:40 左右');
+    expect(applyFloorStoryTimesToArchive(archive, floors)).toBe(false);
+  });
+
   it('drives timeline tree trunks, clock spans, scribe prompt headers, and stage date from SJC markers while preserving locks', () => {
     const archive = createEmptyStarMemArchive('chat:sjc', '林雾');
     archive.timeline = [

@@ -19,7 +19,7 @@ import { thoughtHeader } from '../look/thoughtHeader';
 import { TaggedThoughtClock } from '../look/thoughtTiming';
 import { openDrawer } from '../shell/drawers';
 import { nativeDrawersOn } from '../shell/nativeMode';
-import { openGlobal } from '../ui/views';
+import { openGlobal, shellActive } from '../ui/views';
 import { interceptGenerationForOrbit } from './orbit';
 import { interceptGenerationForStarMem, isStarMemActiveNow } from './starmem/engine';
 
@@ -117,7 +117,7 @@ function classicSummaryFoldHtml(summaryText: string, id: number, idx: number): s
 
 /** 故事时间戳（SJC / SDC / QQJ）气泡显示开关变更时：仅局部重绘含故事时间戳注释的消息。 */
 export function refreshStoryClockDisplay(): void {
-  if (!thinkFoldSupported()) return;
+  if (!shellActive.peek() || !thinkFoldSupported()) return;
   const c = ctx();
   (c.chat as Any[] ?? []).forEach((m, id) => {
     if (m?.is_user || m?.is_system) return;
@@ -130,7 +130,7 @@ export function refreshStoryClockDisplay(): void {
 
 /** 古法 <summary> 折叠开关或标签名变更时：仅局部重绘含该独立摘要标签的消息。 */
 export function refreshClassicSummaryFold(prevTag?: string): void {
-  if (!thinkFoldSupported()) return;
+  if (!shellActive.peek() || !thinkFoldSupported()) return;
   const c = ctx();
   const curTag = normalizeClassicSummaryTag(normalizeStarMemConfig(settings().starMem).classicSummaryTag);
   const oldTag = prevTag ? normalizeClassicSummaryTag(prevTag) : curTag;
@@ -147,6 +147,7 @@ export function refreshClassicSummaryFold(prevTag?: string): void {
 }
 /** 设置改了：重画开头是思考块的消息（只重画这些，别的消息里有前端界面，重画会重新加载）。 */
 export function refreshThinkFold(oldTags: readonly string[] = thinkTags()): void {
+  if (!shellActive.peek() || !thinkFoldSupported()) return;
   const c = ctx();
   const tags = thinkTags();
   (c.chat as Any[] ?? []).forEach((m, id) => {
@@ -185,7 +186,7 @@ export function installThinkFold(): void {
     } catch (e) {
       console.warn('[StarNav] StarOrbit interceptor failed:', e);
     }
-    if (!thinkFoldSupported() || !settings().thinkFold) return;
+    if (!shellActive.peek() || !thinkFoldSupported() || !settings().thinkFold) return;
     foldOutgoingThoughts(chat, thinkTags(), type === 'continue');
   };
   (globalThis as Any).stmThinkInterceptor = interceptor;
@@ -200,7 +201,7 @@ export function installThinkFold(): void {
     pending = null;
     pendingClassicSummaries = null;
     pendingSjcClock = null;
-    if (f.isUser || f.isSystem || f.isReasoning) return mes;
+    if (!shellActive.peek() || f.isUser || f.isSystem || f.isReasoning) return mes;
 
     let working = mes;
     const smCfg = normalizeStarMemConfig(settings().starMem);
@@ -292,6 +293,7 @@ export function installThinkFold(): void {
 
   // 酒馆会给消息里的 class 加上 custom- 前缀（见 CSS）
   document.addEventListener('click', (e) => {
+    if (!shellActive.peek()) return;
     const t = e.target as HTMLElement | null;
     if (t?.closest('.custom-stn-think-set')) { e.preventDefault(); openThinkSettings(); return; }
     if (t?.closest('.custom-stn-think-go')) { e.preventDefault(); void ctx().executeSlashCommandsWithOptions?.('/continue'); return; }
@@ -317,6 +319,7 @@ export function installThinkFold(): void {
 
   // 生成停了（点停止、出错）：酒馆不一定重画最后一条，「思考中…」会一直留着。停了以后重画一次。
   const redrawLast = () => setTimeout(() => {
+    if (!shellActive.peek()) return;
     const live = ctx();
     const id = (live.chat?.length ?? 0) - 1;
     const m = live.chat?.[id];
@@ -349,8 +352,26 @@ export function installThinkFold(): void {
       if (k !== 'MESSAGE_RECEIVED') redrawLast();
     });
   }
-  // 工具箱加载前已经画好的消息
-  refreshThinkFold();
-  refreshClassicSummaryFold();
-  refreshStoryClockDisplay();
+  // On a transition only redraw mounted, affected messages, at most once.
+  let mounted = false;
+  shellActive.subscribe(on => {
+    if (!on && !mounted) return;
+    mounted = on;
+    clock.reset();
+    const live = ctx();
+    const cfg = normalizeStarMemConfig(settings().starMem);
+    const classic = on && cfg.recordEngine === 'classic-summary' && cfg.classicFoldInChat && isStarMemActiveNow();
+    const tags = on && settings().thinkFold ? thinkTags() : null;
+    for (const floor of document.querySelectorAll('#chat > .mes[mesid]')) {
+      const id = Number(floor.getAttribute('mesid'));
+      const m = live.chat?.[id];
+      if (!m || m.is_user || m.is_system || floor.querySelector('.edit_textarea')) continue;
+      if (on) {
+        const text = String(m.extra?.display_text ?? m.mes ?? '');
+        if (!(tags && splitThink(text, tags)) && !(cfg.storyClockShowInChat && parseSjcTimeMarkers(text)) &&
+            !(classic && extractClassicSummaryBlocks(text, cfg.classicSummaryTag).length)) continue;
+      } else if (!floor.querySelector('.custom-stn-think,.stn-think,.custom-stn-classic-summary,.stn-classic-summary,.custom-stn-sjc-clock-inner,.stn-sjc-clock-inner')) continue;
+      live.updateMessageBlock?.(id, m);
+    }
+  });
 }

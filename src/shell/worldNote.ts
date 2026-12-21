@@ -4,9 +4,10 @@
  * 1. 写清楚现在实际加载了哪些书（按 这张卡 / 聊天 / 用户设定 / 全局 分组），书名可以点，点了就在编辑器里打开。
  *    电脑上写在标题栏里（一行，放不下截断）；手机上写在标题栏下面、跟着页面滚走：
  *    手机上要换行，书多了会很高，放在钉住的标题栏里会挡住内容，打开输入法时更是什么都看不到；
- * 2. 换卡或开新聊天后第一次打开面板时，如果编辑器是空的、或者还停在一本这次没加载的书上，就自动打开这张卡的书。
+ * 2. 换卡或开新聊天后第一次打开面板时，如果编辑器是空的，就自动打开这张卡的书。
  *    同一个聊天里，你自己选了别的书就不再动它。
  */
+import { shellActive } from '../ui/views';
 import { ctx } from '../st/st';
 import { currentBookScopes } from '../tools/flow/capture';
 import { isPhone } from '../ui/Menu';
@@ -53,7 +54,7 @@ function phoneSlot(head: HTMLElement): HTMLElement {
   return slot;
 }
 
-function render(): void {
+function render(groups: ReturnType<typeof loadedGroups>): void {
   const headNote = sheetNoteElement('worldinfo');
   const head = headNote?.closest<HTMLElement>('.stn-sheet-head');
   if (!headNote || !head) return;
@@ -61,7 +62,6 @@ function render(): void {
   const note = isPhone() ? slot : headNote;
   headNote.textContent = headNote.title = '';
   slot.textContent = slot.title = '';
-  const groups = loadedGroups();
   if (!groups.length) {
     note.textContent = '现在没有加载任何世界书';
     return;
@@ -78,7 +78,7 @@ function render(): void {
       btn.className = `stn-note-book${b === current ? ' active' : ''}`;
       btn.textContent = b;
       btn.title = b === current ? '编辑器里正在显示这本' : '在编辑器里打开这本';
-      btn.addEventListener('click', () => { openBookInEditor(b); render(); });
+      btn.addEventListener('click', () => { openBookInEditor(b); scheduleRender(); });
       note.append(btn);
     });
   });
@@ -87,27 +87,49 @@ function render(): void {
 
 let autoDoneFor = '';
 
-function autoSelect(): void {
+function autoSelect(groups: ReturnType<typeof loadedGroups>): void {
   const chatId = String(ctx().getCurrentChatId?.() ?? '');
   if (!chatId || autoDoneFor === chatId) return;
   autoDoneFor = chatId;
-  const groups = loadedGroups();
-  const loaded = groups.flatMap((g) => g.books);
+  if (selectedBook()) return; // 保留原生编辑器里已经选中的书。
   const preferred = groups.find((g) => g.label === '这张卡')?.books[0] ?? groups.find((g) => g.label === '这个聊天')?.books[0];
-  if (!preferred) return;
-  const current = selectedBook();
-  if (!current || !loaded.includes(current)) openBookInEditor(preferred);
+  if (preferred) openBookInEditor(preferred);
+}
+
+let frame = 0;
+function scheduleRender(): void {
+  if (frame || !shellActive.peek() || !openDrawers.peek().includes('worldinfo')) return;
+  frame = requestAnimationFrame(() => {
+    try {
+      if (!shellActive.peek() || !openDrawers.peek().includes('worldinfo')) return;
+      const groups = loadedGroups();
+      autoSelect(groups);
+      render(groups);
+    } finally { frame = 0; }
+  });
 }
 
 export function installWorldNote(): void {
-  window.matchMedia?.('(max-width: 1000px)').addEventListener?.('change', render);
-  openDrawers.subscribe((open) => {
-    if (!open.includes('worldinfo')) return;
-    autoSelect();
-    render();
+  openDrawers.subscribe(open => {
+    if (!open.includes('worldinfo') || !shellActive.peek()) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      return;
+    }
+    scheduleRender();
   });
-  // Keep the highlighted name in sync when the user picks a book in ST's own dropdown.
-  document.addEventListener('change', (e) => {
-    if ((e.target as HTMLElement)?.id === 'world_editor_select') render();
+  const mq = window.matchMedia('(max-width: 1000px)');
+  const change = (e: Event) => {
+    if ((e.target as HTMLElement)?.id === 'world_editor_select') scheduleRender();
+  };
+  shellActive.subscribe(on => {
+    if (on) {
+      mq.addEventListener?.('change', scheduleRender);
+      document.addEventListener('change', change);
+    } else {
+      mq.removeEventListener?.('change', scheduleRender);
+      document.removeEventListener('change', change);
+      autoDoneFor = '';
+    }
   });
 }

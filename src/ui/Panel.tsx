@@ -12,6 +12,7 @@ import { exportDiagnostics } from '../tools/diag';
 import { dismissBlockingHostOverlays } from './hostCompat';
 import { HubMastheadSwitcher } from './HubSwitcher';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from './LazyMount';
+import { ActionFeedback } from './common';
 import { TitleBar } from './TitleBar';
 import { useStudioMobile } from './useStudioMobile';
 import { openFloorCatalog } from './FloorCatalogDialog';
@@ -265,7 +266,7 @@ export function Panel() {
         ) : error ? (
           <LazyErrorFallback detail={error} onRetry={retry} onClose={closePanel} />
         ) : (
-          <div class="stn-empty">正在载入面板…</div>
+          <ActionFeedback tone="loading" text="正在载入面板…" />
         )}
       </div>
       {root && <div class="stm-current-bottom">

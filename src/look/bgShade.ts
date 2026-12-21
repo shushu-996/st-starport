@@ -3,7 +3,8 @@
  * 正文换成深色那套的浅色字（样式见 look.css「有背景图」）。三套美化都一样；没有背景图时不变。
  * 酒馆的背景图写在 #bg1 的 background-image 上（视频会先转成动图 webp，也能当图片读）。
  */
-import { signal } from '@preact/signals';
+import { lookShown } from './look';
+import { computed, signal } from '@preact/signals';
 import { resolveBgShade } from '../core/bgShade';
 import { scheduleAfterKeyboardSettle } from '../core/mobileViewportGuard';
 import { wallpaperInk, type ReadingPatch } from '../core/readingPalette';
@@ -111,6 +112,17 @@ async function check(): Promise<void> {
 export function watchBackground(): void {
   const bg = document.getElementById('bg1');
   if (!bg) return;
-  new MutationObserver(() => { void check(); }).observe(bg, { attributes: true, attributeFilter: ['style'] });
-  void check();
+  const observer = new MutationObserver(() => { void check(); });
+  computed(lookShown).subscribe(on => {
+    if (on) {
+      observer.observe(bg, { attributes: true, attributeFilter: ['style'] });
+      void check();
+    } else {
+      observer.disconnect();
+      lastUrl = lastAvg = null;
+      hasWallpaper.value = false;
+      bg.style.removeProperty('--stnd-shade');
+      document.documentElement.classList.remove('stn-has-bg');
+    }
+  });
 }

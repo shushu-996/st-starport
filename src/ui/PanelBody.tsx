@@ -6,6 +6,7 @@ import { GlobalTabs, GlobalToolbox } from './pages/GlobalToolbox';
 import { VibeSection } from './pages/VibeSection';
 import { GreetingsView } from './pages/GreetingsView';
 import { LazyErrorFallback, useLazyState, ViewErrorBoundary } from './LazyMount';
+import { ActionFeedback } from './common';
 import { DropHint, ImportButton, useDropImport } from './quickImport';
 
 const loadStarMemoryPage = () => import('./pages/StarMemoryPage');
@@ -20,7 +21,7 @@ function LazyChatStarMemoryPage() {
     );
   }
   if (error) return <LazyErrorFallback detail={error} onRetry={retry} />;
-  return <div class="stn-empty">正在载入星忆…</div>;
+  return <ActionFeedback tone="loading" text="正在载入星忆…" />;
 }
 import { VarsView } from './VarsView';
 import { VoiceStudioPage } from './pages/VoiceStudioPage';

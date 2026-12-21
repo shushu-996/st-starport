@@ -1,0 +1,105 @@
+/* Keep height breakpoints in a separate sheet. Crossing one during keyboard
+   animation must not invalidate the full set of StarPort selectors. */
+/* ui/starmem.css */
+@media(max-height:540px) {
+  .stm-mem-root dialog.mem-window.mem-jump-sheet[open] {max-height:82dvh;gap:5px}
+  .stm-mem-root .mem-jump-sheet .mem-jump-swipe {display:none}
+}
+
+/* ui/illustMobileSheet.css */
+@media (min-width:680px) and (min-height:520px) {
+  body > dialog.sp-im-sheet:is(.sp-im-style-library,.sp-im-style-editor,.sp-rg-editor,.sp-v-editor,.sp-vibe-editor) {
+    inset:0; margin:auto; width:min(700px,calc(100% - 40px));
+    height:fit-content; max-height:min(90dvh,920px); border-radius:var(--stn-ui-gallery-radius);
+  }
+  body > dialog.sp-im-sheet.sp-vibe-editor {
+    width:min(480px,calc(100% - 40px));
+  }
+  body > dialog.sp-im-sheet.sp-im-style-library {
+    width:min(880px,calc(100% - 40px)); height:min(88dvh,900px);
+  }
+  body > .sp-im-style-library .sp-im-styles-list {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  body > .sp-im-style-library .sp-im-styles-grid {grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
+  body > .sp-im-style-editor .stm-illust-editor-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body > .sp-im-style-editor .sp-im-card textarea.sp-im-input {min-height:110px}
+  body > .sp-im-style-editor .sp-im-ft button {height:42px}
+}
+
+/* ui/generationRecord.css */
+@media (max-height:480px) { dialog.sp-im-sheet.sp-gr { max-height:94dvh; } }
+
+/* shell/compass.css */
+@media (max-height: 240px) {
+  .sp-compass { --sp-b: max(var(--sp-bottom, 0px), env(safe-area-inset-bottom, 0px), 8px); }
+}
+
+/* shell/compass.css */
+@media (min-width: 680px) and (min-height: 520px) and (pointer: coarse) and (hover: none) {
+  .sp-compass { --sp-hit: 48px; }
+  .sp-pin .sp-dial { width: 46px; height: 48px; }
+}
+
+/* bundled/wardrobe.css */
+@media (max-width: 860px) and (max-height: 560px) {
+  .st-pw-group-picker-dialog {
+    max-height: calc(100dvh - 8px);
+  }
+  .st-pw-gp-controls {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+  .st-pw-gp-subhint {
+    display: none;
+  }
+  .st-pw-gp-list {
+    min-height: 80px;
+  }
+}
+
+/* bundled/wardrobe.css */
+@media (max-width: 860px) and (max-height: 560px) {
+  .st-pw-modal-backdrop {
+    padding: 4px;
+  }
+  .st-pw-wardrobe-dialog,
+  .st-pw-wb-dialog {
+    height: calc(100vh - 8px);
+    height: calc(100dvh - 8px);
+  }
+  .st-pw-modal-header {
+    padding: 6px 10px;
+  }
+  .st-pw-workbench {
+    grid-template-rows: minmax(80px, 24%) 1fr;
+  }
+  .st-pw-workbench:has(.st-pw-detail-pane :focus) {
+    grid-template-rows: 0px 1fr;
+  }
+  .st-pw-workbench:has(.st-pw-detail-pane :focus) > .st-pw-sidebar {
+    padding-top: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+    overflow: hidden;
+  }
+}
+
+/* ui/illustEditorGalleryMobile.css */
+@media (min-width: 900px), (min-width: 680px) and (min-height: 520px) and (pointer: coarse) and (hover: none) {
+  dialog.sp-im-sheet.sp-rg-lightbox { width:min(760px,94vw); height:min(94dvh,1024px); margin:auto; border-radius:var(--stn-ui-gallery-radius); }
+  .sp-rg-lightbox .sp-lb-dock { padding:16px 20px; }
+  .sp-rg-lightbox .sp-lb-dock :is(.sp-im-btn,.sp-im-link) { min-height:34px; font-size:var(--stn-paper-tool,13px); }
+}
+
+/* ui/pages/mobileStyles.css */
+@media (max-width:899px) and (max-height:550px) {
+  .sp-illust-style-transfer .stm-lib-backup-modal {overflow-y:auto}
+  .sp-illust-style-transfer .stm-single-scroll-body {min-height:170px !important}
+}
+
+/* look/paperHost.css */
+@media(max-height:475px){
+  html[data-stn-template=paper]:is(html,#stn-shell-root) body.stn-shell:is(.stn-compact,.stn-paper-desktop) #select_chat_popup {
+    overflow-y:auto!important;overscroll-behavior:contain;
+    & #select_chat_div{height:auto;flex:none;overflow:visible}
+   }
+}

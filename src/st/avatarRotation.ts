@@ -1,3 +1,4 @@
+import { shellActive } from '../ui/views';
 import { signal } from '@preact/signals';
 import {
   assignMessageAvatar, AVATAR_ROTATION_FOLDER, avatarRotationImagePath, DEFAULT_AVATAR_ROTATION,
@@ -125,9 +126,9 @@ function messagePersona(c: Any, message: Any): string {
  * infer or save an original avatar for a past message.
  */
 function installFloorAvatarPainter() {
-  const viewed = new WeakMap<object, string>();
-  const paints = new WeakMap<HTMLImageElement, ImagePaint>();
-  const failed = new WeakMap<HTMLImageElement, string>();
+  let viewed = new WeakMap<object, string>();
+  let paints = new WeakMap<HTMLImageElement, ImagePaint>();
+  let failed = new WeakMap<HTMLImageElement, string>();
   const errorBound = new WeakSet<HTMLImageElement>();
   let mountedChat: HTMLElement | null = null;
   let watched = new WeakSet<HTMLImageElement>();
@@ -197,7 +198,22 @@ function installFloorAvatarPainter() {
     for (const floor of floors) paintAvatar(floor, c);
   });
 
+  const stop = () => {
+    observer.disconnect();
+    for (const img of mountedChat?.querySelectorAll<HTMLImageElement>('.avatar img') ?? []) {
+      const record = paints.get(img);
+      if (!record || img.getAttribute('src') !== record.path) continue;
+      if (record.srcset !== null && !img.hasAttribute('srcset')) img.setAttribute('srcset', record.srcset);
+      img.src = record.fallback;
+    }
+    mountedChat = null;
+    viewed = new WeakMap();
+    paints = new WeakMap();
+    watched = new WeakSet();
+    failed = new WeakMap();
+  };
   const paintVisible = (reset = false) => {
+    if (!shellActive.peek()) return;
     const chat = document.getElementById('chat');
     if (reset || mountedChat !== chat) {
       observer.disconnect();
@@ -209,11 +225,12 @@ function installFloorAvatarPainter() {
     chat?.querySelectorAll(FLOOR).forEach(floor => paintAvatar(floor, c));
   };
   const paintFloor = (index: unknown) => {
+    if (!shellActive.peek()) return;
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return;
     const floor = document.querySelector(`#chat ${FLOOR}[mesid="${index}"]`);
     if (floor) paintAvatar(floor);
   };
-  return { paintVisible, paintFloor };
+  return { paintVisible, paintFloor, stop };
 }
 
 function speakerAvatar(c: Any, message: Any): string {
@@ -238,10 +255,10 @@ export function installAvatarRotation(): void {
   const { eventSource, eventTypes } = ctx();
   if (!eventSource || !eventTypes) return;
 
-  const { paintVisible, paintFloor } = installFloorAvatarPainter();
+  const { paintVisible, paintFloor, stop } = installFloorAvatarPainter();
   const assign = (kind: AvatarRotationTarget['kind']) => async (index: unknown, type?: string) => {
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return;
-    if (kind === 'character' && type && EXISTING_REPLY_TYPES.has(type)) return;
+    if (!shellActive.peek() || (kind === 'character' && type && EXISTING_REPLY_TYPES.has(type))) return;
     const c = ctx();
     const message = c.chat?.[index];
     if (!message || message.is_system || Boolean(message.is_user) !== (kind === 'persona')) return;
@@ -273,9 +290,10 @@ export function installAvatarRotation(): void {
   }
   for (const event of [eventTypes.CHAT_CHANGED, eventTypes.MESSAGE_DELETED]) {
     if (event) eventSource.on(event, () => {
+      if (!shellActive.peek()) return;
       paintVisible(true);
       refreshChatAvatars();
     });
   }
-  paintVisible();
+  shellActive.subscribe(on => on ? paintVisible() : stop());
 }

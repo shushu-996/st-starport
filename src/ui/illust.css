@@ -12,6 +12,10 @@
   color: var(--stnd-accent, #4578f6) !important;
 }
 
+.stm-mes-illust-btn.is-error {
+  color: var(--stnd-danger, #d65b5b) !important;
+}
+
 .stm-ext-sync-card {
   display: flex;
   flex-direction: column;

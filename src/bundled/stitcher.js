@@ -17401,6 +17401,11 @@ async function initExtensionRuntime() {
         .trim()
         .replace(/\.json$/i, '');
       if (!clean) return;
+      // Invalidate unused books without cloning every edit from the native editor.
+      if (!state.modalOpen && state.wbDraft?.baseName !== clean) {
+        state.loadedHostWorldbooks.delete(clean);
+        return;
+      }
       if (updatedData && typeof updatedData === 'object') {
         state.loadedHostWorldbooks.set(clean, ensureValidWorldbookObject(deepClone(updatedData)));
       } else {

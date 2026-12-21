@@ -1,4 +1,5 @@
-import { signal } from '@preact/signals';
+import { shellActive } from '../../ui/views';
+import { computed, effect, signal } from '@preact/signals';
 import { currentStTheme, lookOn } from '../../look/look';
 import { toast, type Any } from '../../st/st';
 import { currentGroups, setNodeEnabled, thInstalled, thTick } from '../scripts/th';
@@ -167,23 +168,17 @@ export function installThemeScriptBindWatch(): void {
   if (watchInstalled) return;
   watchInstalled = true;
 
-  let lastTheme = '';
-  const check = () => {
-    const now = !lookOn.value ? currentStTheme() : '__stn_builtin__';
-    if (now && now !== lastTheme) {
-      const prev = lastTheme;
-      lastTheme = now;
-      if (prev) {
-        setTimeout(() => {
-          void syncBoundScriptsForTheme(now === '__stn_builtin__' ? '' : now, true);
-        }, 220);
+  let previous: string | undefined;
+  const theme = computed(() => shellActive.value ? (lookOn.value ? '' : currentStTheme()) : undefined);
+  effect(() => {
+    const name = theme.value;
+    if (name === undefined || previous === undefined) { previous = name; return; }
+    previous = name;
+    const timer = window.setTimeout(() => {
+      if (shellActive.peek() && name === (lookOn.peek() ? '' : currentStTheme())) {
+        void syncBoundScriptsForTheme(name, true);
       }
-    }
-  };
-
-  setInterval(check, 1500);
-  document.addEventListener('change', (e) => {
-    const t = e.target as HTMLElement | null;
-    if (t?.id === 'themes') setTimeout(check, 160);
-  }, true);
+    }, 220);
+    return () => clearTimeout(timer);
+  });
 }

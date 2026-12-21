@@ -100,7 +100,7 @@ export function syncFloatingBalls() {
   roots.clear();
   roots.add(document);
   const saved = settings().floatingQr ?? [];
-  watching = saved.length > 0;
+  watching = saved.length > 0 && available();
   const desired = available() ? saved : [];
   let changed=false;
   for (const [key,p] of proxies) {

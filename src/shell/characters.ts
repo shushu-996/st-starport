@@ -7,6 +7,7 @@ import { saveFiles } from '../st/saveFile';
 import { signal } from '@preact/signals';
 import { cleanPreview } from './recent';
 import { canSwitchChat, charaFileName, ctx, escHtml, loaded, openGroup, saveSettings, settings, stModule, toast, type Any } from '../st/st';
+import { shellActive } from '../ui/views';
 import { openDrawer } from './drawers';
 import { archiveVersion, cardFacts, extStatus, installedExtensions, worldNames, worldNameSet, zhCompare } from '../tools/cards/cards';
 import { trash } from '../tools/trash';
@@ -71,6 +72,16 @@ function isFav(ch: Any): boolean {
   return v === true || v === 'true';
 }
 
+// The sidebar only needs identifiers and dates to rank cards. Reading card
+// bodies, world books and script counts belongs to the full shelf.
+export function recentImports() {
+  const chars: Any[] = ctx().characters ?? [];
+  return chars.map((c, index) => ({
+    index, avatar: c.avatar, name: String(c.name ?? ''), fav: isFav(c),
+    added: toTime(c.date_added ?? c.create_date), lastChat: toTime(c.date_last_chat),
+  })).sort((a, b) => Number(b.fav) - Number(a.fav) || b.added - a.added);
+}
+
 function tagsFor(key: string): TagInfo[] {
   const c = ctx();
   const ids: string[] = c.tagMap?.[key] ?? [];
@@ -114,7 +125,9 @@ export function listCharacters(): CharItem[] {
     const d = ch.data ?? {};
     const ext = d.extensions ?? {};
     const bound: string = ext.world ?? '';
-    const facts = cardFacts(ch, deferSave);
+    const facts = cardFacts(ch, deferSave, s.cardFacts ??= {});
+    const avatar = ch.avatar;
+    let thumb: string | undefined;
     const problems: string[] = [];
     if (bound && !worldSet.has(bound) && facts && facts.book === null) problems.push('世界书缺文件');
     const manualReqs = (s.cards?.[ch.avatar]?.extensions ?? []) as { name: string; url?: string }[];
@@ -128,7 +141,7 @@ export function listCharacters(): CharItem[] {
       ref: String(i),
       key: `c:${ch.avatar}`,
       name: String(ch.name ?? ''),
-      thumb: c.getThumbnailUrl('avatar', ch.avatar),
+      get thumb() { return thumb ??= c.getThumbnailUrl('avatar', avatar); },
       fav: isFav(ch),
       note: notes,
       aux: String(d[auxField] ?? ''),
@@ -207,12 +220,12 @@ export function isCurrent(it: CharItem): boolean {
   return !c.groupId && String(c.characterId) === it.ref;
 }
 
-export async function openCharacter(it: CharItem): Promise<void> {
+export async function openCharacter(it: Pick<CharItem, 'kind' | 'name' | 'ref'>): Promise<void> {
   const c = ctx();
   try {
     if (it.kind === 'group') {
       await openGroup(it.ref);
-    } else if ((String(c.characterId) !== it.ref || c.groupId) && canSwitchChat()) {
+    } else if ((String(c.characterId) !== it.ref || c.groupId) && canSwitchChat('single')) {
       await c.selectCharacterById(Number(it.ref));
     }
   } catch (e) {
@@ -433,7 +446,7 @@ export function installCharactersWatch(): void {
     c.eventTypes.CHARACTER_RENAMED, c.eventTypes.CHAT_CHANGED, c.eventTypes.GROUP_UPDATED, c.eventTypes.APP_READY]) {
     if (ev) c.eventSource.on(ev, bump);
   }
-  c.eventSource.on(c.eventTypes.CHAT_CHANGED, () => { void rememberOpenChat(); });
+  c.eventSource.on(c.eventTypes.CHAT_CHANGED, () => { if (shellActive.peek()) void rememberOpenChat(); });
 }
 
 /**
@@ -444,7 +457,7 @@ export function installCharactersWatch(): void {
 async function rememberOpenChat(): Promise<void> {
   const c = ctx();
   const script = await stModule('/script.js');
-  if (typeof script?.setActiveCharacter !== 'function' || typeof script.setActiveGroup !== 'function') return;
+  if (!shellActive.peek() || typeof script?.setActiveCharacter !== 'function' || typeof script.setActiveGroup !== 'function') return;
   if (c.groupId) {
     if (String(script.active_group) === String(c.groupId)) return;
     // 酒馆只认标签表里有的群（在酒馆里建的群都有）；没有就补一个空的，和酒馆给角色补的一样

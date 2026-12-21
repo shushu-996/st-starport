@@ -6,13 +6,16 @@ import { installFloatingQr } from './tools/floatingQr';
  * Views (see ui/views.ts): 信息流 / 变量 live in the right-side dock; 这张卡 / 全局 / 维护 open as
  * large overlays when the three-column shell is active, and as dock tabs otherwise.
  */
-import { installOrbit } from './tools/orbit';
+import { installOrbit, readOrbit, stamp as orbitStamp } from './tools/orbit';
+import { playerMemories, surfacedFloors } from './core/playerClues';
 import { installThemeExtras } from './look/themeExtras';
 import { installChatGuard } from './st/chatGuard';
 import { installUploadProgress } from './st/upload';
 import { installSlowLoadNotice } from './tools/diag';
 import { Component, render, type ComponentChildren } from 'preact';
 import './style.css';
+import { installViewportStyles } from './ui/viewportStyles';
+import { installSurfaceStyles } from './ui/surfaceStyles';
 import { closeStarSelect, installStarSelect } from './ui/StarSelect';
 import './shell/shell.css';
 import './look/look.css';
@@ -69,7 +72,8 @@ import { closeImport, importModalActive, importOpen } from './ui/quickImport';
 import { CompassHost } from './shell/CompassHost';
 import { compass, dismissCompass, initCompass } from './shell/compassSettings';
 import { installStorePolicy } from './look/installStorePolicy';
-import { Shell, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
+import { backCurrent, currentStack } from './ui/current/navigation';
+import { Shell, homeActive, navOpen, setNavOpen, initShellState, leaveShell, setShellEnabled, shellOn } from './shell/Shell';
 import { initNativeDrawerMode, nativeDrawersOn, setNativeDrawersEnabled } from './shell/nativeMode';
 import { archiveVersion, installCardsWatch, migrateRegexOwners } from './tools/cards/cards';
 import { readGlobalWorldNames, syncWorldInfoSelectElement } from './st/worldInfoGlobal';
@@ -110,18 +114,25 @@ import { LazyErrorFallback, useLazyComponent, useLazyState, ViewErrorBoundary } 
 import { dismissBlockingHostOverlays } from './ui/hostCompat';
 import { Panel, closePanel, openPanel, panelOpen } from './ui/Panel';
 import { PersonaQuickPopover, closePersonaPopover, personaPopoverOpen } from './ui/PersonaQuickPopover';
-import { charFolderModalState, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarMemory, openStarOrbit, openStarPaint, openStarPortPersonaWeaver, openStarPortWardrobe, openStarWriter, openView, resolveView, sheetOpen, hubSheetOpen, shellActive, compactLayout, VIEW_ICONS, VIEW_LABELS } from './ui/views';
+import { charFolderModalState, closeCharFolderManager, closeGacha, closeSheet, configureViews, detailStack, gachaOpen, goBack, openGlobal, openStarMemory, openStarOrbit, openStarPaint, openStarPortPersonaWeaver, openStarPortWardrobe, openStarWriter, openView, resolveView, sheetOpen, hubSheetOpen, shellActive, compactLayout, VIEW_ICONS, VIEW_LABELS } from './ui/views';
 import { installThemeScriptBindWatch } from './tools/studio/themeBind';
 import { applyActiveThemeModsToDom, applyMaterialLabToDom, applyFontsAndTypoToDom, installThemeStudioRuntime, reconcileThemeStudioFromServer } from './tools/studio/themeStudio';
-import { installPerfEngine } from './tools/perfEngine';
+import {
+  installPerfPolicy, installPerfEngine, perfEngineOn, perfLoadLimitOn, perfStreamLimitOn,
+  setPerfEngineEnabled, setPerfLoadLimitEnabled, setPerfStreamLimitEnabled,
+} from './tools/perfEngine';
+import { hostWindow, virtualChat } from './tools/hostPerf';
+import { nativePerfOn, setNativePerfEnabled } from './tools/perfMode';
 import { installDeleteScrollGuard, lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from './tools/deleteScrollGuard';
 import { installChatVision } from './tools/chatVision';
 import { installComposer } from './tools/composer';
+import { installMemoryProgress } from './tools/starmem/progress';
 import { installFullscreenSync } from './ui/browserFullscreen';
 import { closeFloorCatalog, exitPureReading, floorCatalogOpen, installReadingExperience, openFloorCatalog, PureReadingHost, pureReadingActive } from './ui/FloorCatalogDialog';
 import { installPersonaWeaverAutoWatch } from './tools/studio/personaWeaver';
 import { PersonaWeaverAutoConfirmHost } from './ui/pages/PersonaWeaverPage';
-import { installStarMemRuntime } from './tools/starmem/engine';
+import { installStarMemRuntime, isStarMemActiveNow, playerArchive, starMemStaleFromFloor, starMemRecallDebug, starMemTick } from './tools/starmem/engine';
+import { requestedModelsTab, openStarPortSettings } from './ui/views';
 
 const loadImportDialog = () => import('./ui/ImportDialog');
 const loadNaiInspector = () => import('./ui/NaiInspectorDialog');
@@ -306,10 +317,18 @@ function addSettingsDrawer(): boolean {
         </div>
         <div class="stn-set-group">
           <div class="stn-set-title">界面</div>
-          ${row('stn_shell_switch', '三栏界面', '左栏入口、中间聊天、右边侧栏；左栏底部可以切回原版', '左栏入口、中间聊天、右边侧栏')}
+          ${row('stn_shell_switch', '三栏界面', '关闭后还原酒馆顶栏、输入栏和楼层布局。可从魔法棒继续打开星港工具。', '左栏入口、中间聊天、右边侧栏')}
           ${row('stn_native_drawers', '左栏入口使用酒馆原版面板', '默认关闭（左栏与顶栏入口直达星航台）；开启后保留三栏界面，点击入口改为弹出酒馆原版抽屉', '关闭时，点击入口直达星航台')}
           ${row('stn_look_switch', LOOK_COPY.lookLabel, LOOK_COPY.lookDesc)}
           ${row('stn_mes_layout', LOOK_COPY.mesLayoutLabel, LOOK_COPY.mesLayoutDesc, '内置美化下，头像移到名字旁，正文铺满屏幕')}
+        </div>
+        <div class="stn-set-group" id="stm_perf_group">
+          <div class="stn-set-title">性能与阅读保护</div>
+          ${row('stn_perf_native', '在原版酒馆界面中也启用性能优化', '仅控制关闭三栏后的性能项目，不开启三栏布局或界面增强。')}
+          ${row('stn_perf_engine', '长聊天性能优化', '两种界面共用。首楼样式、屏外渲染等选项可在星航台的常规设置中调整。')}
+          ${row('stn_perf_load', '限制首次加载楼层数', '手机最多 28 楼，电脑最多 64 楼。保留更低的原生设置，上滑仍可加载历史。')}
+          ${row('stn_perf_stream', '手机流式显示限帧', '每秒最多刷新 15 次，沿用更低的原生帧率。下次生成时生效。')}
+          ${row('stn_lock_latest_on_del', '删楼防跳回顶部（锁定最新楼层）', '删除消息后自动稳在最新楼层底部。')}
         </div>
         <div class="stn-set-group" id="stm_chat_group">
           <div class="stn-set-title">聊天</div>
@@ -322,9 +341,8 @@ function addSettingsDrawer(): boolean {
               <option value="off">关闭</option>
             </select>
           </div>
-          ${row('stn_lock_latest_on_del', '删楼防跳回顶部（锁定最新楼层）', '删除消息后自动稳在最新楼层底部，修复 TT iOS 等移动端删楼跳回第 1 楼')}
           <div id="stm_think_block">
-            ${row('stn_think_fold', '收起回复开头的思考过程', '收进可以展开的框里，也不再发给 AI。消息原文不变，关掉就恢复原样')}
+            ${row('stn_think_fold', '收起回复开头的思考过程', '三栏内折叠显示，历史思考不再重复发给 AI。原版界面沿用酒馆设置。')}
             <div class="stn-set-item" id="stn_think_tags_row">
               <span class="stn-set-text"><span>当作思考的标签</span><small class="stn-set-wrap" id="stn_think_tags_val"></small><small class="stn-set-wrap" id="stn_think_prefix" hidden></small></span>
               <button type="button" class="stn-set-link" id="stn_think_tags_edit">修改</button>
@@ -341,7 +359,7 @@ function addSettingsDrawer(): boolean {
         </div>
         <div class="stn-set-group">
           <div class="stn-set-title">换卡时</div>
-          ${row('stn_auto_world', '自动导入卡里自带的世界书', '导入后绑到这张卡上')}
+          ${row('stn_auto_world', '自动导入卡里自带的世界书', '三栏内换卡时自动导入并绑定。手动导卡时也可用。')}
         </div>
         <div class="stn-set-foot">
           <span>版本 <span id="stn_version"></span></span>
@@ -381,7 +399,19 @@ function addSettingsDrawer(): boolean {
   mesLayoutOn.subscribe((v) => { mesCb.checked = v; });
   shellOn.subscribe((v) => { mesCb.closest('label')?.toggleAttribute('hidden', !v); });
   bind('stn_auto_world', () => settings().autoImportWorld, (v) => { settings().autoImportWorld = v; saveSettings(); });
+  const perfNative = bind('stn_perf_native', () => nativePerfOn.peek(), setNativePerfEnabled);
+  nativePerfOn.subscribe(on => { perfNative.checked = on; });
+  const perfEngine = bind('stn_perf_engine', () => perfEngineOn.peek(), setPerfEngineEnabled);
+  const perfLoad = bind('stn_perf_load', () => perfLoadLimitOn.peek(), setPerfLoadLimitEnabled);
+  const perfStream = bind('stn_perf_stream', () => perfStreamLimitOn.peek(), setPerfStreamLimitEnabled);
+  perfEngineOn.subscribe(on => {
+    perfEngine.checked = on;
+    for (const cb of [perfLoad, perfStream]) cb.closest('label')?.toggleAttribute('hidden', !on || hostWindow());
+  });
+  perfLoadLimitOn.subscribe(on => { perfLoad.checked = on; });
+  perfStreamLimitOn.subscribe(on => { perfStream.checked = on; });
   const delLockCb = bind('stn_lock_latest_on_del', () => lockLatestOnDeleteOn.value, (v) => setLockLatestOnDeleteEnabled(v));
+  delLockCb.closest('label')?.toggleAttribute('hidden', virtualChat());
   lockLatestOnDeleteOn.subscribe((v) => { delLockCb.checked = v; });
   bindThinkFold(wrap, bind);
   const ver = wrap.querySelector<HTMLElement>('#stn_version');
@@ -479,9 +509,17 @@ function bindThinkFold(wrap: HTMLElement, bind: (id: string, get: () => boolean,
   show();
 }
 
+function nativeLayerOpen(): boolean {
+  if (document.querySelector('dialog[open]:not(.ugd-main), .openDrawer:not(.pinnedOpen), .extraMesButtons.visible')) return true;
+  const layers = '#options, #extensionsMenu, #select_chat_popup, #character_popup, #dialogue_popup, #dialogue_del_mes_cancel, #logprobsViewer, #movingDivs .floating_panel_close, .actionButtonsModal';
+  return Array.from(document.querySelectorAll(layers)).some(el =>
+    el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+}
+
 function installTauriTavernBackBridge(): void {
   const g = globalThis as unknown as { __TAURITAVERN_HANDLE_BACK__?: () => boolean };
   const prev = g.__TAURITAVERN_HANDLE_BACK__;
+  if (!('__TAURITAVERN__' in g) && typeof prev !== 'function') return;
   g.__TAURITAVERN_HANDLE_BACK__ = (): boolean => {
     if (closeStarSelect()) return true;
     // 让酒馆先接住返回键。不能同时关闭下层的导入页或有草稿的右栏。
@@ -514,6 +552,20 @@ function installTauriTavernBackBridge(): void {
     if (menuBack !== undefined) return menuBack;
     if (detailStack.value.length > 0) { goBack(); return true; }
     if (sheetOpen.value) { closeSheet(); return true; }
+    if (shellActive.peek() && (window as Window & { __TAURITAVERN__?: unknown }).__TAURITAVERN__) {
+      // TRT 2.5.1 用原生欢迎页是否可见判断能否退出。书架隐藏了它，
+      // 直接转交会反复触发关闭聊天。原生浮层仍交给宿主优先处理。
+      if (nativeLayerOpen()) return typeof prev === 'function' && Boolean(prev());
+      if (charFolderModalState.peek().open) { closeCharFolderManager(); return true; }
+      if (gachaOpen.peek()) { closeGacha(); return true; }
+      if (navOpen.peek()) { setNavOpen(false); return true; }
+      if (panelOpen.peek()) {
+        if (currentStack.peek().length) void backCurrent();
+        else closePanel();
+        return true;
+      }
+      if (homeActive.peek()) return false;
+    }
     if (!shellActive.value && panelOpen.value) { closePanel(); return true; }
     return typeof prev === 'function' ? Boolean(prev()) : false;
   };
@@ -552,16 +604,25 @@ function addSlashCommand(): void {
 }
 
 async function init(): Promise<void> {
+  // The host can reopen the last chat while the manifest is still loading.
+  safeInstall('perfPolicy', installPerfPolicy);
   await Promise.all([preloadModules(), loadInstalledManifest()]);
   void detectLukerNai();
+  installViewportStyles();
   installStarSelect();
   installLongTaskLog();
   applyLook();
   installThemeExtras();
   watchStThemeSwitch();
-  if (document.getElementById('color-picker-block')) {
-    void import('./ui/pages/HostInkEditor').then(m => m.installHostInkEditor()).catch(e => console.warn('[StarPort] 段落试色未加载', e));
-  }
+  let removeInk: (() => void) | undefined;
+  shellActive.subscribe(on => {
+    if (!on) { removeInk?.(); removeInk = undefined; return; }
+    if (document.getElementById('color-picker-block')) {
+      void import('./ui/pages/HostInkEditor').then(m => {
+        if (shellActive.peek() && !removeInk) removeInk = m.installHostInkEditor();
+      }).catch(e => console.warn('[StarPort] 段落试色未加载', e));
+    }
+  });
   // 别人的主题底色是半透明的时候，三栏界面的底色垫一层实色（见 look.ts）
   watchSurface();
   // 有背景图时聊天区盖多深（星航自带美化）
@@ -572,13 +633,13 @@ async function init(): Promise<void> {
   void withTimeout(installStore(), 5000, false, '读取工具箱存档').then((changed) => {
     if (changed) {
       migrateAll();
-      refreshEnv();
+      if (shellActive.peek() || panelOpen.peek() || sheetOpen.peek()) refreshEnv();
       refreshStatus();
       bumpIllust();
       void reconcileThemeStudioFromServer();
     }
   });
-  installModelGuard();
+  installModelGuard(() => shellActive.peek());
   // 旧版「记住的配套」转成本卡专用（store 合并回来的旧格式，读的时候也会再转）
   migrateAll();
   // 世界书的迁移要知道哪本书是哪张卡的：角色列表读完（酒馆准备好）再转一遍。已经准备好时酒馆会马上调用
@@ -593,12 +654,17 @@ async function init(): Promise<void> {
     beforeSheet: () => { for (const k of openDrawers.value) closeDrawer(k); },
   });
   // Older call sites still name the former pages.
-  installFlowCapture();
-  installUsage();
+  const recordUsage = () => shellActive.peek() || settings().recordNativeUsage === true;
+  installFlowCapture(recordUsage);
+  installUsage(recordUsage, () => {
+    // 包括本卡单独启停，切换时不必等下一次生成。
+    starMemTick.value;
+    return isStarMemActiveNow() ? starMemRecallDebug.value?.injectedRecallKeys : null;
+  });
   installTTBackdrop();
-  installKeep();
+  installKeep(() => shellActive.value || panelOpen.value || sheetOpen.value || settings().recordNativeUsage === true);
   installVarsWatch();
-  installEnvWatch();
+  installEnvWatch(() => shellActive.peek() || panelOpen.peek() || sheetOpen.peek());
   installCardsWatch();
 
   const root = document.createElement('div');
@@ -614,8 +680,10 @@ async function init(): Promise<void> {
     previousCompact = next;
     if (shellActive.peek()) applyLook();
   });
+  let shellWasActive = false;
   shellActive.subscribe((enabled) => {
-    syncShellTheme(enabled);
+    if (enabled || shellWasActive) syncShellTheme(enabled);
+    shellWasActive = enabled;
     applyLook();
     applyActiveThemeModsToDom();
     applyMaterialLabToDom();
@@ -628,6 +696,7 @@ async function init(): Promise<void> {
   const shellRoot = document.createElement('div');
   shellRoot.id = 'stn-shell-root';
   document.body.appendChild(shellRoot);
+  installSurfaceStyles(root, shellRoot, installedVersion());
   render(
     <>
       <HostIsolationBoundary name="Shell"><Shell /></HostIsolationBoundary>
@@ -663,6 +732,22 @@ async function init(): Promise<void> {
   // Debug handle & public gallery compatibility bridge (e.g. ST-Bai-Discord-Gallery & private edition slot)
   const debugApi = { captures, openPanel, openView, openGlobal, openStarPaint, openStarMemory, openStarOrbit, openStarWriter, openFloorCatalog, setShellEnabled, reloadChatSafe };
   const starMapBridge = {
+    openConnections() {
+      requestedModelsTab.value = 'connections';
+      openGlobal('models', { asSheet: true });
+    },
+    openInterfaceSettings: () => openStarPortSettings(undefined, { asSheet: true }),
+    openMemorySettings: () => openStarMemory('settings'),
+    openOrbitSettings: () => openStarOrbit('', 'settings'),
+    playerMemories() {
+      if (!isStarMemActiveNow()) throw new Error('当前聊天未开启星忆。');
+      const archive = playerArchive();
+      if (!archive) throw new Error('星忆正在核对当前对话，请稍后再查。');
+      return playerMemories(archive, ctx().name1, starMemStaleFromFloor.value);
+    },
+    surfacedFloors() {
+      return surfacedFloors(readOrbit(), orbitStamp);
+    },
     get version() {
       return installedVersion() || '3.0.2';
     },
@@ -715,7 +800,7 @@ async function init(): Promise<void> {
   // 超时就先放行，没做完的接着在后台做完。
   const onSwitch = async () => {
     const t0 = performance.now();
-    const work = autoApplyOnSwitch(() => openView('card')).catch((e) => console.error('[StarMap] auto apply failed', e));
+    const work = autoApplyOnSwitch(() => openView('card'), () => shellActive.peek()).catch((e) => console.error('[StarMap] auto apply failed', e));
     const late = await Promise.race([work.then(() => false), new Promise<boolean>((r) => setTimeout(() => r(true), SWITCH_WAIT_MS))]);
     if (late) console.warn(`[StarMap] 换卡的自动切换超过 ${SWITCH_WAIT_MS}ms，先让酒馆显示聊天，剩下的在后台继续`);
     slow('换卡自动切换', t0);
@@ -739,16 +824,18 @@ async function init(): Promise<void> {
   const wiUpdatedName = ctx().eventTypes.WORLDINFO_UPDATED;
   if (wiUpdatedName) {
     es.on(wiUpdatedName, () => {
-      syncWorldInfoSelectElement(
-        document.getElementById('world_info') as HTMLSelectElement | null,
-        readGlobalWorldNames(),
-        { triggerChange: false },
-      );
+      if (shellActive.peek() && openDrawers.peek().includes('worldinfo')) {
+        syncWorldInfoSelectElement(
+          document.getElementById('world_info') as HTMLSelectElement | null,
+          readGlobalWorldNames(),
+          { triggerChange: false },
+        );
+      }
       archiveVersion.value++;
     });
   }
 
-  // 世界书面板：标题栏列出实际加载的书（可点），换卡后第一次打开时自动打开这张卡的书
+  // 世界书面板：标题栏列出实际加载的书（可点），换卡后第一次打开且未选书时才打开这张卡的书
   safeInstall('worldNote', installWorldNote);
   safeInstall('worldEntries', installWorldEntries);
   // 手机上每条消息的「‹ 2/5 › ✎ ⋯」挪到消息最下面一行
@@ -766,12 +853,13 @@ async function init(): Promise<void> {
   safeInstall('paragraphQuickEdit', installParagraphQuickEdit);
   safeInstall('bundledCompanions', installBundledCompanionsIdleBoot);
   safeInstall('privateEdition', startPrivateEdition);
-  safeInstall('chatPersonaMismatchGuard', installChatPersonaMismatchGuard);
+  safeInstall('chatPersonaMismatchGuard', () => installChatPersonaMismatchGuard(() => shellActive.peek()));
   safeInstall('baiBaiAutoTakeover', installBaiBaiAutoTakeover);
   safeInstall('illustChatIntegration', installIllustChatIntegration);
   safeInstall('ttsChatIntegration', installTtsChatIntegration);
   safeInstall('personaWeaverAutoWatch', installPersonaWeaverAutoWatch);
   safeInstall('starMemRuntime', installStarMemRuntime);
+  safeInstall('starMemProgress', installMemoryProgress);
   window.addEventListener('stm:open-persona-weaver', ((ev: CustomEvent<{ avatarId?: string }>) => {
     openStarPortPersonaWeaver(ev.detail?.avatarId, 'user', { asSheet: true });
   }) as EventListener);
@@ -785,8 +873,6 @@ async function init(): Promise<void> {
   safeInstall('scriptNotice', installScriptNotice);
   // 存档页每一条：存档名 + ⋯、两行预览、时间和大小
   safeInstall('chatSaves', installChatSaves);
-  // 所有通知（包括酒馆和别的插件发的）右上角都有 ✕，可以直接关掉
-  if (window.toastr?.options) window.toastr.options.closeButton = true;
 
   // 有新版本时提醒（每天最多一次）
   safeInstall('updateCheck', installUpdateCheck);
@@ -796,7 +882,7 @@ async function init(): Promise<void> {
 // 最先装上：酒馆一启动就可能读上次的聊天，读失败时会把存档覆盖成只剩开场白（见 st/chatGuard.ts）
 installChatGuard();
 // 导入角色卡时显示上传了多少（手机远程连接时一张大卡要传十几秒）
-installUploadProgress();
+installUploadProgress(importOpen);
 // 浏览器默认只记前 250 个请求，酒馆加载到这里时早就满了；调大后，接下来下载角色卡列表的大小才记得下（导出诊断里用）
 try { performance.setResourceTimingBufferSize(1000); } catch { /* 老浏览器没有 */ }
 // 酒馆加载完（APP_READY）时看角色卡下载了多大，手机上太大就提醒一次；要在 init 之前挂上，免得错过

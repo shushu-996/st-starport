@@ -20,6 +20,7 @@ import {
   parseDirectorNewCharacters,
   parseRosterAutoExtractResponse,
   parseRosterJsonImport,
+  normalizePresentCharacters,
   resolveSceneCharacters,
   stripConflictingLockedHairTags,
   synthesizeNaturalFaceLock,
@@ -59,6 +60,28 @@ function makeEntry(
     updatedAt: partial.updatedAt ?? '2026-12-04T20:00:00.000Z',
   };
 }
+
+it('normalizes the five-layer continuity fields without polluting legacy character fields', () => {
+  expect(normalizePresentCharacters([
+    {
+      name: '林晚',
+      dynamicTags: 'smile, reaching hand',
+      continuity: {
+        pose: 'standing, leaning forward',
+        relativePosition: 'left of 沈砚, facing him',
+        temporaryAction: 'passing a cup',
+      },
+    },
+  ])).toEqual([{
+    name: '林晚',
+    dynamicTags: 'smile, reaching hand',
+    continuity: {
+      pose: 'standing, leaning forward',
+      relativePosition: 'left of 沈砚, facing him',
+      temporaryAction: 'passing a cup',
+    },
+  }]);
+});
 
 describe('charRoster — card-shared face-lock library, cover direct lock, on-demand User lock & swipe isolation', () => {
   it('shares cardEntries across same-card chats, locks global-only entries, and supports direct card cover & on-demand User lock', () => {

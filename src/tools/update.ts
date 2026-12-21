@@ -21,6 +21,8 @@ let ownManifest: { version: string; homePage?: string } | null = null;
 
 /** This extension's id as ST loaded it, e.g. 'third-party/st-starport' (folder names differ between installs). */
 export function installedId(): string | null {
+  // The host owns the bundled installation. It has no third-party Git update target.
+  if (ownExtensionId === 'starport') return null;
   if (ownExtensionId) return ownExtensionId;
   const names: string[] = loaded.extensions?.extensionNames ?? [];
   const disabled: string[] = ctx().extensionSettings?.disabledExtensions ?? [];
@@ -47,13 +49,13 @@ export function installedId(): string | null {
 /** This extension's manifest as ST loaded it. */
 export function installedManifest(): { version: string; homePage?: string } | null {
   if (ownExtensionId && ownManifest) return ownManifest;
-  const id = installedId();
+  const id = ownExtensionId ?? installedId();
   try { return id ? loaded.extensions?.getExtensionManifest?.(id) ?? null : null; } catch { return null; }
 }
 
 /** The host's public manifest lookup is case-insensitive. Read this installation's exact file. */
 export async function loadInstalledManifest(): Promise<void> {
-  if (!ownExtensionId) return;
+  if (!ownExtensionId || ownExtensionId === 'starport') return;
   try {
     const response = await fetch(new URL('../manifest.json', ownModuleUrl), { cache: 'no-store', signal: AbortSignal.timeout(3000) });
     if (response.ok) ownManifest = await response.json();
@@ -444,6 +446,10 @@ let checkingManually = false;
 /** 手动、自动和扩展列表共享同一个宿主请求，检查本身不会拉取更新。 */
 export async function checkForUpdate(force = false): Promise<UpdateInfo | null> {
   const current = installedVersion();
+  if (ownExtensionId === 'starport') {
+    if (force) toast('info', '内置星港随宿主更新。', APP_NAME);
+    return null;
+  }
   const id = installedId()?.replace(/^third-party\//, '');
   if (!current || !id) {
     if (force) toast('info', '未能识别当前安装版本，请打开原生扩展面板查看。', APP_NAME);

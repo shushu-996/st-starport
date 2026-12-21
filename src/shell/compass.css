@@ -64,10 +64,6 @@ body.stn-shell:not(.stn-compact) .sp-compass { --sp-l: max(var(--sp-left, 0px), 
 }
 .sp-compass.is-left .sp-dial { transform: scaleX(-1); }
 /* Keep the entire tablet dial inside the touch target. */
-@media (min-width: 680px) and (min-height: 520px) and (pointer: coarse) and (hover: none) {
-  .sp-compass { --sp-hit: 48px; }
-  .sp-pin .sp-dial { width: 46px; height: 48px; }
-}
 .sp-rail {
   flex: none; pointer-events: auto;
   display: flex; flex-direction: column; width: 56px; max-height: 100%; margin: 0 6px; padding: 6px 0;
@@ -128,7 +124,4 @@ body.stn-shell:not(.stn-compact) .sp-compass { --sp-l: max(var(--sp-left, 0px), 
 .sp-editor .sp-reset { color: var(--sp-accent); width: 100%; min-height: 46px; font-size: 13px; }
 @media (hover: hover) {
   .sp-compass button:not(.sp-pin):hover { background: var(--stnd-bg3); }
-}
-@media (max-height: 240px) {
-  .sp-compass { --sp-b: max(var(--sp-bottom, 0px), env(safe-area-inset-bottom, 0px), 8px); }
 }

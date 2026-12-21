@@ -1,5 +1,6 @@
 import { MoreMenu, type MoreItem } from '../Menu';
 import { NaiConnectionLibrary } from './NaiConnections';
+import { ActionFeedback, type ActionResult } from '../common';
 import { useEffect, useState } from 'preact/hooks';
 import { sharedUrl } from '../../tools/studio/sharedApi';
 import { currentCharacter, toast } from '../../st/st';
@@ -63,7 +64,7 @@ export function ApiVaultSection(props: VaultProps) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [busy, setBusy] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
-  const [connectionResult, setConnectionResult] = useState<{ text: string; error: boolean } | null>(null);
+  const [connectionResult, setConnectionResult] = useState<ActionResult | null>(null);
   const [problem, setProblem] = useState('');
   const [proxyKey, setProxyKey] = useState('');
   const [revealKey, setRevealKey] = useState(false);
@@ -135,9 +136,9 @@ export function ApiVaultSection(props: VaultProps) {
     setConnectionResult(null);
     try {
       const text = await reconnectLiveApi();
-      setConnectionResult({ text, error: false });
+      setConnectionResult({ text, tone: 'success' });
     } catch (error) {
-      setConnectionResult({ text: `重连失败 · ${(error as Error).message}`, error: true });
+      setConnectionResult({ text: `重连失败 · ${(error as Error).message}`, tone: 'error' });
     } finally {
       setReconnecting(false);
     }
@@ -212,8 +213,7 @@ export function ApiVaultSection(props: VaultProps) {
             : <button data-stn-intent="save" type="button" disabled={!chatEnabled || busy} onClick={saveCopy}>存当前</button>}
         </div>
       </div>
-      {connectionResult && <p class={`stm-api-v5-feedback ${connectionResult.error ? 'is-error' : 'is-success'}`}
-        role={connectionResult.error ? 'alert' : 'status'}>{connectionResult.text}</p>}
+      {connectionResult && <ActionFeedback {...connectionResult} />}
       {chatEnabled ? <>
         <button type="button" data-stn-part="field" class="stm-api-v5-model-line" onClick={props.onModelPick}>
           <span>全局模型</span><b>{props.globalModel?.model || '未指定模型'}</b><small class="stm-inline-chev-text">换模型<RspChevron size={12} /></small>
@@ -305,7 +305,7 @@ export function ApiVaultSection(props: VaultProps) {
       purpose={libraryOnly === 'cc' ? 'director' : undefined}
       onStored={libraryOnly ? props.onStored : undefined} />}
     {!libraryOnly && dialog?.type === 'mvu' && <ApiMvuPicker initial={dialog.entry} onClose={close} onApplied={props.onMvuApplied} />}
-    {dialog?.type === 'more' && <ApiDialog title={dialog.entry.name} onClose={close} busy={busy}>
+    {dialog?.type === 'more' && <ApiDialog title={dialog.entry.name} onClose={close} busy={busy} problem={problem}>
       <div data-stn-part="options" class="stm-api-v5-menu">
         <button type="button" data-stn-part="menu-item" onClick={() => setDialog({ type: 'edit', entry: dialog.entry })}>{chat ? '编辑 API 配置' : '编辑配置'}</button>
         {!libraryOnly && chat && sharedUrl(dialog.entry,'director') && <button type="button" data-stn-part="menu-item" disabled={busy} onClick={() => void run(async () => {
@@ -317,29 +317,27 @@ export function ApiVaultSection(props: VaultProps) {
         <button data-stn-intent="delete" type="button" data-stn-action="danger" class="danger" disabled={active?.id === dialog.entry.id}
           onClick={() => setDialog({ type: 'delete', ids: [dialog.entry.id] })}>{chat ? '删除 API 配置' : '删除配置'}</button>
       </div>
-      {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
     </ApiDialog>}
-    {dialog?.type === 'key' && <ApiDialog title="填写反代 API Key" onClose={close} busy={busy}
+    {dialog?.type === 'key' && <ApiDialog title="填写反代 API Key" onClose={close} busy={busy} problem={problem}
       footer={<button type="button" class="primary" disabled={busy || !proxyKey.trim()}
         onClick={() => void run(() => selectConnection(dialog.entry, proxyKey.trim()))}>切换连接</button>}>
       <label class="stm-api-v5-field"><span class="stm-api-v5-between">API Key
         <button type="button" class="link" onClick={() => setRevealKey(!revealKey)}>{revealKey ? '隐藏' : '显示'}</button>
-      </span><input type={revealKey ? 'text' : 'password'} autocomplete="off" value={proxyKey} onInput={(event) => setProxyKey(event.currentTarget.value)} /></label>
-      {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
+      </span><input type={revealKey ? 'text' : 'password'} autocomplete="off" value={proxyKey} onInput={(event) => { setProxyKey(event.currentTarget.value); setProblem(''); }} /></label>
     </ApiDialog>}
     {dialog?.type === 'delete' && (() => {
       const blocks = getApiDeletionBlocks(dialog.ids);
-      return <ApiDialog title={`删除 ${dialog.ids.length} 个 API 配置？`} onClose={close} busy={busy}
+      return <ApiDialog title={`删除 ${dialog.ids.length} 个 API 配置？`} onClose={close} busy={busy} problem={problem}
         footer={<><button type="button" onClick={close} disabled={busy}>取消</button>
           <button data-stn-intent="delete" type="button" class="danger" disabled={busy || Boolean(blocks.length)} onClick={() => void run(async () => {
             await deleteApiVaultEntries(dialog.ids); setSelected([]); close();
           })}>确认删除 {dialog.ids.length} 项</button></>}>
         <ul>{entries.filter((entry) => dialog.ids.includes(entry.id)).map((entry) => <li key={entry.id}>{entry.name}</li>)}</ul>
         <p>将从酒馆连接库中移除，不自动删除密钥库条目。</p>
-        {[...blocks, ...getApiDeletionSnapshotWarnings(dialog.ids), problem].filter(Boolean).map((block) => <p key={block} class="stm-api-v5-note" role="alert">{block}</p>)}
+        {[...blocks, ...getApiDeletionSnapshotWarnings(dialog.ids)].filter(Boolean).map((block) => <p key={block} class="stm-api-v5-note" role="alert">{block}</p>)}
       </ApiDialog>;
     })()}
-    {dialog?.type === 'legacy' && <ApiDialog title="导入旧版 API 配置" onClose={close} busy={busy}
+    {dialog?.type === 'legacy' && <ApiDialog title="导入旧版 API 配置" onClose={close} busy={busy} problem={problem}
       footer={<button data-stn-intent="import" type="button" class="primary" disabled={busy} onClick={() => void run(async () => {
         const result = await migrateLegacyApiEntries();
         if (result.imported) toast('success', `已导入 ${result.imported} 条 API 配置`);
@@ -347,10 +345,9 @@ export function ApiVaultSection(props: VaultProps) {
         else close();
       })}>导入配置</button>}>
       <p>将 {legacy.length} 条旧版配置导入酒馆原生连接库，已填密钥会一起保存到酒馆。未确认不会导入。</p>
-      {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
     </ApiDialog>}
     {dialog?.type === 'scan' && <ApiDialog title="⚡ 扫描导入已有副 API" onClose={close} busy={busy}
-      footer={<><button type="button" onClick={close} disabled={busy}>取消</button>
+      problem={problem} footer={<><button type="button" onClick={close} disabled={busy}>取消</button>
         {dialog.items.length > 0 && <button data-stn-intent="import" type="button" class="primary" disabled={!selected.length || busy}
           onClick={() => void run(async () => {
             const failures: string[] = [];
@@ -374,7 +371,6 @@ export function ApiVaultSection(props: VaultProps) {
           <input data-stn-part="check" type="checkbox" checked={selected.includes(item.id)} onChange={() => toggle(item.id)} disabled={busy} />
         </label>)}
       </> : <p class="stm-api-v5-empty">没有新的副 API 可导入。</p>}
-      {problem && <p class="stm-api-v5-note" role="alert">{problem}</p>}
     </ApiDialog>}
     </>}
   </section>;

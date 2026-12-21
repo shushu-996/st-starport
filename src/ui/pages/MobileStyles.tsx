@@ -1,4 +1,5 @@
 import { useStyleLibrary } from './StyleLibraryTools';
+import { ActionFeedback } from '../common';
 import { paperLayout } from '../../look/paperLayout';
 import { SearchField } from '../SearchField';
 import type { ComponentChildren } from 'preact';
@@ -6,6 +7,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { createStyleThumbnail } from '../../tools/illust/naiInspect';
 import { BUILTIN_STYLE_PRESETS, resolveStylePresetSource } from '../../core/illust';
 import { shortList } from '../../core/styleShortcuts';
+import { styleModelVersion, styleTopicTags } from '../../core/styleLibrary';
 import { settings, saveSettings, toast, type StylePreset } from '../../st/st';
 import { IllustMobileSheet, IllustSheetConfirm } from '../IllustMobileSheet';
 import { activateStylePreset, deleteStylePreset, exportSelectedStylePresetsToFile, illustTick, saveStylePreset } from '../../tools/illust/engine';
@@ -41,6 +43,7 @@ type StyleDraft = {
 };
 
 type Props = {
+  catalog?: ComponentChildren;
   presets: StylePreset[];
   current: StylePreset;
   fields: (value: StylePreset, change: (next: StylePreset) => void, editor: MobileStyleEditor) => ComponentChildren;
@@ -51,7 +54,7 @@ type Props = {
   onExport: (selectedStyleId?: string) => void;
 };
 
-export function MobileStyles({presets, current, fields, natural, onInspect, cover, onImport, onExport}: Props) {
+export function MobileStyles({presets, current, fields, natural, onInspect, cover, onImport, onExport, catalog}: Props) {
   void illustTick.value;
   const [expanded, setExpanded] = useState(true);
   const [libraryMenu, setLibraryMenu] = useState(false);
@@ -181,14 +184,14 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
     setFilter('all');
     setOpen(true);
   };
-  const { shown, toolbar } = useStyleLibrary(open ? presets.filter(p => {
+  const { shown, toolbar } = useStyleLibrary(open ? presets : [], true, query, p => {
     if (filter === 'all') return true;
     if (filter === 'favorite') return favorites.has(p.id);
-    if (filter.startsWith('tag:')) return p.tags?.includes(filter.slice(4));
+    if (filter.startsWith('tag:')) return p.tags?.includes(filter.slice(4)) ?? false;
     const source = resolveStylePresetSource(p);
     if (source === 'gpt') return filter === (BUILTIN_STYLE_PRESETS.some(b => b.id === p.id) ? 'builtin' : 'custom');
     return source === filter;
-  }) : [], true, query);
+  });
   const inspect = () => {close(); onInspect();};
   return <section class="ms-styles" data-stn-bookmark="current">
     <header>
@@ -218,6 +221,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
       <button type="button" onClick={() => edit(current)}>编辑</button>
     </div>
     <div class="ms-tools" role="group" aria-label="画风导入导出">
+      {catalog}
       <button data-stn-intent="import" type="button" onClick={onInspect}><IllustStudioIcon name="image"/>识图导入</button>
       <button data-stn-intent="import" type="button" onClick={onImport}><IllustStudioIcon name="import"/>导入画风</button>
       <button data-stn-intent="export" type="button" onClick={()=>onExport(current.id)}><IllustStudioIcon name="export"/>导出画风</button>
@@ -260,7 +264,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
           <option value="all">来源与标签：全部</option>
           {presets.some(p => resolveStylePresetSource(p) === 'baibai') && <option value="baibai">柏宝绘</option>}
           {presets.some(p => resolveStylePresetSource(p) === 'chatu8') && <option value="chatu8">智绘姬</option>}
-          {[...new Set(presets.flatMap(p => p.tags || []))].map(tag => <option key={tag} value={'tag:'+tag}>#{tag}</option>)}
+          {[...new Set(presets.flatMap(styleTopicTags))].map(tag => <option key={tag} value={'tag:'+tag}>#{tag}</option>)}
         </select>
         <button data-stn-intent="backup" type="button" class="sp-im-link" onClick={()=>{close();onExport();}}>自建库备份</button>
       </div>}
@@ -273,6 +277,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
       <div class={list?'sp-im-styles-list':'sp-im-styles-grid'}>
         {shown.map(p=>{
           const active = p.id === current.id;
+          const model = styleModelVersion(p);
           const builtin = BUILTIN_STYLE_PRESETS.some(b=>b.id===p.id);
           return <article data-stn-frame="card" key={p.id} aria-current={active}>
             <button type="button" class="sp-im-style-pick" onClick={()=>select(p.id)}
@@ -281,9 +286,9 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
               <span class="sp-im-style-art" style={background(p)}>
                 {paperLayout.value && (!list || !active) && <IllustStudioIcon name="image" size={list ? 18 : 28} />}
                 {p.previewPath && <img loading="lazy" src={cover(p.previewPath)} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>}
-                {list ? (active && <strong>✓</strong>) : <small>{active?'✓ 在用':builtin?'内置':'自建'}</small>}
+                {list ? (active && <strong>✓</strong>) : <small>{active ? (model && model+' · ')+'✓ 在用' : model || (builtin?'内置':'自建')}</small>}
               </span>
-              <span class="sp-im-item-text"><b>{p.name}</b>{list && <small>{description(p)}</small>}</span>
+              <span class="sp-im-item-text"><b>{p.name}</b>{list && <small>{model && model+' · '}{description(p)}</small>}</span>
             </button>
             <button type="button" class="sp-im-btn icon" aria-label={'收藏'+p.name} aria-pressed={favorites.has(p.id)} onClick={()=>toggle(p.id)}>★</button>
             <button type="button" class={list?'sp-im-btn sm':'sp-im-link'} aria-label={'编辑'+p.name} onClick={()=>edit(p)}>编辑</button>
@@ -297,7 +302,7 @@ export function MobileStyles({presets, current, fields, natural, onInspect, cove
       actions={!draft.fresh && <button data-stn-intent="copy" type="button" class="sp-im-btn" disabled={cannotSave}
         onClick={()=>void save('copy')}>复制副本</button>}
       footer={<>
-        {saveError && <div role="alert">{saveError}</div>}
+        <ActionFeedback tone="error" text={saveError} />
         {!draft.fresh && !BUILTIN_STYLE_PRESETS.some(p=>p.id===draft.value.id)
           ? <button data-stn-intent="delete" type="button" class="sp-im-btn danger" disabled={saving} onClick={()=>setRemoving(true)}>删除</button>
           : <button type="button" class="sp-im-btn" disabled={saving} onClick={()=>setDraft(undefined)}>取消</button>}

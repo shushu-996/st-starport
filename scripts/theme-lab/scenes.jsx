@@ -1,3 +1,4 @@
+import {installViewportStyles} from '../../src/ui/viewportStyles';
 import {version as labVersion} from '../../manifest.json';
 import showHostDialog from './host-dialog.js';
 import {importChatPreset} from '../../src/tools/importChatPreset';
@@ -535,6 +536,7 @@ window.lab = {
     if(document.querySelector('#select_chat_div'))installChatSaves();
   },
   async start({variant,theme,ink}) {
+    installViewportStyles();
     document.documentElement.toggleAttribute('data-stn-shell',document.body.classList.contains('stn-shell'));
     const style=document.querySelector('#custom-style');
     const bytes=theme==='native'?new Uint8Array():new Uint8Array(await (await fetch('/candidate')).arrayBuffer());

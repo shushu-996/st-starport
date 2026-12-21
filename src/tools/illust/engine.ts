@@ -16,6 +16,7 @@ import { snapshotNaiRequest, type NaiGenerationRecord } from '../../core/naiHist
 import { profileEmpty } from '../env/profile';
 import { naiCredentialVersion, directorAddressChanged, missingShared, rememberSharedKey, resolveSharedApi, sharedEntry, sharedUrl, vaultRef } from '../studio/sharedApi';
 import { rememberStyle } from '../../core/styleShortcuts';
+import { startRequestAudit, type RequestAuditSession } from '../../core/requestAudit';
 /**
  * 剧情文生图运行时调度器：
  * - 调用酒馆当前聊天模型或独立 OpenAI 兼容小模型执行「分槽位 AI 导演」与「人设外貌 Tag 一键提炼」；
@@ -126,6 +127,8 @@ import {
   parseAppearanceExtractResponse,
   parseCustomBodyInput,
   parseCustomHeadersInput,
+  DirectorAnchorError,
+  DirectorIncompleteJsonError,
   parseDirectorPlans,
   parseDirectorPresetsBackup,
   parseDirectorResponse,
@@ -168,6 +171,7 @@ import {
   type BaiBaiPlanOption,
   type SelectionPassageItem,
   type DirectorPresetsConfig,
+  type DirectorContinuityContext,
   type DirectorScenePlan,
   type IllustrationVersion,
   type MessageIllustration,
@@ -316,7 +320,7 @@ export function bumpIllust(): void {
 
 const LOCAL_ILLUST_PREFS_KEY = 'stn-illust-prefs-v1';
 const SAFE_MIRROR_KEYS: (keyof IllustConfig)[] = [
-  'enabled', 'autoGenerate', 'autoGeneratePaused', 'placement', 'backend', 'activeStyleId', 'sceneSettings',
+  'enabled', 'autoGenerate', 'autoGeneratePaused', 'autoDirectorThinking', 'placement', 'backend', 'activeStyleId', 'sceneSettings',
   'directorSource', 'directorPresetMode', 'directorPresetName',
   'directorApiRef', 'directorModelOverride', 'activeDirectorChannelId', 'directorApiUrl', 'directorModel', 'directorReasoningEffort', 'directorStream', 'directorTemperature',
   'directorCustomHeaders', 'directorCustomBody', 'directorMergeSystemUser', 'directorTransport',
@@ -869,6 +873,49 @@ function collectRecentFloorPromptCorpus(beforeFloor: number, maxFloors = 2): str
   return corpus;
 }
 
+/** 提取最近一个有图楼层的角色连续状态，避免把两楼以前的临时动作带入当前分镜。 */
+function collectRecentFloorContinuity(beforeFloor: number): DirectorContinuityContext | undefined {
+  const chat: Any[] = Array.isArray(ctx().chat) ? ctx().chat : [];
+  if (!chat.length || beforeFloor <= 0) return undefined;
+  for (let i = Math.min(beforeFloor - 1, chat.length - 1); i >= 0; i--) {
+    const msg = chat[i];
+    if (!msg || typeof msg !== 'object') continue;
+    const illustrations = readMessageIllustrations(msg);
+    if (!illustrations.length) continue;
+    const characters: DirectorContinuityContext['characters'][number][] = [];
+    const seen = new Set<string>();
+    let interactionTags = '';
+    for (const illustration of illustrations) {
+      const plan = illustration.plan;
+      interactionTags ||= plan.interactionTags.trim();
+      const present = plan.presentCharacters ?? [];
+      const allHaveCenter = present.length > 0 && present.every((pc) => Boolean(pc.center));
+      const items = present.length > 0
+        ? present.map((pc) => ({
+            characterName: pc.name,
+            pose: pc.continuity?.pose,
+            relativePosition: pc.continuity?.relativePosition,
+            temporaryAction: pc.continuity?.temporaryAction,
+            frameTags: pc.dynamicTags,
+            naturalLanguage: pc.nl,
+            ...(allHaveCenter && pc.center ? { center: pc.center } : {}),
+          }))
+        : [
+            ...(plan.charDynamicTags ? [{ characterName: '当前角色', frameTags: plan.charDynamicTags }] : []),
+            ...(plan.userDynamicTags ? [{ characterName: '玩家 User', frameTags: plan.userDynamicTags }] : []),
+          ];
+      for (const item of items) {
+        const key = item.characterName.trim().toLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        characters.push(item);
+      }
+    }
+    if (characters.length > 0) return { characters, ...(interactionTags ? { interactionTags } : {}) };
+  }
+  return undefined;
+}
+
 /** 检测当前打开的角色卡是否绑定了专属 `illustTarget`（用于提醒并一键解除/同步，防止重启进卡回弹旧模型） */
 export function currentCardIllustOverrideInfo(): {
   avatar: string;
@@ -1281,7 +1328,7 @@ export async function commitSelectiveStylePresetsImport(
     mode?: LibraryImportMode;
     dupStrategy?: LibraryDuplicateStrategy;
   },
-): Promise<{ added: number; overwritten: number; skipped: number; coverCount: number }> {
+): Promise<{ added: number; overwritten: number; skipped: number; coverCount: number; idRemap: Map<string, string> }> {
   const s = settings();
   const plan = applyStylePresetsImportPlan(s.stylePresets ?? {}, presets, opts);
   let coverCount = 0;
@@ -1328,6 +1375,7 @@ export async function commitSelectiveStylePresetsImport(
     overwritten: plan.overwritten,
     skipped: plan.skipped,
     coverCount,
+    idRemap: plan.idRemap,
   };
 }
 
@@ -3965,7 +4013,7 @@ async function directorEndpoint(choice: string, allowSecretId = false, signal?: 
   return { ...endpoint, apiKey: resolved.apiKey, vaultEntry: resolved.entry };
 }
 
-export async function callDirectorModel(
+async function callDirectorModelInternal(
   system: string,
   user: string,
   messagesOverride?: Array<{ role: 'system' | 'user'; content: string }>,
@@ -3980,6 +4028,7 @@ export async function callDirectorModel(
     /** 连通性快检等无需包裹 ToolCall 的场景置 true */
     disableToolTransport?: boolean;
     signal?: AbortSignal;
+    auditSession?: RequestAuditSession;
   },
 ): Promise<string> {
   if (opts?.signal?.aborted) {
@@ -4006,7 +4055,6 @@ export async function callDirectorModel(
   const subEndpoint = await directorEndpoint(choice, allowServerSecret, opts?.signal);
   const transport = normalizeDirectorTransport(cfg.directorTransport);
   const applyTransport = !opts?.disableToolTransport;
-
   if (usePreset) {
     let presetCustomChannel:
       | {
@@ -4051,6 +4099,7 @@ export async function callDirectorModel(
           worldInfoScanText: opts?.worldInfoScanText,
           directorTransport: activeTransport,
           customChannel: presetCustomChannel,
+          auditSession: opts?.auditSession,
           signal: opts?.signal,
         }),
         opts?.signal,
@@ -4115,6 +4164,7 @@ export async function callDirectorModel(
           : {}),
         ...(Object.keys(customHeaders).length > 0 ? { customHeaders } : {}),
         ...(Object.keys(customBody).length > 0 ? { customBody } : {}),
+        auditSession: opts?.auditSession,
         signal: opts?.signal,
       });
     };
@@ -4165,19 +4215,20 @@ export async function callDirectorModel(
   }
 
   const c = ctx();
+  const activeStModel = String(c?.chatCompletionSettings?.openai_model ?? '');
   if (typeof c.generateRaw === 'function') {
-    const activeStModel = String(c?.chatCompletionSettings?.openai_model ?? '');
     const activeStUrl = String(
       c?.chatCompletionSettings?.reverse_proxy || c?.chatCompletionSettings?.custom_url || '',
     );
     const safeLen = resolveSafeDirectorMaxTokens({ model: activeStModel, rawUrl: activeStUrl });
     const runRaw = (len: number) =>
+      (opts?.auditSession?.beginAttempt({ route: 'tavern-generate-raw', model: activeStModel, stream: false }),
       raceWithAbort(
         messagesOverride && messagesOverride.length > 0
           ? c.generateRaw({ prompt: msgList, responseLength: len })
           : c.generateRaw({ systemPrompt: system, prompt: user, responseLength: len }),
         opts?.signal,
-      );
+      ));
     let out: unknown;
     try {
       out = await runRaw(safeLen);
@@ -4192,19 +4243,47 @@ export async function callDirectorModel(
         throw rawErr;
       }
     }
-    if (typeof out === 'string' && out.trim()) return out;
+    if (typeof out === 'string' && out.trim()) {
+      opts?.auditSession?.markParsed(out.length);
+      return out;
+    }
     if (opts?.requireCompletePlan) throw new Error('酒馆主模型没有返回正文，请检查生成结果。');
   }
   if (opts?.isolateStory) throw new Error('当前渠道不支持脱离剧情的独立番外，请选择支持独立请求的导演 API。');
   if (typeof c.generateQuietPrompt === 'function') {
+    opts?.auditSession?.beginAttempt({ route: 'tavern-generate-quiet', model: activeStModel, stream: false });
     const out = await raceWithAbort(
       c.generateQuietPrompt({ quietPrompt: `${system}\n\n${user}` }),
       opts?.signal,
     );
-    if (typeof out === 'string' && out.trim()) return out;
+    if (typeof out === 'string' && out.trim()) {
+      opts?.auditSession?.markParsed(out.length);
+      return out;
+    }
     throw new Error('酒馆主模型没有返回正文，请检查生成结果。');
   }
   throw new Error('当前未配置副 API 且酒馆主聊天模型未连接，请先在「星绘 › 独立导演 API」或「API 保险箱」添加一条副 API。');
+}
+
+export async function callDirectorModel(
+  system: string,
+  user: string,
+  messagesOverride?: Array<{ role: 'system' | 'user'; content: string }>,
+  opts?: Parameters<typeof callDirectorModelInternal>[3],
+): Promise<string> {
+  const audit = opts?.auditSession ?? startRequestAudit({
+    task: '星绘导演',
+    channel: opts?.channelChoiceId,
+  });
+  try {
+    const out = await callDirectorModelInternal(system, user, messagesOverride, { ...opts, auditSession: audit });
+    audit.complete(out.length);
+    return out;
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError' || opts?.signal?.aborted) audit.abort();
+    else audit.fail(err instanceof Error ? err.name || 'Error' : 'UnknownError');
+    throw err;
+  }
 }
 
 /** 一键调用 AI 从角色卡设定或 User 人设描述中提炼静态英文外貌 Tag */
@@ -6256,6 +6335,7 @@ export async function generateSelectionPlanDrafts(opts: {
   const reqMode = normalizeLegacyBuiltinModeId(opts.directorModeId || dp.activeModeId);
   const effectiveDirectorModeId = isValidDirectorModeId(dp, reqMode) ? reqMode : 'default';
   const recentPromptCorpus = collectRecentFloorPromptCorpus(opts.messageId);
+  const recentContinuity = collectRecentFloorContinuity(opts.messageId);
 
   const buildSelectionDirectorReq = (useThinking: boolean) =>
     buildDirectorPrompt({
@@ -6292,6 +6372,7 @@ export async function generateSelectionPlanDrafts(opts: {
       directorPresets: dp,
       directorModeId: effectiveDirectorModeId,
       recentPromptCorpus,
+      recentContinuity,
     });
 
   // 划线生词默认走独立副 API 且不误套酒馆大预设（省 Token、不占主聊天 API）
@@ -6467,7 +6548,7 @@ export function previewAssembledPromptForPlan(
 
 // ------------------------------------------------ 主工作流：为指定楼层生成 / 重绘插图 ---
 
-export async function generateIllustrationForMessage(
+async function generateIllustrationForMessageInternal(
   messageId: number,
   opts: {
     /** 传入自定义分槽计划时跳过导演大模型，直接硬校验并重绘（用于微调 Tag 重绘） */
@@ -6749,8 +6830,13 @@ export async function generateIllustrationForMessage(
       const worldInfoContext = isBonusDraw || skipRedundantPresetContext ? '' : await readFloorActivatedWorldInfo(messageId);
 
       checkLive();
-      // 优先使用页面已渲染后的可见正文段落（已由酒馆和预设正则去掉了思考块、水印、状态栏与选项），与 DOM 挂载段落 100% 对齐
-      const effectiveStoryText = useBonusStoryMood ? (readRenderedStoryTextForFloor(messageId) || stripBaiBaiImageLines(message.mes)) : '';
+      // 自动触发时 DOM 可能尚未渲染完，提示词和原句校验共用同一份楼层消息。
+      const autoStory = Boolean(opts.isAutoTrigger && !isBonusDraw && !focusPassage && !isMultiFocus);
+      const effectiveStoryText = !useBonusStoryMood ? ''
+        : (!autoStory && readRenderedStoryTextForFloor(messageId)) || stripBaiBaiImageLines(message.mes);
+      if (autoStory && !extractStoryBodyForDirector(effectiveStoryText, extraThinkTags)) {
+        throw new Error('本楼没有可供自动配图的正文');
+      }
 
       const wantNlNow = needsSceneSummary(cfg) || cfg.backend === 'novelai' && cfg.naiNaturalLanguage && isNaiV4Family(cfg.naiModel);
       const bonusInstruction = isBonusDraw
@@ -6772,9 +6858,12 @@ export async function generateIllustrationForMessage(
             })
           : '';
       const recentPromptCorpus = isBonusDraw ? [] : collectRecentFloorPromptCorpus(messageId);
-      const buildFloorDirectorReq = (useThinking: boolean) =>
+      const recentContinuity = isBonusDraw ? undefined : collectRecentFloorContinuity(messageId);
+      const buildFloorDirectorReq = (useThinking: boolean, compactRetry = false) =>
         buildDirectorPrompt({
           messageText: effectiveStoryText,
+          autoStory,
+          compactRetry,
           recentContext: prevMsgs,
           liveMemoryContext,
           cardDesc: cardDesc || undefined,
@@ -6811,12 +6900,15 @@ export async function generateIllustrationForMessage(
           directorPresets: dp,
           directorModeId: effectiveDirectorModeId,
           recentPromptCorpus,
+          recentContinuity,
         });
 
-      const callFloorDirector = (req: ReturnType<typeof buildFloorDirectorReq>) =>
-        callDirectorModel(req.system, req.user, req.messages, {
+      const callFloorDirector = (useThinking: boolean, compactRetry = false) => {
+        const req = buildFloorDirectorReq(useThinking, compactRetry);
+        return callDirectorModel(req.system, req.user, req.messages, {
+          worldInfoScanText: isBonusDraw || compactRetry ? '' : effectiveStoryText,
+          disableToolTransport: compactRetry,
           requireCompletePlan: true,
-          worldInfoScanText: isBonusDraw ? '' : effectiveStoryText,
           isolateStory: !useBonusStoryMood,
           signal,
           ...(effectiveExplicitChannel !== undefined
@@ -6825,9 +6917,11 @@ export async function generateIllustrationForMessage(
               ? { channelChoiceId: cfg.selectionChannelId || 'auto-sub', bypassPreset: true }
               : {}),
         });
+      };
 
       const parseFloorPlans = (raw: string) =>
         parseDirectorPlans(raw, effectiveStoryText, {
+          requireStoryAnchor: autoStory,
           ...(isBonusDraw ? {
             bonusThemeIds: bonusThemes.map(t => t.id),
             explicitEmptyCast: opts.bonusDraw?.explicitEmptyCast,
@@ -6844,22 +6938,25 @@ export async function generateIllustrationForMessage(
           defaultModeId: effectiveDirectorModeId,
         });
 
-      const initialReq = buildFloorDirectorReq(cfg.enableNaiThinking !== false);
-      let rawDirector = await callFloorDirector(initialReq);
-      checkLive();
-
+      const useThinking = cfg.enableNaiThinking !== false && (!autoStory || Boolean(cfg.autoDirectorThinking));
+      let rawDirector: string;
       let rawParsedPlans: DirectorScenePlan[];
       try {
+        rawDirector = await callFloorDirector(useThinking);
+        checkLive();
         rawParsedPlans = parseFloorPlans(rawDirector);
-      } catch (parseErr) {
-        if (!signal.aborted && cfg.enableNaiThinking !== false && isDirectorThinkingTruncatedError(parseErr)) {
-          setStatus('未收到完整画面方案，关闭思维链重试一次…');
-          rawDirector = await callFloorDirector(buildFloorDirectorReq(false));
-          checkLive();
-          rawParsedPlans = parseFloorPlans(rawDirector);
-        } else {
-          throw parseErr;
-        }
+      } catch (err) {
+        checkLive();
+        const overflow = autoStory && err instanceof Error &&
+          /context_length_exceeded|maximum context length|context (?:window|length) (?:exceeded|too long)|prompt is too long|上下文(?:长度)?(?:太长|过长|超限|超过)/i.test(err.message);
+        if (overflow) setStatus('上下文超限，保留本楼正文、移除附加背景重试…');
+        else if (autoStory && err instanceof DirectorAnchorError) setStatus('分镜未匹配本楼原句，重新取景…');
+        else if (autoStory && err instanceof DirectorIncompleteJsonError) setStatus('分镜 JSON 未写完，精简重试…');
+        else if ((autoStory || useThinking) && isDirectorThinkingTruncatedError(err)) setStatus('导演未输出最终分镜，精简重试…');
+        else throw err;
+        rawDirector = await callFloorDirector(false, autoStory);
+        checkLive();
+        rawParsedPlans = parseFloorPlans(rawDirector);
       }
 
       // 若开启了新登场人物自动锁脸建档，第一时间将本楼新识别出的具名人物落入「本角色卡共用锁脸库」（番外盲盒永不自动建档人物；同轮并出时也仅允许本楼真实正文里明确出场的人物入库）
@@ -7361,7 +7458,10 @@ export async function generateIllustrationForMessage(
     }
     setErr(msg);
     if (e instanceof NaiImageUnconfirmed || e instanceof ImageOrderPending) toast('warning', msg, APP_NAME);
-    else toast('error', msg, APP_NAME, { timeOut: 9000 });
+    else toast('error', `${msg} · 点此重试提词`, APP_NAME, {
+      timeOut: 12000,
+      onclick: () => { void retryFloorIllustration(messageId); },
+    });
     return null;
   } finally {
     try {
@@ -7411,6 +7511,32 @@ export async function generateIllustrationForMessage(
       }
     }
   }
+}
+
+export async function generateIllustrationForMessage(
+  messageId: number,
+  opts: Parameters<typeof generateIllustrationForMessageInternal>[1] = {},
+): Promise<MessageIllustration | null> {
+  const locks = navigator.locks;
+  if (!locks) return generateIllustrationForMessageInternal(messageId, opts);
+  const c = ctx();
+  const target = captureIllustrationTarget(c, messageId);
+  const taskKey = [
+    'starport-illust',
+    target.chat,
+    target.entity,
+    target.floor,
+    target.swipe,
+    opts.replaceIllustId || 'story',
+    opts.bonusDraw?.themes?.length ? 'bonus' : 'normal',
+  ].join(':');
+  return locks.request(taskKey, { ifAvailable: true }, async (lock) => {
+    if (!lock) {
+      toast('info', '这个楼层正在另一个标签页生成插图，请稍候…');
+      return null;
+    }
+    return generateIllustrationForMessageInternal(messageId, opts);
+  });
 }
 
 /**

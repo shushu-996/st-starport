@@ -9,7 +9,9 @@ import { paperLayout } from '../look/paperLayout';
 import { paperProfile } from '../look/paperLayout';
 import { getCompatStorage } from '../core/legacyCompat';
 import { matchSearch } from '../core/text';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { memo } from 'preact/compat';
+import { archiveVersion } from '../tools/cards/cards';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { openImport } from '../ui/quickImport';
 import { openCharFolderManager, openDetail, openGacha, openStarWriter } from '../ui/views';
 import {
@@ -264,7 +266,7 @@ function CardMenu({ it, anchor, onClose }: { it: CharItem; anchor: preact.RefObj
   );
 }
 
-function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; managing?: boolean; selected?: boolean; onSelect?: (it: CharItem) => void; isList?: boolean }) {
+const Card = memo(function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; managing?: boolean; selected?: boolean; onSelect?: (it: CharItem) => void; isList?: boolean }) {
   const { src, ref: imgRef } = useCardImage(it, !isList && paperLayout.value);
   // If the theme hides the gradient, sampling a colour would repaint each card when the sharp portrait arrives.
   const needsTint = isList || !paperProfile.value.skipTint;
@@ -380,7 +382,7 @@ function Card({ it, managing, selected, onSelect, isList }: { it: CharItem; mana
       
     </article>
   );
-}
+});
 
 /** 「标签」：给选中的卡一起加、减标签。每个标签前的勾选框：全都有 / 有的有 / 都没有，点一下全加或全去掉。 */
 function TagMenu({ picked, anchor, onClose }: { picked: CharItem[]; anchor: preact.RefObject<HTMLButtonElement>; onClose: () => void }) {
@@ -611,7 +613,7 @@ export function HomeGallery() {
   const chars = ctx().characters;
   const all = useMemo(() => listCharacters(), [charsTick.value, charFoldersTick.value, chars, chars?.length, ctx().groups?.length]);
   const tags = useMemo(() => allTags(all), [all]);
-  const folderInfo = listCharFolders();
+  const folderInfo = useMemo(() => listCharFolders(), [all, charFoldersTick.value, archiveVersion.value]);
   const query = q.trim().toLowerCase();
   const shown = useMemo(() => sortCharacters(all.filter((it) => {
     const av = it.kind === 'character' ? it.key.slice(2) : '';
@@ -625,11 +627,12 @@ export function HomeGallery() {
       if (it.kind !== 'character' || !foldersOfCard(av).includes(wantF)) return false;
     }
     if (filter.startsWith('tag:') && !it.tags.some((t) => t.id === filter.slice(4))) return false;
-    if (!matchSearch(q, it.name, it.note, ...foldersOfCard(av), ...it.tags.map((t) => t.name))) return false;
+    if (query && !matchSearch(q, it.name, it.note, ...foldersOfCard(av), ...it.tags.map((t) => t.name))) return false;
     return true;
   }), sort), [all, filter, q, sort, charFoldersTick.value]);
 
-  const visible = managing || query ? shown : shown.slice(0, limit);
+  // Limit DOM work only. Bulk actions below still use the full filtered set.
+  const visible = shown.slice(0, limit);
   const hasMore = visible.length < shown.length;
 
   useEffect(() => {
@@ -650,13 +653,15 @@ export function HomeGallery() {
   const nGroup = useMemo(() => all.filter((x) => x.kind === 'group').length, [all]);
   const activeTag = filter.startsWith('tag:') ? tags.find((t) => 'tag:' + t.tag.id === filter)?.tag.name : undefined;
 
-  const selectable = shown.filter((x) => x.kind === 'character');
-  const pickedItems = selectable.filter((x) => picked.has(x.key));
-  const toggle = (it: CharItem) => {
-    const next = new Set(picked);
-    if (next.has(it.key)) next.delete(it.key); else next.add(it.key);
-    setPicked(next);
-  };
+  const selectable = useMemo(() => managing ? shown.filter(x => x.kind === 'character') : [], [managing, shown]);
+  const pickedItems = useMemo(() => selectable.filter(x => picked.has(x.key)), [selectable, picked]);
+  const toggle = useCallback((it: CharItem) => {
+    setPicked(previous => {
+      const next = new Set(previous);
+      if (next.has(it.key)) next.delete(it.key); else next.add(it.key);
+      return next;
+    });
+  }, []);
   const toggleAll = () => setPicked(pickedItems.length === selectable.length ? new Set() : new Set(selectable.map((x) => x.key)));
   const stopManaging = () => { setManaging(false); setPicked(new Set()); };
   const pickFilter = (f: Filter) => {

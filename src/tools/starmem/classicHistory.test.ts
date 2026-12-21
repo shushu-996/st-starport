@@ -95,7 +95,7 @@ it('分页中断、聊天边界不一致时不拼接其他聊天', async()=>{
 function mockHost(api: ReturnType<typeof mockApi>,chat=history.slice(120)) {
   vi.useFakeTimers();
   const host = {getCurrentChatId:()=>'mock-chat',mainApi:'openai',characterId:0,characters:[{avatar:'mock.png',name:'模拟'}],
-    chat,chatCompletionSettings:{},extensionSettings:{},setExtensionPrompt:vi.fn(),saveSettingsDebounced:vi.fn()};
+    chat,chatCompletionSettings:{},extensionSettings:{},getRequestHeaders:()=>({}),setExtensionPrompt:vi.fn(),saveSettingsDebounced:vi.fn()};
   vi.stubGlobal('window',{SillyTavern:{getContext:()=>host},__TAURITAVERN__:{api:{chat:{current:api}}}});
   vi.stubGlobal('document',{getElementById:()=>null,querySelector:()=>null});
   const fetch=vi.fn(async()=>new Response('{}'));
@@ -113,6 +113,7 @@ it('古法误入全量重修也只同步，不重建，不向模型发送请求'
   expect(starMemActiveArchive.value?.stage.milestones[0].event).toBe('保留');
   expect(await accountStarMemBatches([{startFloor:0,endFloor:121}])).toEqual({okBatches:[]});
   expect(starMemLastError.value).toBe('');
+  expect(fetch).toHaveBeenCalled();
   expect(fetch.mock.calls.every(args=>String((args as unknown[])[0])==='/api/files/upload')).toBe(true);
 });
 it('TRT 分页失败不裁剪旧档，恢复后可重试',async()=>{

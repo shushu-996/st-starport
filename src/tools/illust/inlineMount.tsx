@@ -1,3 +1,4 @@
+import { shellActive } from '../../ui/views';
 import { naiUnconfirmedHint } from '../../core/naiTransport';
 import { VersionCompare } from '../../ui/VersionCompare';
 import { bonusPromptChanged, captureIllustrationTarget, stillOnIllustrationTarget } from './bonusRun';
@@ -1288,13 +1289,17 @@ function ensureMesButton(mesEl: Element, mesId: number, enabled: boolean): void 
   const syncBtnState = (el: HTMLElement) => {
     el.dataset.mesid = String(mesId);
     const busy = Boolean(generatingFloors.value[mesId]);
+    const failed = Boolean(floorErrors.value[mesId]);
     el.classList.toggle('is-busy', busy);
+    el.classList.toggle('is-error', failed && !busy);
     el.classList.toggle('fa-palette', !busy);
     el.classList.toggle('fa-spinner', busy);
     el.classList.toggle('fa-spin', busy);
     el.title = busy
       ? `第 #${mesId} 楼：${generatingFloors.value[mesId]}（点击立即停止）`
-      : `为第 #${mesId} 楼手动生成插图`;
+      : failed
+        ? `第 #${mesId} 楼提词失败（点击重试）`
+        : `为第 #${mesId} 楼手动生成插图`;
     el.setAttribute('aria-label', el.title);
   };
 
@@ -1319,7 +1324,8 @@ function ensureMesButton(mesEl: Element, mesId: number, enabled: boolean): void 
       cancelFloorGeneration(id);
       return;
     }
-    void generateIllustrationForMessage(id);
+    if (floorErrors.value[id]) void retryFloorIllustration(id);
+    else void generateIllustrationForMessage(id);
   });
   btn.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -1544,6 +1550,7 @@ let syncAll = false;
 let syncDeadline = 0;
 const dirtyFloors = new Set<number>();
 function syncFloorsSoon(delay: number, id?: number): void {
+  if (!shellActive.peek()) return;
   if (id === undefined || !Number.isSafeInteger(id) || id < 0) syncAll = true;
   else dirtyFloors.add(id);
   const deadline = Date.now() + delay;
@@ -1585,6 +1592,19 @@ export function installIllustChatIntegration(): void {
   if (installed) return;
   installed = true;
 
+  shellActive.subscribe(on => {
+    if (on) { syncAllChatIllustrationsSoon(); return; }
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = null;
+    dirtyFloors.clear();
+    syncAll = false;
+    for (const el of document.querySelectorAll('#chat > .mes')) {
+      releaseMounts.get(el)?.();
+      clearMounts(el);
+      el.querySelectorAll(`.${STATUS_MOUNT_CLS}`).forEach(n => { render(null, n); n.remove(); });
+      el.querySelectorAll(`.${BTN_CLS}, .${BONUS_BTN_CLS}`).forEach(n => n.remove());
+    }
+  });
   let lastTick = illustTick.peek();
   illustTick.subscribe(tick => {
     const curCtx = lightboxContext.value;
@@ -1920,6 +1940,13 @@ export function installIllustChatIntegration(): void {
     };
     setTimeout(() => attempt(), 260);
   }
+
+  es?.on('astra_offline_reply', (message: Any) => {
+    const chat = ctx().chat;
+    if (message.extra?.astraOffline && chat.at(-1) === message) {
+      scheduleAutoIllustForReply(chat.length - 1, 'normal', 'received');
+    }
+  });
 
   if (et.MESSAGE_RECEIVED) {
     es?.on(et.MESSAGE_RECEIVED, (mesId: unknown, type: unknown) => {

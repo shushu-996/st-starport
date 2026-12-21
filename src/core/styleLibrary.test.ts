@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { matchStylePreset } from './illust';
-import { moveStyles, proposeStyleGroups, sortStyles, styleMembership, type StyleOrder } from './styleLibrary';
+import { moveStyles, proposeStyleGroups, sortStyles, styleMembership, styleModelChoices, styleModelVersion, styleTopicTags, type StyleOrder } from './styleLibrary';
 import type { StylePreset } from '../st/st';
 
 const style = (id:string, name:string, addedAt?:number):StylePreset =>
@@ -37,4 +37,14 @@ it('总搜索框支持分组名称和原有关键词',()=>{
   expect(matchStylePreset(items[0],'  test ','Test 分组')).toBe(true);
   expect(matchStylePreset(items[0],'水彩','Test 分组')).toBe(true);
   expect(matchStylePreset(items[0],'其他','Test 分组')).toBe(false);
+});
+
+it('画风版本只读完整标签，V4 与 V4.5 精确区分，不根据画风名或提示词猜版本',()=>{
+  const old = { ...style('old','V5 练习'), prefixTags:'NAI V4.5', tags:['某帖子','V4'] };
+  const styles = [old, ...['V4','V4.5','V5','V3','v5'].map(v => ({...style(v,v), tags:['主题', 'NAI '+v]}))];
+  expect(styles.map(styleModelVersion)).toEqual(['','V4','V4.5','V5','V3','V5']);
+  expect(styleTopicTags(styles[2])).toEqual(['主题']);
+  expect(styleTopicTags(old)).toEqual(['某帖子','V4']);
+  expect(styleModelChoices(styles)).toEqual([['','全版本'],['V5','V5'],['V4.5','V4.5'],['V4','V4'],['V3','V3'],['-','未标注']]);
+  expect(styleModelChoices([old])).toEqual([]);
 });

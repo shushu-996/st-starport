@@ -67,6 +67,7 @@ import {
   stripConflictingLockedHairTags,
   synthesizeNaturalFaceLock,
   type CharacterFormMode,
+  type SceneCharacterContinuity,
   type RosterCharacterEntry,
   type SceneCharacterAppearance,
 } from './charRoster';
@@ -75,7 +76,7 @@ export {
   detectCharacterFormMode,
   normalizeCharacterFormMode,
 };
-export type { CharacterFormMode, SceneCharacterAppearance };
+export type { CharacterFormMode, SceneCharacterContinuity, SceneCharacterAppearance };
 
 export type CastKind = 'char' | 'user' | 'both' | 'scenery';
 
@@ -97,6 +98,21 @@ export interface DirectorScenePlan {
   directorModeId?: string;
   /** 本张画面实际出镜的角色列表（支持多男主/群像/NPC 精准锁脸与各自独立动作服饰） */
   presentCharacters?: SceneCharacterAppearance[];
+}
+
+export interface DirectorContinuitySnapshot {
+  characterName: string;
+  pose?: string;
+  relativePosition?: string;
+  temporaryAction?: string;
+  frameTags?: string;
+  naturalLanguage?: string;
+  center?: { x: number; y: number };
+}
+
+export interface DirectorContinuityContext {
+  interactionTags?: string;
+  characters: readonly DirectorContinuitySnapshot[];
 }
 
 export interface CharacterPartitionPrompt {
@@ -2546,6 +2562,8 @@ export interface SelectionPassageItem {
 
 export function buildDirectorPrompt(opts: {
   messageText: string;
+  autoStory?: boolean;
+  compactRetry?: boolean;
   recentContext?: string;
   liveMemoryContext?: string;
   wantNaturalLanguage?: boolean;
@@ -2602,6 +2620,8 @@ export function buildDirectorPrompt(opts: {
   directorModeId?: string;
   /** 前两楼已用生图提示词语料（供漫画版式与凝视机位跨楼层自动避重） */
   recentPromptCorpus?: readonly string[];
+  /** 最近已生成画面的角色连续状态，临时动作只作当前画面参考，不跨楼层硬继承 */
+  recentContinuity?: DirectorContinuityContext;
   /** 可选确定性随机数生成器（供单测固定洗牌序列） */
   rng?: () => number;
 }): { system: string; user: string; messages: DirectorChatMessage[] } {
@@ -2635,8 +2655,8 @@ export function buildDirectorPrompt(opts: {
 
   const presentCharItemLine =
     isNaiBackend && wantNl
-      ? '  "presentCharacters": [{"name": "本张画面出镜的人物原名（与角色锁脸库逐字一致）", "dynamicTags": "该人物本图的表情、视线、动作与当前可见着装英文Tag", "nl": "一句英文描绘该角色自己的姿态、穿搭与站位"}], // 若为纯空镜填 []；常态省略 form，仅真实发生物理形态变化时才按需加 "form": "outfit_hair|age_shift|chibi|kemonomimi|full_animal"'
-      : '  "presentCharacters": [{"name": "本张画面出镜的人物原名（与角色锁脸库逐字一致）", "dynamicTags": "该人物本图的表情、视线、动作与当前可见着装英文Tag"}], // 若为纯空镜填 []；常态省略 form，仅真实发生物理形态变化时才按需加 "form": "outfit_hair|age_shift|chibi|kemonomimi|full_animal"';
+      ? '  "presentCharacters": [{"name": "本张画面出镜的人物原名（与角色锁脸库逐字一致）", "dynamicTags": "该人物本图的表情、视线、动作与当前可见着装英文Tag", "nl": "一句英文描绘该角色自己的姿态、穿搭与站位", "continuity": {"pose": "当前姿态", "relativePosition": "与其他角色的相对位置与朝向", "temporaryAction": "只在本图发生的临时动作"}}], // 若为纯空镜填 []；常态省略 form，仅真实发生物理形态变化时才按需加 "form": "outfit_hair|age_shift|chibi|kemonomimi|full_animal"；continuity 可按当前正文填写，临时动作不要当作长期设定'
+      : '  "presentCharacters": [{"name": "本张画面出镜的人物原名（与角色锁脸库逐字一致）", "dynamicTags": "该人物本图的表情、视线、动作与当前可见着装英文Tag", "continuity": {"pose": "当前姿态", "relativePosition": "与其他角色的相对位置与朝向", "temporaryAction": "只在本图发生的临时动作"}}], // 若为纯空镜填 []；常态省略 form，仅真实发生物理形态变化时才按需加 "form": "outfit_hair|age_shift|chibi|kemonomimi|full_animal"；continuity 可按当前正文填写，临时动作不要当作长期设定';
 
   const orientationSchemaLine = isGazeModeId(activeModeId)
     ? '  "orientation": "portrait" | "landscape", // 画幅构图：凝视近中景与局部触碰 POV 优先选 portrait（竖图）；仅平躺床榻/横卧沙发等横向舒展姿态或纯空镜选 landscape（横图）'
@@ -2733,7 +2753,7 @@ export function buildDirectorPrompt(opts: {
   const naiSpecBlock = opts.enableNaiSpec !== false && resolvedSpecRaw
     ? expandNlTemplateSections(resolvedSpecRaw, wantNl)
     : '';
-  const useThinking = opts.enableNaiThinking !== false;
+  const useThinking = !opts.compactRetry && opts.enableNaiThinking !== false;
   const nonNaiThinkingBase =
     '在输出最终 JSON 之前，请先在 <thinking>...</thinking> 标签内简明核对在场人物、当前服装与取景构图，闭合 </thinking> 后紧接输出唯一合法 JSON 对象（不要使用代码块）。';
   const naiThinkingBlock = standalone && activeModeId === 'default'
@@ -2747,7 +2767,7 @@ export function buildDirectorPrompt(opts: {
       : expandNlTemplateSections(`${nonNaiThinkingBase}${directorThinkingSupplement(activeModeId)}`, wantNl);
 
   const modeSampleBlock =
-    !standalone && isNaiBackend && !legacyExplicitSpec
+    !opts.autoStory && !standalone && isNaiBackend && !legacyExplicitSpec
       ? `结构与分区边界同构示例（仅示范当前模式 JSON 键名、分区归属与无脸隔离块写法，严禁照抄示例词条内容）：\n${JSON.stringify(
           buildDirectorSampleScene({
             modeId: activeModeId,
@@ -2764,7 +2784,7 @@ export function buildDirectorPrompt(opts: {
     '你是严谨的剧情画面规划与生图提示词编写员，只对提供的已完结虚构剧情材料做客观分镜拆解，不续写小说正文、不回答故事内问题。',
     countGuide.replace('（不要输出任何额外解释）', useThinking ? '（先输出 <thinking>...</thinking> 思维链，闭合后紧接输出纯 JSON，不要使用 Markdown 代码块）' : '（不要输出任何额外解释）'),
     newCharSpec,
-    customRule ? `玩家自定义导演分镜与画面要求（${opts.bonusTask ? '不得覆盖特典主题、身份和输出格式' : '请在不破坏 JSON 输出格式的前提下优先遵循'}）：\n${customRule.slice(0, 1500)}` : '',
+    customRule ? `玩家自定义导演分镜与画面要求（${opts.bonusTask ? '不得覆盖特典主题、身份和输出格式' : '请在不破坏 JSON 输出格式的前提下优先遵循'}）：\n${opts.autoStory ? customRule : customRule.slice(0, 1500)}` : '',
     standalone ? `仅输出特典 JSON：\n{\n  "bonus": [\n${sceneItemSchema}\n  ]\n}`
     : multiMode
       ? `输出 JSON 格式：\n{\n  "scenes": [\n${sceneItemSchema.split('\n').map((l) => `    ${l}`).join('\n')}\n  ]${enableAutoProfile ? ',\n  "newCharacters": []' : ''}\n}`
@@ -2799,13 +2819,13 @@ export function buildDirectorPrompt(opts: {
     : `${opts.userName}（${inferredUserSex ? `主体性别参考: ${inferredUserSex}；` : ''}若画面需要其出镜，请将本图表情、动作、当前着装与基础外貌英文 Tag 写入 userDynamicTags）`;
 
   const cleanStory = extractStoryBodyForDirector(opts.messageText, opts.extraThinkTags);
-  const cleanRecent = opts.recentContext ? extractStoryBodyForDirector(opts.recentContext, opts.extraThinkTags) : '';
+  const cleanRecent = !opts.compactRetry && opts.recentContext ? extractStoryBodyForDirector(opts.recentContext, opts.extraThinkTags) : '';
   const cleanFocus = focus ? extractStoryBodyForDirector(focus, opts.extraThinkTags) || focus : '';
 
-  const cleanCardDesc = opts.cardDesc ? extractStoryBodyForDirector(opts.cardDesc, opts.extraThinkTags).slice(0, 1600) : '';
-  const cleanUserDesc = opts.userPersonaDesc ? extractStoryBodyForDirector(opts.userPersonaDesc, opts.extraThinkTags).slice(0, 1200) : '';
-  const cleanWi = opts.worldInfoContext ? extractStoryBodyForDirector(opts.worldInfoContext, opts.extraThinkTags).slice(0, 2000) : '';
-  const cleanMemory = opts.liveMemoryContext ? String(opts.liveMemoryContext).trim().slice(0, 1000) : '';
+  const cleanCardDesc = !opts.compactRetry && opts.cardDesc ? extractStoryBodyForDirector(opts.cardDesc, opts.extraThinkTags).slice(0, 1600) : '';
+  const cleanUserDesc = !opts.compactRetry && opts.userPersonaDesc ? extractStoryBodyForDirector(opts.userPersonaDesc, opts.extraThinkTags).slice(0, 1200) : '';
+  const cleanWi = !opts.compactRetry && opts.worldInfoContext ? extractStoryBodyForDirector(opts.worldInfoContext, opts.extraThinkTags).slice(0, 2000) : '';
+  const cleanMemory = !opts.compactRetry && opts.liveMemoryContext ? String(opts.liveMemoryContext).trim().slice(0, 1000) : '';
 
   const cardSystemBlock = cleanCardDesc
     ? `【角色卡基础设定（仅作人物外貌、性别、发长与背景核对）】\n${cleanCardDesc}`
@@ -2845,6 +2865,24 @@ export function buildDirectorPrompt(opts: {
         })),
         '</当前生图词草稿>',
       ].join('\n')
+    : '';
+
+  const continuityBlock = opts.recentContinuity?.characters.length
+    ? [
+        '<上一张插图连续性参考>',
+        '仅用于延续角色的姿态、相对站位与当前动作。当前楼正文优先，临时动作只在本张需要时继承，不把它写入长期角色档案。',
+        opts.recentContinuity.interactionTags ? `上一张全局互动与构图：${opts.recentContinuity.interactionTags}` : '',
+        ...opts.recentContinuity.characters.slice(0, 4).map((item) => [
+          `- ${item.characterName}`,
+          item.pose ? `姿态：${item.pose}` : '',
+          item.relativePosition ? `相对位置：${item.relativePosition}` : '',
+          item.temporaryAction ? `临时动作：${item.temporaryAction}` : '',
+          item.frameTags ? `本图动态词：${item.frameTags}` : '',
+          item.naturalLanguage ? `角色画面描述：${item.naturalLanguage}` : '',
+          item.center ? `画面中心：(${item.center.x}, ${item.center.y})` : '',
+        ].filter(Boolean).join('；')),
+        '</上一张插图连续性参考>',
+      ].filter(Boolean).join('\n')
     : '';
 
   const dynamicModeNote =
@@ -2894,6 +2932,7 @@ export function buildDirectorPrompt(opts: {
       ? `<当前楼层实时状态与穿搭台账（优先以此处的最新穿着与当前地点为准，覆盖初始默认衣服）>\n${cleanMemory}\n</当前楼层实时状态与穿搭台账>`
       : '',
     cleanRecent ? `<前文参考（仅供理解上下文，anchorText 严禁摘抄此处）>\n${cleanRecent}\n</前文参考>` : '',
+    continuityBlock,
     `<最新剧情正文>`,
     cleanStory,
     `</最新剧情正文>`,
@@ -2914,6 +2953,8 @@ export function buildDirectorPrompt(opts: {
     selInstruction
       ? `<玩家本次画面调整与指定要求（最高优先级，必须严格落实到输出的各槽位 Tag 与画面描述中）>\n${selInstruction}\n</玩家本次画面调整与指定要求>`
       : '',
+    opts.autoStory ? '正文分镜只画最新剧情正文中实际发生的画面。前文和设定仅用于补全外貌与连续性。每个 anchorText 逐字摘自本楼同一段，画面词须对应这句所在场景。' : '',
+    opts.compactRetry ? '请根据本楼原文重新取景并重新生成精简画面词，只输出完整 JSON，省略推理和解释。' : '',
     closingInstruction,
     sameRound ? '同一 JSON 顶层还要返回 bonus 数组。正文规则只约束正文；番外按各自 presetId 的主题另行取景、换装与变身。' : '',
   ].filter(Boolean).join('\n\n');
@@ -3061,6 +3102,9 @@ function enforceBonusScenery(plan: DirectorScenePlan, item: Record<string, unkno
   plan.sceneTags = sceneryTags(plan.sceneTags);
 }
 
+export class DirectorAnchorError extends Error {}
+export class DirectorIncompleteJsonError extends Error {}
+
 export function parseDirectorPlans(
   rawText: string,
   fallbackSourceText = '',
@@ -3071,6 +3115,7 @@ export function parseDirectorPlans(
     minImages?: number;
     maxImages?: number;
     extraThinkTags?: string[];
+    requireStoryAnchor?: boolean;
     focusAnchor?: string;
     /** 同楼多段划线时按顺序一对一绑定的段落锚点数组（focusAnchors[idx] 对应 scenes[idx]） */
     focusAnchors?: readonly string[];
@@ -3078,7 +3123,7 @@ export function parseDirectorPlans(
   },
 ): DirectorScenePlan[] {
   const range = normalizeImageCountRange(opts?.minImages ?? 1, opts?.maxImages ?? 1);
-  const extracted = extractDirectorJsonValue(rawText);
+  const extracted = extractDirectorJsonValue(rawText, opts?.requireStoryAnchor);
   if (!extracted.found) {
     const cleanReply = extracted.cleanedReply;
     const preview = cleanReply.length > 64 ? `${cleanReply.slice(0, 64)}…` : cleanReply;
@@ -3090,7 +3135,7 @@ export function parseDirectorPlans(
       throw new IncompleteDirectorThinking('导演思考标签未闭合，未收到最终画面方案。');
     }
     if (extracted.truncatedInJson) {
-      throw new Error('导演模型返回的生图 JSON 不完整，请检查接口的停止原因和回复长度。');
+      throw new DirectorIncompleteJsonError('导演模型返回的生图 JSON 不完整，请检查接口的停止原因和回复长度。');
     }
     if (extracted.syntaxError) {
       throw new Error(`导演返回的 JSON 格式有误：${extracted.syntaxError}`);
@@ -3127,12 +3172,26 @@ export function parseDirectorPlans(
     ? extractStoryBodyForDirector(fallbackSourceText, opts?.extraThinkTags)
         .split(/\n+/)
         .map((s) => s.trim())
-        .filter((s) => s.length >= 8 && !/^[🕔📍〔【\[]/.test(s))
+        .filter((s) => opts?.requireStoryAnchor ? Boolean(s) : s.length >= 8 && !/^[🕔📍〔【\[]/.test(s))
     : [];
   const usedParaIndices = new Set<number>();
 
   return capped.map((item, idx) => {
-    const itemAnchor = opts?.focusAnchors?.[idx]?.trim() || opts?.focusAnchor;
+    let itemAnchor = opts?.requireStoryAnchor ? undefined : opts?.focusAnchors?.[idx]?.trim() || opts?.focusAnchor;
+    if (opts?.requireStoryAnchor) {
+      const quote = String(item.anchorText ?? item.anchor_text ?? '').trim();
+      const position = /^P(\d+)$/i.exec(String(item.position ?? '').trim());
+      const needle = normalizeForMatch(quote);
+      if (quote && needle && storyParas.some(p => {
+        const paragraph = normalizeForMatch(p);
+        return paragraph === needle || (needle.length >= 8 && paragraph.includes(needle));
+      })) {
+        itemAnchor = quote;
+      } else if (!quote && position) {
+        itemAnchor = storyParas[Number(position[1]) - 1];
+      }
+      if (!itemAnchor) throw new DirectorAnchorError('自动配图未找到对应的本楼原句，已停止出图');
+    }
     const plan = normalizeSinglePlanObject(item, storyParas, usedParaIndices, idx, capped.length, itemAnchor, opts?.defaultModeId);
     if (!solo) return plan;
     plan.bonusPresetId = bonus[idx].id;

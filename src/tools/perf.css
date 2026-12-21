@@ -22,3 +22,6 @@ html.stm-perf-drawers #top-settings-holder > .drawer > .drawer-content:not(:has(
   background: var(--stn-ui-tool); color: var(--stnd-accent-ink, var(--stnd-accent));
   border: 0; cursor: pointer;
 }
+body:not(.stn-shell) #chat .stm-perf-reveal {
+  --stn-ui-tool: var(--SmartThemeBlurTintColor, transparent);
+}

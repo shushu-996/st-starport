@@ -1,3 +1,4 @@
+import { shellActive } from '../ui/views';
 /**
  * 存档页（酒馆的聊天记录列表 `#select_chat_div`）每一条的排法与增强：
  *
@@ -9,7 +10,6 @@
  * 酒馆 jQuery 的 `.renameChatButton` 与 `.exportChatButton` 会直接读取 `.select_chat_block_filename` 文本拼 `.jsonl` 路径；
  * 我们仅在三栏界面下用兄弟节点 `.stm-chat-title-view` 呈现中文备注与置顶徽标，底层原名原封不动保留。
  */
-import { effect } from '@preact/signals';
 import { normalizeChatId, type ChatSaveTarget } from '../core/chatNotes';
 import { toast } from '../st/st';
 import {
@@ -104,8 +104,20 @@ function refreshBlockTitleView(block: Element): boolean {
 
 let sortingList = false;
 
+// Replace just the file slots. Third-party rows, filters and paging buttons
+// must keep their positions even while the user has a pinned chat.
+function reorder(entries: HTMLElement[], desired: HTMLElement[]) {
+  if (entries.every((item, i) => item === desired[i])) return;
+  const slots = entries.map(el => {
+    const slot = document.createComment('stn');
+    el.replaceWith(slot);
+    return slot;
+  });
+  slots.forEach((slot, i) => slot.replaceWith(desired[i]));
+}
+
 function refreshAndSortChatList(list: HTMLElement): void {
-  if (sortingList) return;
+  if (sortingList || !shellActive.peek()) return;
   const wrappers = Array.from(list.children).filter((el): el is HTMLElement =>
     el.classList.contains('select_chat_block_wrapper') || el.classList.contains('select_chat_block'),
   );
@@ -130,14 +142,9 @@ function refreshAndSortChatList(list: HTMLElement): void {
     (a, b) => Number(b.pinned) - Number(a.pinned) || a.origOrder - b.origOrder,
   );
 
-  const changed = desired.some((item, i) => item.wrapper !== wrappers[i]);
-  if (!changed) return;
-
   sortingList = true;
   try {
-    for (const item of desired) {
-      list.appendChild(item.wrapper);
-    }
+    reorder(wrappers, desired.map(item => item.wrapper));
   } finally {
     sortingList = false;
   }
@@ -217,34 +224,50 @@ function enhance(block: Element, list: HTMLElement): void {
   meta.textContent = metaText(block);
 
   block.append(titleView, more, meta);
-  refreshBlockTitleView(block);
 }
 
 let installed = false;
 
 export function installChatSaves(): void {
   if (installed) return;
-  const list = document.getElementById('select_chat_div');
-  if (!list) {
-    setTimeout(installChatSaves, 1000);
-    return;
-  }
   installed = true;
   installChatNotesWatch();
+  let stop: (() => void) | undefined;
+  let retry = 0;
+  const mount = () => {
+    if (!shellActive.peek()) return;
+    const list = document.getElementById('select_chat_div');
+    if (list) stop = watchSaves(list);
+    else retry = window.setTimeout(mount, 1000);
+  };
+  shellActive.subscribe(on => {
+    clearTimeout(retry);
+    stop?.();
+    stop = undefined;
+    if (on) mount();
+  });
+}
 
+function watchSaves(list: HTMLElement) {
   const scan = () => {
     if (sortingList) return;
     for (const b of list.querySelectorAll('.select_chat_block')) enhance(b, list);
     refreshAndSortChatList(list);
   };
-  scan();
-
-  new MutationObserver(() => {
-    if (!sortingList) scan();
-  }).observe(list, { childList: true });
-
-  effect(() => {
-    void chatNotesTick.value;
-    refreshAndSortChatList(list);
-  });
+  const observer = new MutationObserver(scan);
+  observer.observe(list, { childList: true });
+  const stop = chatNotesTick.subscribe(scan);
+  return () => {
+    stop();
+    observer.disconnect();
+    const entries = Array.from(list.children).filter((n): n is HTMLElement =>
+      n instanceof HTMLElement && n.dataset.stmOrigOrder !== undefined);
+    const original = [...entries].sort((a, b) => Number(a.dataset.stmOrigOrder) - Number(b.dataset.stmOrigOrder));
+    reorder(entries, original);
+    for (const el of entries) delete el.dataset.stmOrigOrder;
+    for (const el of list.querySelectorAll('.' + DONE)) {
+      el.classList.remove(DONE, 'stm-title-managed', 'stm-branch-pinned');
+      el.querySelectorAll(':scope > .stm-chat-title-view, :scope > .stn-chat-more, :scope > .stn-chat-meta').forEach(n => n.remove());
+    }
+  };
 }

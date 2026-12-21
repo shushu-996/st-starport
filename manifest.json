@@ -3,12 +3,12 @@
   "loading_order": 200,
   "requires": [],
   "optional": [],
-  "js": "dist/entry-3.6.0-test.413.js",
-  "css": "dist/style-3.6.0-test.413.css",
+  "js": "dist/entry-3.7.7-test.414.js",
+  "css": "dist/style-3.7.7-test.414.css",
   "generate_interceptor": "stmThinkInterceptor",
   "author": "Wellilam",
-  "version": "3.6.0-test.413",
+  "version": "3.7.7-test.414",
   "auto_update": false,
   "homePage": "https://github.com/Wellilam/st-starport",
-  "stn_whats_new": "无论是否开启三栏，都能从星港标题栏的「人设衣柜」直达当前人设。原生工具栏、列表和编辑区保持不变。"
+  "stn_whats_new": "合入上游 3.7.6 的星渊同步、星忆和扩展更新。原版界面可独立开关性能优化，普通酒馆恢复首次加载楼层限制和手机流式限帧，保留原生设置。优化 TRT 返回、长聊天和大角色库。"
 }

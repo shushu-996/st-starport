@@ -3,8 +3,9 @@
  * 置顶状态和酒馆首页共用 accountStorage 里的 pinnedChats，键和值的写法和酒馆的 PinnedChatsManager 一样。
  * 酒馆首页在页面加载时把它缓存一次，所以在这里改了置顶、不刷新就去酒馆首页再改，会盖掉这里的改动。
  */
+import { shellActive } from '../ui/views';
 import { signal } from '@preact/signals';
-import { canSwitchChat, confirmText, ctx, currentCharacter, openGroup, stModule, toast, type Any } from '../st/st';
+import { canSwitchChat, confirmText, ctx, currentCharacter, openGroup, stModule, toast, watchChatTasks, type Any, type ChatTask } from '../st/st';
 import { currentChatOwnerTarget, getChatAlias } from '../tools/chatNotes';
 
 export interface RecentChat {
@@ -24,6 +25,12 @@ export interface RecentChat {
 
 export const recentChats = signal<RecentChat[]>([]);
 export const recentLoading = signal(false);
+const tasks = signal<readonly ChatTask[]>([]);
+
+export function recentTask(r: RecentChat): ChatTask | undefined {
+  if (r.group) return;
+  return tasks.value.find(t => t.avatar === r.avatar && t.chatId === r.chatId);
+}
 
 function pinnedState(): Record<string, Any> {
   try {
@@ -96,10 +103,12 @@ export function buildRecentChatsFromRaw(raw: Any[], deps?: BuildRecentChatsDeps)
   const getThumb = deps?.getThumbnailUrl ?? ((type: string, file: string) => c?.getThumbnailUrl?.(type, file) ?? '');
 
   const out: RecentChat[] = [];
+  if (!Array.isArray(raw) || !raw.length) return out;
+  const byGroup = new Map<string, Any>(groups.map((g: Any) => [g.id, g]));
   const byAvatar = new Map<string, Any>(characters.map((x: Any) => [x.avatar, x]));
   for (const r of Array.isArray(raw) ? raw : []) {
     const character = r.avatar ? byAvatar.get(r.avatar) : null;
-    const group = r.group ? groups.find((x: Any) => x.id === r.group) : null;
+    const group = r.group ? byGroup.get(r.group) : null;
     if (!character && !group) continue;
     const fileName = String(r.file_name ?? '');
     out.push({
@@ -163,7 +172,18 @@ export function rehydrateRecentChatsIfReady(): boolean {
   return false;
 }
 
+let recentVisible = false;
+let dirty = true;
+let revision = 0;
+export function setRecentVisible(show: boolean) {
+  recentVisible = show;
+  if (!show) { clearTimeout(timer); return; }
+  if (dirty || (!recentChats.peek().length && !recentLoading.peek())) refreshRecentSoon(0);
+}
+
 export async function loadRecentChats(): Promise<void> {
+  const request = ++revision;
+  dirty = false;
   const c = ctx();
   recentLoading.value = true;
   let deferredToCatalog = false;
@@ -177,6 +197,7 @@ export async function loadRecentChats(): Promise<void> {
     });
     if (!res.ok) throw new Error(String(res.status));
     const data: Any[] = await res.json();
+    if (request !== revision || !shellActive.peek()) return;
     lastRawRecentItems = Array.isArray(data) ? data : [];
     const catalogCount = (c.characters?.length ?? 0) + (c.groups?.length ?? 0);
     const out = buildRecentChatsFromRaw(lastRawRecentItems, {
@@ -197,7 +218,7 @@ export async function loadRecentChats(): Promise<void> {
   } catch (e) {
     console.warn('[StarMap] loading recent chats failed', e);
   } finally {
-    if (!deferredToCatalog) recentLoading.value = false;
+    if (request === revision && !deferredToCatalog) recentLoading.value = false;
   }
 }
 
@@ -223,7 +244,10 @@ function patchCurrentRow(): void {
   const i = list.findIndex((r) => isCurrentChat(r, cur));
   if (i < 0) { refreshRecentSoon(1500); return; }
   const chat: Any[] = ctx().chat ?? [];
-  const last = [...chat].reverse().find((m) => !m?.is_system);
+  let last: Any;
+  for (let n = chat.length - 1; n >= 0; n--) {
+    if (chat[n] && !chat[n].is_system) { last = chat[n]; break; }
+  }
   const row: RecentChat = { ...list[i], preview: cleanPreview(last?.mes ?? ''), time: Date.now(), messages: chat.length };
   const rest = list.filter((_, j) => j !== i);
   const out = [row, ...rest];
@@ -240,8 +264,14 @@ export async function openRecentChat(r: RecentChat): Promise<void> {
     }
     const idx = c.characters.findIndex((x: Any) => x.avatar === r.avatar);
     if (idx < 0) throw new Error('角色不存在');
-    if (!canSwitchChat()) return;
-    if (String(c.characterId) !== String(idx)) await c.selectCharacterById(idx);
+    if (!canSwitchChat('single')) return;
+    const task = recentTask(r);
+    if (isCurrentChat(r) && task && task.state !== 'failed' && !c.streamingProcessor && !c.chat.some((m: Any) => m.extra?.astraGeneration === task.id)) {
+      await c.reloadCurrentChat();
+      return;
+    }
+    // Astra 可直接打开目标存档，避免短暂打开同一角色的其他未读回复。
+    if (c.groupId || String(c.characterId) !== String(idx)) await c.selectCharacterById(idx, { astraChatId: r.chatId });
     // 酒馆没换到这张卡（正在存档等）：不能接着开这段聊天，不然会在原来那张卡下面新建一个同名的空存档
     if (String(ctx().characterId) !== String(idx)) return;
     if (String(ctx().getCurrentChatId?.() ?? '') !== r.chatId) await ctx().openCharacterChat(r.chatId);
@@ -340,6 +370,8 @@ export function shortSaveName(
 let timer: ReturnType<typeof setTimeout> | undefined;
 export function refreshRecentSoon(delay = 1200): void {
   clearTimeout(timer);
+  dirty = true;
+  if (!shellActive.peek() || !recentVisible) return;
   timer = setTimeout(() => { void loadRecentChats(); }, delay);
 }
 
@@ -347,9 +379,19 @@ export function installRecentWatch(): void {
   const c = ctx();
   const es = c.eventSource;
   const et = c.eventTypes;
+  void watchChatTasks(next => {
+    const previous = tasks.value;
+    tasks.value = next;
+    // 其他设备和关页后的保存都没有本页的 MESSAGE_RECEIVED。
+    if (next.some(t => !previous.some(old => old.id === t.id && old.state === t.state)) ||
+        previous.some(t => t.state === 'running' && !next.some(item => item.id === t.id))) {
+      refreshRecentSoon(100);
+    }
+  });
   // 角色列表在插件挂载后才异步拉完；之前先到的 /api/chats/recent 原件缓存在 lastRawRecentItems 里，角色一到立刻原地回填
   let lastStartup = { at: 0, chars: -1 };
   const startupLoad = () => {
+    if (!shellActive.peek()) return;
     if (rehydrateRecentChatsIfReady()) return;
     const chars = (ctx().characters?.length ?? 0) + (ctx().groups?.length ?? 0);
     if (Date.now() - lastStartup.at < 5000 && chars === lastStartup.chars && recentChats.value.length > 0) return;
@@ -359,8 +401,11 @@ export function installRecentWatch(): void {
   for (const ev of [et.APP_READY, et.CHARACTER_PAGE_LOADED, et.GROUP_UPDATED]) {
     if (ev) es.on(ev, startupLoad);
   }
+  let patchTimer: ReturnType<typeof setTimeout> | undefined;
   if (et.CHAT_CHANGED) {
     es.on(et.CHAT_CHANGED, () => {
+      clearTimeout(patchTimer);
+      if (!shellActive.peek()) return;
       if (rehydrateRecentChatsIfReady()) return;
       if (!recentChats.value.length && !recentLoading.value) refreshRecentSoon(250);
     });
@@ -369,8 +414,29 @@ export function installRecentWatch(): void {
   for (const ev of [et.CHAT_CREATED, et.CHAT_RENAMED, et.CHAT_DELETED, et.GROUP_CHAT_DELETED, et.CHARACTER_RENAMED, et.CHARACTER_DELETED]) {
     if (ev) es.on(ev, () => refreshRecentSoon(300));
   }
-  let patchTimer: ReturnType<typeof setTimeout> | undefined;
+  shellActive.subscribe(on => {
+    if (on) refreshRecentSoon(250);
+    else {
+      ++revision;
+      dirty = true;
+      recentLoading.value = false;
+      pendingCatalogHydration = false;
+      lastRawRecentItems = null;
+      clearTimeout(timer);
+      clearTimeout(patchTimer);
+      stopPendingCatalogPoll();
+    }
+  });
   for (const ev of [et.MESSAGE_RECEIVED, et.MESSAGE_SENT, et.MESSAGE_DELETED, et.MESSAGE_SWIPED, et.MESSAGE_EDITED]) {
-    if (ev) es.on(ev, () => { clearTimeout(patchTimer); patchTimer = setTimeout(patchCurrentRow, 300); });
+    if (ev) es.on(ev, () => {
+      if (!shellActive.peek()) return;
+      clearTimeout(patchTimer);
+      if (!recentChats.peek().length && !recentVisible) { dirty = true; return; }
+      const { id, avatar, group } = currentChatKey();
+      patchTimer = setTimeout(() => {
+        const now = currentChatKey();
+        if (id === now.id && avatar === now.avatar && group === now.group) patchCurrentRow();
+      }, 300);
+    });
   }
 }

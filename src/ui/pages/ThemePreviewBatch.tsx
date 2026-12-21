@@ -4,6 +4,7 @@ import { loadThemeDocument } from '../../look/themeCatalog';
 import type { StTheme } from '../../look/look';
 import { batchItemId, batchPreviewHosts, generateThemeThumbnails, thumbOwner, type ThumbnailProgress } from '../../tools/themePreviewThumb';
 import { batchJournal } from '../../tools/themeBatchProgress';
+import { RetryButton, TaskProgress } from '../common';
 import { previewStyle } from './ThemePreviewStyle';
 import { themeModsMap } from '../../tools/studio/themeStudio';
 import './ThemePreviewBatch.css';
@@ -232,10 +233,7 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
           <p>预览图跟正式效果会有差别，有些装饰可能无法加载。追求准确的效果一定要亲自换上主题看看。</p>
         </>}
       </> : <>
-        <div class="pb-status">
-          <progress value={done} max={total || 1} aria-label="已处理主题" />
-          <span>{done} / {total}</span>
-        </div>
+        {total > 0 && <TaskProgress label="已处理主题" done={done} total={total} />}
         <p id="stm-pb-note">已保留 {generated + partial} 套 · 跳过 {skipped} 套 · 失败 {failed} 套</p>
         {busy && <p>收起后可继续聊天。停止后会保留已生成的预览图。</p>}
         {!busy && !!progress.synced && <p>酒馆已保存 {progress.synced} 张缩略图，本次新增 {progress.hdSaved??0} 张高清图。</p>}
@@ -254,7 +252,7 @@ function ThemePreviewBatch({ themes: list, selected, close }: Props) {
         </button>
         {busy && <button data-stn-action="tool" type="button" onClick={()=>minimize(true)}>收起</button>}
         {phase === 'stopped' && done<total && <button data-stn-action="primary" type="button" onClick={() => void start()}>继续剩余</button>}
-        {phase === 'done' && !!progress.problems?.length && <button data-stn-intent="retry" type="button" onClick={() => void start()}>重试 {progress.problems.length} 套</button>}
+        {phase === 'done' && !!progress.problems?.length && <RetryButton onRetry={() => void start()} label={`重试 ${progress.problems.length} 套`} />}
         {phase === 'ready' && !!themes.length && <button data-stn-action="primary" type="button" disabled={!hosts} onClick={() => void start()}>{hosts ? '后台生成' : '准备中…'}</button>}
       </div>
     </dialog>);

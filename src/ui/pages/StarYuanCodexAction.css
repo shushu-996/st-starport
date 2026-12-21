@@ -1,0 +1,31 @@
+.sc-catalog .sp-im-body { overflow-wrap:anywhere; container-type:inline-size; }
+.sc-catalog .sp-im-row > * { flex:1; }
+.sc-catalog .sc-search > button { flex:none; min-height:40px; }
+.sc-catalog .sp-im-card small, .sc-catalog .sc-grid small { color:var(--im-sub); }
+.sc-catalog .sc-grid { display:grid; padding:0; margin:0; border:0; min-inline-size:0; gap:10px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.sc-grid article { position:relative; }
+.sc-grid article.is-selected button { outline:2px solid var(--im-blue); }
+.sc-catalog .sc-grid :is(.sc-pick,.sc-badge) {
+  position:absolute; top:6px; right:6px; display:grid; place-items:center; padding:4px;
+}
+.sc-grid .sc-pick { width:40px; height:40px; cursor:pointer; }
+.sc-grid .sc-badge { pointer-events:none; }
+.sc-grid .sc-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.sc-catalog .sc-options { flex:1 0 100%; justify-content:space-between; flex-wrap:wrap; }
+.sc-catalog .sc-options > * { flex:none; }
+.sc-catalog .sc-options button { margin-left:auto; }
+@container (min-width:490px) { .sc-catalog .sc-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+.sc-catalog .sc-grid button {
+  display:flex; width:100%; height:100%; flex-direction:column; text-align:left; gap:5px; color:var(--im-text);
+  padding:0 0 10px; border:0; overflow:hidden; cursor:pointer; font:inherit; overflow-wrap:anywhere;
+}
+.sc-grid :is(b,small) { padding-inline:10px; }
+.sc-catalog .sc-grid :is(img,.sc-missing) { width:100%; aspect-ratio:4/5; flex:none; object-fit:cover; margin-bottom:4px; }
+.sc-missing { display:grid; place-items:center; color:var(--im-sub); }
+.sc-samples { display:flex; gap:8px; overflow:auto; scroll-snap-type:x mandatory; }
+.sc-samples > * { flex:none; object-fit:contain; height:min(36dvh,320px); max-width:100%; scroll-snap-align:start; }
+.sc-catalog .sp-im-card .sp-im-btn { white-space:normal; height:auto; padding-block:8px; }
+.sc-catalog [role=alert] { color:var(--im-danger); }
+.sc-catalog .sp-im-ft { align-items:center; font-variant-numeric:tabular-nums; }
+.sc-catalog .sp-im-ft .sp-im-btn { padding-inline:8px; }
+.ms-styles .ms-tools > button .fa-book-open { width:16px; text-align:center; color:var(--studio-blue); }

@@ -700,6 +700,34 @@ div.orb-alert {
   color: var(--t2);
 }
 
+.orb-host .orb-setting-text {
+  overflow-wrap: anywhere;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.orb-host-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  color: var(--stnd-accent-ink, var(--acc));
+  font-size: 12px;
+}
+
+.orb-host [role="alert"] {
+  color: var(--err);
+  font-size: 12px;
+}
+
+.orb-host-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 .stm-orbit-workspace .orb-compact-select.text_pole,
 .stm-orbit-workspace .orb-compact-input.text_pole {
   width: auto;

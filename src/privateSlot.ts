@@ -1,4 +1,5 @@
 import type { ComponentType } from 'preact';
+import type { StylePreset } from './st/st';
 import { signal } from '@preact/signals';
 
 declare const __PRIVATE_EDITION__: boolean;
@@ -23,6 +24,7 @@ export interface PrivateGalleryAddon {
 }
 
 export const privateGalleryAddon = signal<PrivateGalleryAddon | null>(null);
+export const privateStyleAction = signal<ComponentType<{ preset?: StylePreset; inToolbar?: boolean }> | null>(null);
 
 export function registerPrivateGalleryAddon(addon: PrivateGalleryAddon | null): void {
   if (!IS_PRIVATE_EDITION) return;
@@ -37,14 +39,40 @@ export interface PrivateGeneratedNotice {
 
 type PrivateGeneratedHandler = (notice: PrivateGeneratedNotice) => void;
 let privateGeneratedHandler: PrivateGeneratedHandler | null = null;
+let privateGeneratedReady = false;
+const pendingGeneratedNotices: PrivateGeneratedNotice[] = [];
+
+function flushPrivateGeneratedNotices(): void {
+  if (!privateGeneratedReady || !privateGeneratedHandler || pendingGeneratedNotices.length === 0) return;
+  const pending = pendingGeneratedNotices.splice(0);
+  for (const notice of pending) {
+    try { privateGeneratedHandler(notice); } catch { /* ignore private listener errors */ }
+  }
+}
 
 export function registerPrivateGeneratedHandler(handler: PrivateGeneratedHandler | null): void {
   if (!IS_PRIVATE_EDITION) return;
   privateGeneratedHandler = handler;
+  flushPrivateGeneratedNotices();
+}
+
+export function setPrivateGeneratedReady(ready: boolean): void {
+  if (!IS_PRIVATE_EDITION) return;
+  privateGeneratedReady = ready;
+  flushPrivateGeneratedNotices();
+}
+
+export function discardPendingPrivateGeneratedNotices(): void {
+  if (!IS_PRIVATE_EDITION) return;
+  pendingGeneratedNotices.splice(0);
 }
 
 export function notifyPrivateGeneratedImages(notice: PrivateGeneratedNotice): void {
-  if (!IS_PRIVATE_EDITION || !privateGeneratedHandler || notice.srcs.length === 0) return;
+  if (!IS_PRIVATE_EDITION || notice.srcs.length === 0) return;
+  if (!privateGeneratedHandler || !privateGeneratedReady) {
+    pendingGeneratedNotices.push(notice);
+    return;
+  }
   try {
     privateGeneratedHandler(notice);
   } catch { /* ignore private listener errors */ }

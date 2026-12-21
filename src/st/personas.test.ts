@@ -338,6 +338,8 @@ describe('persona switching chat-lock protection & historical mis-lock self-heal
       loaded.personas = {
         user_avatar: '1795752435320-.png',
         async setCharacterDedicatedPersonaEntries(charAvatar: string, entries: Any[], opts: Any) {
+          // Luker skips saving if the caller already replaced the live array.
+          expect(rawChar.data.extensions.luker.dedicated_personas).not.toEqual(entries);
           calls.push({ avatar: charAvatar, entries, opts });
         },
       };

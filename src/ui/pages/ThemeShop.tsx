@@ -1,4 +1,5 @@
 import {paperProfile, paperLayout} from '../../look/paperLayout';
+import {ActionFeedback} from '../common';
 import { currentMigration } from '../../look/paperUpgrade';
 import { useEffect,useState,useRef,useMemo } from 'preact/hooks';
 import { cachedShop,shopListings,testPapers,previewUrl,getShop,getPackage,type Listing,type Pack } from '../../look/themePackages';
@@ -179,7 +180,8 @@ export function ThemeShop(){
  return <div class="stm-shop">
   <div class="stm-shop-row"><small>展开查看预览，确认后下载</small><button data-stn-intent="refresh" class="stn-btn" disabled={busy||checking} onClick={()=>void refresh(true)}>刷新目录</button></div>
   {notice&&<small role="status">{notice}</small>}
-  {!open&&<small role="status">{message||(busy?'正在处理…':checking&&!items.length?'正在加载目录…':'')}</small>}
+  {!open && (message ? <small role="status">{message}</small> :
+    (busy || (checking && !items.length)) && <ActionFeedback tone="loading" text={busy?'正在处理…':'正在加载目录…'} />)}
   {items.map(t=><section key={t.id} data-stn-frame="card" class="stm-flat-card">
    <button class="stm-shop-row stm-shop-title" aria-expanded={open===t.id} onClick={()=>setOpen(open===t.id?'':t.id)}>
     <span><b>{t.name}</b>{t.variants.some(v=>verified.get(label(t,v))?.state==='update')&&<strong> · 有更新</strong>}<small>{t.requiresThreeColumns?'仅适配三栏模式':'主题预览'} · {mb(Math.min(...t.variants.map(v=>v.bytes)))} 起</small></span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d={open===t.id?'M3 12 9 6 15 12':'M3 6 9 12 15 6'}/></svg>

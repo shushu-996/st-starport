@@ -22,7 +22,7 @@ import {
   type CardInfo,
   type ExtStatus,
 } from '../../tools/cards/cards';
-import { Chip } from '../common';
+import { ActionFeedback, Chip } from '../common';
 import { SourceLine } from '../SourceEditor';
 import { sourceFor, sourcesTick, updateSource, type SourceKind } from '../../tools/sources';
 import { openDrawer, openNativeDrawerFromSheet } from '../../shell/drawers';
@@ -179,7 +179,7 @@ export function inputValue(e: Event): string {
 export async function withCardOpen(info: CardInfo, then: () => void | Promise<void>): Promise<void> {
   if (currentCharacter()?.avatar !== info.avatar) {
     const target = findChar(info.avatar);
-    if (!target || !canSwitchChat()) return;
+    if (!target || !canSwitchChat('single')) return;
     closeSheet();
     await ctx().selectCharacterById(target.chid);
     if (currentCharacter()?.avatar !== info.avatar) return;
@@ -403,7 +403,7 @@ export function CardActionsMenu({ info, onAvatarRotation, inline }: {
 
 export function CardInlineEditor({ info, onClose, original }: { info: CardInfo; onClose: () => void; original?: boolean }) {
   const char = findChar(info.avatar)?.char;
-  if (!char || char.shallow) return <div class="stm-card-desc-editor" role="status">正在加载角色设定…</div>;
+  if (!char || char.shallow) return <div class="stm-card-desc-editor"><ActionFeedback tone="loading" text="正在加载角色设定…" /></div>;
   return <CardEditableForm key={info.avatar} original={original} info={info} onClose={onClose} fields={readCharEditableFields(char)} />;
 }
 
@@ -699,12 +699,17 @@ function syncWardrobeProfileBoundChar(personaId: string, charAvatar: string, add
 /**
  * 把人设绑到这张卡：
  * - 原版酒馆 / TRT：100% 走原版 `persona_descriptions[id].connections`；
- * - Luker 分支：若该卡仅设唯一 1 个默认人设（`!allowMulti`），同步写 `dedicated_personas`；
- *   若开启多关联且该卡已有其他候选人设，则转为衣柜软关联并清掉卡面 `dedicated_personas` 硬锁，避免 Luker 强切第 1 个。
+ * - Luker 保留原专属人设，星港的新增关联是衣柜候选。存档锁由「锁本档」单独管理。
  */
 export function bindPersona(id: string, avatar: string): void {
   const c = ctx();
   const pu = c.powerUserSettings;
+  if (typeof loaded.personas?.setCharacterDedicatedPersonaEntries === 'function') {
+    syncWardrobeProfileBoundChar(id, avatar, true);
+    c.saveSettingsDebounced();
+    personaTick.value++;
+    return;
+  }
   if (!ensureDescriptor(id)) return;
   const all = pu.persona_descriptions;
   const allowMulti = Boolean(pu.persona_allow_multi_connections);
@@ -721,15 +726,7 @@ export function bindPersona(id: string, avatar: string): void {
   }
   all[id].connections = [...(all[id].connections ?? []).filter((x: Conn) => !isCardConn(avatar)(x)), { type: 'character', id: avatar }];
   syncWardrobeProfileBoundChar(id, avatar, true);
-  const isLuker = typeof loaded.personas?.setCharacterDedicatedPersonaEntries === 'function';
-  if (isLuker && allowMulti && existingOthers.length > 0) {
-    // Luker 下同一张卡关联 >= 2 个人设时，清空卡面硬锁，改由衣柜候选池与开新档弹窗接管
-    for (const oldId of existingOthers) {
-      void syncLukerCharacterDedicatedPersona(oldId, avatar, 'unbind').then(() => { personaTick.value++; });
-    }
-  } else {
-    void syncLukerCharacterDedicatedPersona(id, avatar, 'bind', allowMulti).then(() => { personaTick.value++; });
-  }
+  void syncLukerCharacterDedicatedPersona(id, avatar, 'bind', allowMulti).then(() => { personaTick.value++; });
   c.saveSettingsDebounced();
   personaTick.value++;
 }

@@ -810,11 +810,14 @@ export async function ensureVibeEncodedForActiveModel(
 export async function importNaiv4vibeFiles(
   files: FileList | File[],
   onTick: () => void,
+  libraryStyleId?: string,
 ): Promise<{ imported: number; skippedDuplicates: number; autoBound: number; extractedStyles: number }> {
   const s = settings();
   const autoBindOn = s.illust?.vibeAutoBindOnImport !== false;
   const autoApplyOn = s.illust?.vibeAutoApplyBoundStyle !== false;
-  const existingFps = new Set(Object.values(s.vibes ?? {}).map((v) => v.fingerprint).filter(Boolean));
+  const existingFps = new Set(Object.values(s.vibes ?? {})
+    .filter(v => !libraryStyleId || v.boundStyleId === libraryStyleId || s.stylePresets[libraryStyleId]?.boundRecipe?.vibeIds?.includes(v.id))
+    .map((v) => v.fingerprint).filter(Boolean));
   const newIds: string[] = [];
   let imported = 0;
   let skippedDuplicates = 0;
@@ -855,7 +858,10 @@ export async function importNaiv4vibeFiles(
         updatedAt: now,
       };
       delete s.deleted?.vibes?.[id];
-      if (autoBindOn) {
+      if (libraryStyleId) {
+        bindVibeToStyleInSettings(id, libraryStyleId);
+        autoBound++;
+      } else if (autoBindOn) {
         const boundRes = await autoBindSingleVibeInSettings({
           vibeId: id,
           rawBase64: p.image,
@@ -873,7 +879,7 @@ export async function importNaiv4vibeFiles(
     }
   }
 
-  if (imported > 0) {
+  if (imported > 0 && !libraryStyleId) {
     const curActive = Array.isArray(s.illust?.activeVibeIds) ? s.illust!.activeVibeIds! : [];
     s.illust = {
       ...(s.illust ?? {}),
@@ -881,6 +887,8 @@ export async function importNaiv4vibeFiles(
       ...(autoApplyOn && lastBoundStyleId ? { activeStyleId: lastBoundStyleId } : {}),
       updatedAt: new Date().toISOString(),
     };
+  }
+  if (imported > 0) {
     saveSettings();
     onTick();
   }

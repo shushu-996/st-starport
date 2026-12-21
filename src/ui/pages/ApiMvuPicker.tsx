@@ -100,7 +100,7 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
     <p>开启后，能访问酒馆的页面和插件可能读取保存的密钥。多人共用或对外开放的酒馆建议保持关闭，逐条补填即可。</p>
   </ApiDialog>;
   if (dialog === 'key' && target) return (
-    <ApiDialog title="补填一次密钥" onClose={back} busy={busy}
+    <ApiDialog title="补填一次密钥" onClose={back} busy={busy} problem={problem}
       footer={<>
         <button type="button" disabled={busy} onClick={() => {
           updateMvuSettings((current) => ({
@@ -119,8 +119,7 @@ export function ApiMvuPicker({ onClose, initial, onApplied }: { onClose: () => v
       <label class="stm-api-v5-field"><span class="stm-api-v5-between">API Key
         <button type="button" class="link" onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button>
       </span><input type={showKey ? 'text' : 'password'} autocomplete="off" value={key}
-        onInput={(event) => setKey(event.currentTarget.value)} /></label>
-      {problem && <p role="alert" class="stm-api-v5-note">{problem}</p>}
+        onInput={(event) => { setKey(event.currentTarget.value); setProblem(''); }} /></label>
     </ApiDialog>
   );
 

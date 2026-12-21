@@ -1,5 +1,45 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FoldToggle, ListEmpty, NavRow, SegmentChoices, SwitchRow, TabStrip, TextField, Toggle } from './common';
+import { ActionFeedback, FoldToggle, ListEmpty, NavRow, RetryButton, SegmentChoices, SwitchRow, TabStrip, TaskProgress, TextField, Toggle } from './common';
+
+describe('操作反馈', () => {
+  it('载入中不提供重试，报错后才显示原位重试，按钮不提交表单', () => {
+    const onRetry = vi.fn();
+    const waiting = ActionFeedback({ tone: 'loading', text: '读取中', onRetry })!;
+    expect(waiting.props.role).toBe('status');
+    expect(waiting.props.children[0].props.class).toBe('stn-spin');
+    expect(waiting.props.children[2]).toBeFalsy();
+    const failed = ActionFeedback({ tone: 'error', text: '读取失败', onRetry })!;
+    const retry = RetryButton(failed.props.children[2].props);
+    expect(retry.props).toMatchObject({ type: 'button', 'data-stn-intent': 'retry' });
+    expect(onRetry).not.toHaveBeenCalled();
+    retry.props.onClick();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('批量进度从零开始，显示真实分母并保留读屏名称', () => {
+    for (const done of [0, 7, 12]) {
+      const row = TaskProgress({ label: '检查扩展', done, total: 12 });
+      const bar = row.props.children[2];
+      expect(bar.type).toBe('progress');
+      expect(bar.props).toMatchObject({ value: done, max: 12, 'aria-label': '检查扩展' });
+    }
+  });
+
+  it('只有失败使用警报，提示和成功保留各自的图标，清空后不占位', () => {
+    const text = '模型列表为空\n可手动填写 <ID>';
+    const icons = new Set();
+    for (const tone of ['error', 'success', 'info'] as const) {
+      const row = ActionFeedback({ text, tone })!;
+      expect(row.props).toMatchObject({ role: tone === 'error' ? 'alert' : 'status', 'data-stn-part': 'notice-row' });
+      const [icon, message] = row.props.children;
+      expect(icon.props['aria-hidden']).toBe('true');
+      icons.add(icon.props.class);
+      expect(message.props.children).toBe(text);
+    }
+    expect(icons.size).toBe(3);
+    expect(ActionFeedback({ text: '', tone: 'error' })).toBeNull();
+  });
+});
 
 describe('共享页签与资料库', () => {
   it('焦点可以循环移动，直到激活才提交对应的通道', () => {

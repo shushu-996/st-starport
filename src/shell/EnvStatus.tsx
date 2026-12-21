@@ -11,7 +11,6 @@ import { buildEnvReport } from '../tools/env/env';
 import { closePanel, openPanel, panelOpen } from '../ui/Panel';
 import { InspectorSidebarIcon } from '../ui/TitleBar';
 import { chatTick } from './Shell';
-import { openDrawers } from './drawers';
 import { sourcesTick } from '../tools/sources';
 import { cardGroup, setGroupAllowed, thTick } from '../tools/scripts/th';
 import { fixMvuScriptHealth, inspectMvuScriptHealth } from '../tools/vars/mvuControl';
@@ -40,13 +39,13 @@ function mvuState(avatar: string): { running: boolean; why: string } | null {
 }
 
 /**
- * 状态变了就加一（换聊天、刷新状态、改了来源信息、酒馆面板开关）。工具箱按钮、状态栏、世界书按钮、
+ * 状态变了就加一（换聊天、刷新状态、改了来源信息或绑定）。工具箱按钮、状态栏、世界书按钮、
  * 角色档案都要用「这张卡的检查结果」，同一次变化里只算一遍，按这个数和卡来缓存。
  */
 let genN = 0;
 // 档案、绑定改了（archiveVersion）也要重算：不然在角色表里解绑后，「需要注意」还显示旧的
 // 在工具箱里开关脚本（thTick）也算：MVU 那一行看的是脚本开没开
-const envGen = computed(() => { void chatTick.value; void statusTick.value; void sourcesTick.value; void openDrawers.value; void archiveVersion.value; void thTick.value; return ++genN; });
+const envGen = computed(() => { void chatTick.value; void statusTick.value; void sourcesTick.value; void archiveVersion.value; void thTick.value; return ++genN; });
 
 function cached<T>(fn: (char: Any) => T): (char: Any) => T {
   let last: { gen: number; avatar: string; val: T } | null = null;

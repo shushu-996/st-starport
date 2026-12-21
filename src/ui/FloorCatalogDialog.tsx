@@ -1,4 +1,5 @@
 import { enterFullscreen, isIosTrt, isTrt, leaveReadingFullscreen, readingFullscreenLost } from './browserFullscreen';
+import { shellActive } from './views';
 import { SearchField } from './SearchField';
 /**
  * 星港 · 零 Token 楼层剧情目录、书签与轻触纯享阅读控制器
@@ -385,7 +386,15 @@ export function installReadingExperience(): void {
   let multiTap = false;
   let hadSelection = false;
   let downState: { x: number; y: number; t: number; btn: number } | null = null;
+  shellActive.subscribe(on => {
+    if (on) return;
+    clearTimeout(pendingRead);
+    pendingRead = undefined;
+    downState = null;
+    if (pureReadingActive.peek()) exitPureReading();
+  });
   document.addEventListener('pointerdown', (e) => {
+    if (!shellActive.peek() || !tapPureReadingOn.peek()) return;
     handledTouch = false;
     hadSelection = tapPureReadingOn.value && !!window.getSelection()?.toString().trim();
     multiTap = pendingRead !== undefined;
@@ -396,7 +405,7 @@ export function installReadingExperience(): void {
   }, { capture: true, passive: true });
 
   const onTap = (e: MouseEvent) => {
-    if (!tapPureReadingOn.value || floorCatalogOpen.value || hadSelection || paraEditorOpen()) { downState = null; return; }
+    if (!shellActive.peek() || !tapPureReadingOn.value || floorCatalogOpen.value || hadSelection || paraEditorOpen()) { downState = null; return; }
     if (document.body.classList.contains('stn-home')) { downState = null; return; }
     const c = ctx();
     if ((c.characterId === undefined || c.characterId === null) && !c.groupId) { downState = null; return; }

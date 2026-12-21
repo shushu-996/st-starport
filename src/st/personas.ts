@@ -107,34 +107,22 @@ export async function syncLukerCharacterDedicatedPersona(
     if (nextEntries.length === normalizedExisting.length) return;
   }
 
-  // 先立即更新内存中的角色对象，确保同步 UI 读取（如 boundPersonas）立刻拿到最新值
-  rawChar.data = rawChar.data || {};
-  rawChar.data.extensions = rawChar.data.extensions || {};
-  rawChar.data.extensions.luker = {
-    ...(rawChar.data.extensions.luker || {}),
-    dedicated_personas: nextEntries,
-  };
-
+  // Luker compares the live array before deciding whether to persist the
+  // update. Mutating the host object first makes a real change look identical.
   if (hasLukerApi) {
-    await pMod.setCharacterDedicatedPersonaEntries(charAvatar, nextEntries, { restoreRemovedToGlobal: true });
-    return;
-  }
-
-  if (typeof fetch === 'function' && typeof c.getRequestHeaders === 'function') {
-    await fetch('/api/characters/merge-attributes', {
-      method: 'POST',
-      headers: c.getRequestHeaders(),
-      body: JSON.stringify({
-        avatar: charAvatar,
-        data: {
-          extensions: {
-            luker: {
-              dedicated_personas: nextEntries,
-            },
-          },
-        },
-      }),
-    }).catch((err) => console.warn('[StarMap] merge-attributes dedicated_personas failed', err));
+    const ok = await pMod.setCharacterDedicatedPersonaEntries(charAvatar, nextEntries, { restoreRemovedToGlobal: true });
+    if (ok === false) return;
+  } else if (typeof fetch === 'function' && typeof c.getRequestHeaders === 'function') {
+    const res = await fetch('/api/characters/merge-attributes', {
+      method: 'POST', headers: c.getRequestHeaders(),
+      body: JSON.stringify({ avatar: charAvatar, data: { extensions: { luker: { dedicated_personas: nextEntries } } } }),
+    });
+    if (!res.ok) return;
+  } else return;
+  const ext = (rawChar.data ??= {}).extensions ??= {};
+  // Newer hosts update their own copy, including normalized descriptors.
+  if (ext.luker?.dedicated_personas === existingEntries || !ext.luker?.dedicated_personas) {
+    ext.luker = { ...ext.luker, dedicated_personas: nextEntries };
   }
 }
 
@@ -506,14 +494,17 @@ export async function repairCurrentChatPersonaMismatch(opts: { notify?: boolean 
 }
 
 let mismatchGuardInstalled = false;
-export function installChatPersonaMismatchGuard(): void {
+export function installChatPersonaMismatchGuard(active: () => boolean): void {
   if (mismatchGuardInstalled) return;
   mismatchGuardInstalled = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const scheduleCheck = () => {
     clearTimeout(timer);
+    if (!active()) return;
     // 等宿主自己的 loadPersonaForCurrentChat 跑完后再核对并自愈
     timer = setTimeout(() => {
+      // An explicit lock takes priority over guesses based on old messages.
+      if (!active() || ctx().chatMetadata?.persona) return;
       void repairCurrentChatPersonaMismatch({ notify: true }).catch((e) => {
         console.warn('[StarNav] persona mismatch guard error', e);
       });
@@ -545,7 +536,9 @@ export async function lockChatPersona(id: string | null, follow = ''): Promise<v
     else await switchUserAvatarSafely(to);
   }
   if (!id) delete meta.persona;
-  await c.saveMetadata?.();
+  if (activeChatLockScopeKey() !== scopeKey || ctx().chatMetadata !== meta) return;
+  if (typeof c.saveMetadata === 'function') await c.saveMetadata();
+  else c.saveMetadataDebounced?.();
   loaded.personas?.setPersonaDescription?.();
   emit('PERSONA_UPDATED', currentPersona());
 }

@@ -1,4 +1,5 @@
 import { OrbitWorld } from './OrbitWorld';
+import { OrbitHosting } from './OrbitHosting';
 import { useEffect, useState } from 'preact/hooks';
 import { ctx } from '../st/st';
 import { listSubApiChannelOptions } from '../tools/illust/engine';
@@ -200,7 +201,7 @@ export function OrbitPage() {
         ) : tab === 'knowing' ? (
           <OrbitKnowingSection key={key} />
         ) : (
-          <OrbitSettingsSection hasChat={hasChat} />
+          <OrbitSettingsSection key={key} hasChat={hasChat} />
         )}
       </div>
     </div>
@@ -1280,6 +1281,8 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
         )}
       </section>
 
+      {hasChat && !ctx().groupId && <OrbitHosting />}
+
       <div class="orb-sec-head">
         <b>自动运行与回流策略</b>
       </div>
@@ -1288,7 +1291,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
         <div class="orb-row orb-setting-row">
           <div class="orb-setting-text">
             <b>后台自动推进</b>
-            <small>关闭窗口后仍按回复楼层与紧迫度自动推演离场人物</small>
+            <small>网页开启时，按回复楼层与紧迫度推演离场人物。</small>
           </div>
           <Toggle
             checked={globalCfg.enabled}
@@ -1589,7 +1592,7 @@ function OrbitSettingsSection({ hasChat }: { hasChat: boolean }) {
                 >
                   <div class="orb-event-head">
                     <span class="orb-meta orb-num">
-                      #{log.floor} · {log.at.slice(11, 19)} ·{' '}
+                      #{log.floor} · {new Date(log.at).toLocaleTimeString()} ·{' '}
                       {log.mode === 'ensemble'
                         ? '群像联动'
                         : log.mode === 'manual'

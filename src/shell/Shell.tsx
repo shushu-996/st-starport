@@ -14,7 +14,7 @@ import { signal } from '@preact/signals';
 import { getCompatStorage } from '../core/legacyCompat';
 import { installMobileViewportGuard, observeViewportWidth, scheduleAfterKeyboardSettle } from '../core/mobileViewportGuard';
 import { matchSearch } from '../core/text';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Menu } from '../ui/Menu';
 import { askUpdate, checkForUpdate, checkingUpdate, installedVersion, newVersion } from '../tools/update';
 import { APP_NAME, ILLUSTRATION_NAME, MEMORY_NAME, WRITER_NAME } from '../core/name';
@@ -22,6 +22,7 @@ import { ctx, currentCharacter, saveSettings, settings, confirmText, toast } fro
 import { openPanel, panelOpen } from '../ui/Panel';
 import { openFloorCatalog } from '../ui/FloorCatalogDialog';
 import { useLazyComponent, useLazyState } from '../ui/LazyMount';
+import { ActionFeedback } from '../ui/common';
 import { isStarPortTileActive, resolveStarPortRouteForDrawer, type RoutableDrawerKey } from '../core/topbarRoute';
 import { DRAWERS, drawerButtonHandlers, extButtonHandlers, extDrawers, openDrawer, openDrawers, openExt, type DrawerKey } from './drawers';
 import { ToolboxButton } from './EnvStatus';
@@ -58,7 +59,7 @@ import {
 } from '../ui/views';
 
 const loadHomeGallery = () => import('./Home');
-import { charsTick, isCurrent as isCurrentChar, listCharacters, openCharacter, sortCharacters, type CharItem } from './characters';
+import { charsTick, recentImports, openCharacter } from './characters';
 import { openFloatMenu } from '../ui/floatMenu';
 import { chatNotesTick, getChatAlias, promptEditChatAlias, setChatAlias } from '../tools/chatNotes';
 import {
@@ -67,11 +68,13 @@ import {
   isCurrentChat,
   openRecentChat,
   refreshRecentSoon,
+  setRecentVisible,
   rehydrateRecentChatsIfReady,
   prettyChatName,
   shortSaveName,
   recentChats,
   recentLoading,
+  recentTask,
   shortTime,
   timeGroup,
   togglePinnedChat,
@@ -128,13 +131,13 @@ function applyBodyClasses(): void {
   b.toggle('stn-shell', shellOn.value);
   document.documentElement.toggleAttribute('data-stn-shell', shellOn.value);
   compact.value = compactViewport();
-  if (!compact.value) navOpen.value = false;
-  b.toggle('stn-compact', compact.value);
+  if (!compact.value || !shellOn.value) navOpen.value = false;
+  b.toggle('stn-compact', shellOn.value && compact.value);
   b.toggle('stn-nav-open', navOpen.value);
-  b.toggle('stn-shell-lcollapsed', leftCollapsed.value && !compact.value);
+  b.toggle('stn-shell-lcollapsed', shellOn.value && leftCollapsed.value && !compact.value);
   const c = ctx();
   const home = (c.characterId === undefined || c.characterId === null) && !c.groupId && !inTempChat;
-  b.toggle('stn-home', home);
+  b.toggle('stn-home', shellOn.value && home);
   homeActive.value = home;
   shellActive.value = shellOn.value;
 }
@@ -247,6 +250,8 @@ function recentMenu(r: RecentChat, anchor: HTMLElement): void {
 
 function RecentRow({ r, current }: { r: RecentChat; current: boolean }) {
   void chatNotesTick.value;
+  const task = recentTask(r);
+  const status = task?.unread ? '已回复' : task?.state === 'running' ? '生成中' : task?.state === 'failed' ? '生成失败' : '';
   const alias = getChatAlias({ avatar: r.avatar, group: r.group, chatId: r.chatId });
   return (
     <div class="stn-recent-item">
@@ -256,7 +261,8 @@ function RecentRow({ r, current }: { r: RecentChat; current: boolean }) {
         <span class="stn-recent-line1">
           <span class="stn-recent-name">{r.name}</span>
           {alias && <span class="stm-recent-alias-tag" title={`存档备注：${alias}`}>{alias}</span>}
-          <span class="stn-recent-time">{shortTime(r.time)}</span>
+          {status ? <span class="stn-recent-task" data-state={task?.state} aria-label={task?.unread ? '已回复，未读' : status}>{status}</span>
+            : <span class="stn-recent-time">{shortTime(r.time)}</span>}
         </span>
         <span class="stn-recent-preview">{r.preview || alias || prettyChatName(r.chatId, r.name)}</span>
       </span>
@@ -271,11 +277,16 @@ function RecentRow({ r, current }: { r: RecentChat; current: boolean }) {
 /** 不搜索时先画这么多行，往下有「显示更多」。几百个聊天全画出来，手机上开关侧边栏会卡。 */
 const RECENT_PAGE = 40;
 
-function ChatList({ q }: { q: string }) {
+function ChatList({ q, position }: { q: string; position: {limit: number; top: number} }) {
   void chatTick.value; // re-render current-chat highlight
   void chatNotesTick.value;
   void charsTick.value;
-  const [limit, setLimit] = useState(RECENT_PAGE);
+  const [limit, setLimit] = useState(position.limit);
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = position.top;
+  }, []);
+  useEffect(() => { position.limit = limit; }, [limit]);
   useEffect(() => {
     if (recentChats.value.length) return;
     if (rehydrateRecentChatsIfReady()) return;
@@ -284,7 +295,7 @@ function ChatList({ q }: { q: string }) {
   const query = q.trim().toLowerCase();
   const matched = useMemo(
     () =>
-      recentChats.value.filter((r) => {
+      !query ? recentChats.value : recentChats.value.filter((r) => {
         const alias = getChatAlias({ avatar: r.avatar, group: r.group, chatId: r.chatId });
         return matchSearch(query, r.name, alias, r.preview, r.chatId);
       }),
@@ -304,7 +315,7 @@ function ChatList({ q }: { q: string }) {
   // 当前聊天只算一次，不在每一行里各问一遍酒馆
   const cur = currentChatKey();
   return (
-    <div class="stn-recent">
+    <div ref={list} class="stn-recent" onScroll={e => { position.top = e.currentTarget.scrollTop; }}>
       {groups.map((g) => (
         <section key={g.label} class="stn-recent-group">
           <h4>{g.label}</h4>
@@ -326,11 +337,18 @@ function setLeftMode(m: LeftMode): void {
   try { localStorage.setItem(LEFT_MODE_KEY, m); } catch { /* ignore */ }
 }
 
-function AddedRow({ it }: { it: CharItem }) {
-  const current = isCurrentChar(it);
+type Imported = ReturnType<typeof recentImports>[number];
+function AddedRow({ it, current }: { it: Imported; current: boolean }) {
+  const thumb = useMemo(() => ctx().getThumbnailUrl('avatar', it.avatar), [it]);
+  const open = () => {
+    // A native reorder may have happened between rendering and tapping.
+    const chars = ctx().characters;
+    const index = chars[it.index]?.avatar === it.avatar ? it.index : chars.findIndex((c: {avatar: string}) => c.avatar === it.avatar);
+    if (index >= 0) void openCharacter({ kind: 'character', ref: String(index), name: it.name });
+  };
   return (
-    <button type="button" class={`stn-recent-row ${current ? 'current' : ''}`} onClick={() => { void openCharacter(it); }} title={it.name}>
-      <img class="stn-recent-avatar" src={it.thumb} alt="" loading="lazy" />
+    <button type="button" class={`stn-recent-row ${current ? 'current' : ''}`} onClick={open} title={it.name}>
+      <img class="stn-recent-avatar" src={thumb} alt="" loading="lazy" />
       <span class="stn-recent-main">
         <span class="stn-recent-line1">
           <span class="stn-recent-name">{it.name}</span>
@@ -343,31 +361,50 @@ function AddedRow({ it }: { it: CharItem }) {
 }
 
 /** Characters by when they were imported, newest first, grouped like the chat list. */
-function AddedList({ q }: { q: string }) {
-  void charsTick.value;
+function AddedList({ position }: { position: { limit: number; top: number } }) {
   void chatTick.value;
+  const items = useMemo(recentImports, [charsTick.value]);
+  const [limit, setLimit] = useState(position.limit);
+  const list = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = position.top;
+  }, []);
+  const remaining = items.length - limit;
+  useEffect(() => {
+    position.limit = limit;
+    if (!more.current || !list.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) {
+        observer.disconnect();
+        setLimit(n => n + RECENT_PAGE);
+      }
+    }, { root: list.current, rootMargin: '200px' });
+    observer.observe(more.current);
+    return () => observer.disconnect();
+  }, [limit, remaining]);
+  const c = ctx();
+  const active = c.groupId || c.characterId == null ? -1 : Number(c.characterId);
   const groups = useMemo(() => {
-    const query = q.trim().toLowerCase();
-    const items = sortCharacters(listCharacters().filter((i) => i.kind === 'character'), 'added')
-      .filter((i) => matchSearch(query, i.name, i.note));
-    const out: { label: string; items: CharItem[] }[] = [];
-    for (const it of items) {
+    const out: { label: string; items: Imported[] }[] = [];
+    for (const it of items.slice(0, limit)) {
       const label = it.added ? timeGroup({ time: it.added } as RecentChat) : '更早';
       const last = out[out.length - 1];
       if (last?.label === label) last.items.push(it);
       else out.push({ label, items: [it] });
     }
     return out;
-  }, [q, charsTick.value, chatTick.value]);
+  }, [items, limit]);
   return (
-    <div class="stn-recent">
+    <div ref={list} class="stn-recent" onScroll={e => { position.top = e.currentTarget.scrollTop; }}>
       {groups.map((g) => (
         <section key={g.label} class="stn-recent-group">
           <h4>{g.label}导入</h4>
-          {g.items.map((it) => <AddedRow key={it.key} it={it} />)}
+          {g.items.map((it) => <AddedRow key={it.avatar} it={it} current={it.index === active} />)}
         </section>
       ))}
-      {!groups.length && <div class="stn-recent-empty">{q ? '没有符合的角色' : '还没有角色卡'}</div>}
+      {remaining > 0 && <button type="button" ref={more} class="stn-recent-showmore" onClick={() => setLimit(n => n + RECENT_PAGE)}>显示更多（还有 {remaining} 张）</button>}
+      {!groups.length && <div class="stn-recent-empty">还没有角色卡</div>}
     </div>
   );
 }
@@ -681,9 +718,24 @@ function LeftColumn() {
   const phone = compact.value;
   const query = q.trim();
   const visible = !phone || navOpen.value;
+  const position = useRef({ top: 0, limit: RECENT_PAGE });
+  const chatPosition = useRef({ top: 0, limit: RECENT_PAGE });
+  // Keep the outgoing content for the slide, then release its rows.
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (visible) { setLeaving(true); return; }
+    if (!leaving) return;
+    const timer = window.setTimeout(() => setLeaving(false), 270);
+    return () => clearTimeout(timer);
+  }, [visible, leaving]);
   const drawer = useRef<HTMLElement>(null);
   usePickerViewport(drawer, phone && visible && paperLayout.value);
   const searching = !!query && visible;
+  const needsRecent = visible && (searching || leftMode.value === 'chats');
+  useLayoutEffect(() => {
+    setRecentVisible(needsRecent);
+    return () => setRecentVisible(false);
+  }, [needsRecent]);
   const [warm, setWarm] = useState(false);
   useEffect(() => {
     if (!visible || warm || searching) return;
@@ -737,7 +789,9 @@ function LeftColumn() {
 
         {searching ? (Results
           ? <Results query={query} onDone={() => { setQ(''); if (phone) setNavOpen(false); }} />
-          : <div class="stn-recent">{error ? <button type="button" onClick={retry}>重新载入搜索</button> : '正在加载搜索…'}</div>
+          : <div class="stn-recent">{error
+            ? <ActionFeedback tone="error" text="搜索加载失败" onRetry={retry} />
+            : <ActionFeedback tone="loading" text="正在加载搜索…" />}</div>
         ) : <>
         {/* 书架主入口 + 随机抽卡 */}
         <nav class="stm-left-nav stm-master-nav" aria-label="角色书架">
@@ -777,7 +831,7 @@ function LeftColumn() {
           </div>
         </div>
 
-        {leftMode.value === 'chats' ? <ChatList q="" /> : <AddedList q="" />}
+        {(visible || leaving) && (leftMode.value === 'chats' ? <ChatList q="" position={chatPosition.current} /> : <AddedList position={position.current} />)}
         </>}
       </LeftBody>
 
@@ -967,6 +1021,7 @@ function keepPageInPlace(): void {
     if ((e.target === document || e.target === document.body) && !editing()) reset();
   }, { capture: true, passive: true });
   document.addEventListener('focusout', () => {
+    if (!shellActive.peek()) return;
     scheduleAfterKeyboardSettle(() => {
       requestAnimationFrame(() => { if (!editing()) reset(); });
     });
@@ -987,7 +1042,12 @@ export function initShellState(): void {
     if (next !== compact.value) applyBodyClasses();
   });
   // Enable layout transitions only after the first layout, so the page doesn't slide around on load.
-  setTimeout(() => document.body.classList.add('stn-shell-ready'), 800);
+  let readyTimer = 0;
+  shellActive.subscribe(on => {
+    clearTimeout(readyTimer);
+    if (!on) document.body.classList.remove('stn-shell-ready');
+    else readyTimer = window.setTimeout(() => document.body.classList.add('stn-shell-ready'), 800);
+  });
   const c = ctx();
   const bump = () => {
     inTempChat = false;

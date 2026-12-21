@@ -58,6 +58,31 @@ afterEach(() => {
 });
 
 describe('宿主自动配图入口', () => {
+  it('只接手宿主确认的离线尾楼，重复通知和切档后的迟到通知不再绘图', async () => {
+    const offline = { ...reply(), extra: { astraOffline: true, astraGeneration: 'job' } };
+    room.chat.push(offline);
+    emit('astra_offline_reply', { ...offline });
+    await tick(300);
+    expect(generate).not.toHaveBeenCalled();
+    emit('astra_offline_reply', offline);
+    emit('astra_offline_reply', offline);
+    await tick(300);
+    emit('astra_offline_reply', offline);
+    await tick(300);
+    expect(generate).toHaveBeenCalledExactlyOnceWith(1, { isAutoTrigger:true });
+  });
+  it('离线回复遵循暂停设置，改过的正文不会启动已预约的配图', async () => {
+    const offline = { ...reply(), extra: { astraOffline: true } };
+    room.chat.push(offline);
+    settings().illust!.autoGeneratePaused = true;
+    emit('astra_offline_reply', offline);
+    await tick(300);
+    settings().illust!.autoGeneratePaused = false;
+    emit('astra_offline_reply', offline);
+    offline.mes = '修改后';
+    await tick(300);
+    expect(generate).not.toHaveBeenCalled();
+  });
   it('独立穿搭只分析一次，不启动绘图', async () => {
     Object.assign(settings().illust!, {autoGenerate:false,trackOutfits:true});
     start();

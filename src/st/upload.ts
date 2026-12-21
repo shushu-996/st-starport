@@ -2,20 +2,20 @@
  * 导入角色卡时显示上传了多少。
  * 酒馆用 fetch 上传卡文件，fetch 拿不到上传进度。手机远程连接时，一张几 MB 的卡要传十几秒，
  * 这段时间酒馆什么都不显示，看着像没反应。这里把这一个请求换成 XMLHttpRequest（同样的地址、
- * 请求头和内容），用一条通知显示传了多少。酒馆的导入按钮和工具箱的「导入文件」都走这个请求。
+ * 请求头和内容），用一条通知显示传了多少。只处理星港导入窗口的普通请求，其他请求保留原生传输。
  */
 const IMPORT = /\/api\/characters\/import(?:[?#]|$)/;
 /** 很快传完的（电脑上、文件小）不弹通知，免得一闪而过 */
 const SHOW_AFTER = 600;
 
-export function installUploadProgress(): void {
+export function installUploadProgress(active: () => boolean): void {
   // TauriTavern（TT）把酒馆的请求从 fetch 转给 App 自己处理，XMLHttpRequest 会绕过它、拿回一张网页，导入就失败了。
   // TT 的卡也不走网络上传，不需要进度
   if (typeof XMLHttpRequest === 'undefined' || (window as { __TAURI_RUNNING__?: boolean }).__TAURI_RUNNING__) return;
   const orig = window.fetch;
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : '';
-    if (!IMPORT.test(url) || !(init?.body instanceof FormData)) return orig.call(window, input, init);
+    if (!IMPORT.test(url) || !active() || init?.signal || !(init?.body instanceof FormData)) return orig.call(window, input, init);
     return uploadWithProgress(url, init as RequestInit & { body: FormData });
   }) as typeof fetch;
 }

@@ -9,7 +9,7 @@ const loadText = async (file: string): Promise<string> => {
 describe('native chat save menu integration', () => {
   it('layers the existing desktop and mobile menu above the native chat popup', async () => {
     const css = await loadText('./shell.css');
-    const popupLayer = css.match(/body :is\([^{}]*#shadow_select_chat_popup,[^{}]*#select_chat_popup,[^{}]*\)\s*\{\s*z-index:\s*(\d+)\s*!important/)?.[1];
+    const popupLayer = css.match(/body:is\([^)]*\) :is\([^{}]*#shadow_select_chat_popup,[^{}]*#select_chat_popup,[^{}]*\)\s*\{\s*z-index:\s*(\d+)\s*!important/)?.[1];
     const menuLayer = css.match(/body > :is\(\.stn-float-menu, \.stn-float-asheet\)\.stn-chat-save-menu\s*\{\s*z-index:\s*(\d+)/)?.[1];
     expect(Number(menuLayer)).toBeGreaterThan(Number(popupLayer));
     expect(await loadText('./chatSaves.ts')).toContain("], 'stn-chat-save-menu');");

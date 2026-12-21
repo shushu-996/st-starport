@@ -1,3 +1,4 @@
+import { nativeEntryCss } from './scripts/nativeEntry.mjs';
 import testCatalog from './test-themes/catalog.json';
 import { controlGate } from './scripts/controlGate.mjs';
 import { webkitMasks } from './scripts/webkitMasks';
@@ -14,6 +15,7 @@ const isPublicEdition =
 // SillyTavern's own modules (/scripts/...) are imported at runtime and must never be bundled.
 export default defineConfig({
   define: {
+    __STN_NATIVE_CSS__: JSON.stringify(nativeEntryCss()),
     __TEST_PAPERS__: JSON.stringify((globalThis as {process?:{env?: Record<string,string>}}).process?.env?.STARMAP_PUBLIC_VERSION?.includes('-test.') ? testCatalog : []),
     __PRIVATE_EDITION__: JSON.stringify(!isPublicEdition),
   },

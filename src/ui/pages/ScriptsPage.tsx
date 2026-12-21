@@ -45,7 +45,7 @@ import {
   type ThScript,
 } from '../../tools/scripts/th';
 import { openNativeExtensionSection } from '../../shell/drawers';
-import { Empty, NavRow, Tag, Toggle } from '../common';
+import { ActionFeedback, Empty, NavRow, Tag, Toggle } from '../common';
 import { openScriptManager } from './GlobalPage';
 import { CollapsibleSectionCard, ImeSearchInput } from './LibraryWorkbench';
 import { Section } from './parts';
@@ -901,6 +901,7 @@ export function ScriptsMainCard({ g }: { g: ThGroup }) {
 /** 其他含脚本的预设 / 角色卡管理弹窗（总开关 / 搜索 / 开关 / 编辑 / 新建 / 排序） */
 function SubScriptsManagerModal(props: { kind: 'preset' | 'card'; targetKey: string; onClose: () => void }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(props.kind === 'preset' ? 'loading' : 'ready');
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     if (props.kind !== 'preset') return;
     let alive = true;
@@ -909,10 +910,11 @@ function SubScriptsManagerModal(props: { kind: 'preset' | 'card'; targetKey: str
       () => { if (alive) setStatus('failed'); },
     );
     return () => { alive = false; };
-  }, [props.kind, props.targetKey]);
+  }, [props.kind, props.targetKey, attempt]);
   if (status === 'ready') return <LoadedScriptsManager {...props} />;
   return <RspModal title="预设脚本" onClose={props.onClose}>
-    <div class="stm-rsp-empty">{status === 'loading' ? '正在读取脚本…' : '无法读取预设，请重新打开后再试。'}</div>
+    {status === 'loading' ? <ActionFeedback tone="loading" text="正在读取脚本…" />
+      : <ActionFeedback tone="error" text="无法读取预设脚本" onRetry={() => { setStatus('loading'); retry(n => n + 1); }} />}
   </RspModal>;
 }
 
@@ -1093,7 +1095,7 @@ export function ScriptsPage() {
         presetCount={presets?.length}
         cardCount={cards?.length}
         labels={['全局', '预设自带', '角色卡自带']}
-        now={globalGroup ? <ScriptsMainCard g={globalGroup} /> : <Empty>正在读取脚本…</Empty>}
+        now={globalGroup ? <ScriptsMainCard g={globalGroup} /> : <ActionFeedback tone="loading" text="正在读取脚本…" />}
         presets={
           <>
             {group && <ScriptsMainCard key={group.kind + ':' + group.key} g={group} />}

@@ -16,7 +16,12 @@ import { openComposer } from '../../tools/composer';
 import { chatVisionOn, setChatVisionEnabled } from '../../tools/chatVision';
 import { lockLatestOnDeleteOn, setLockLatestOnDeleteEnabled } from '../../tools/deleteScrollGuard';
 import { getParaEditTrigger, setParaEditTrigger, type ParaEditTrigger } from '../../tools/paraEdit';
-import { perfEngineOn, perfFloorWindowOn, setPerfEngineEnabled, setPerfFloorWindowEnabled } from '../../tools/perfEngine';
+import {
+  perfEngineOn, perfFloorWindowOn, perfLoadLimitOn, perfStreamLimitOn, perfFirstStyleOn,
+  setPerfEngineEnabled, setPerfFloorWindowEnabled, setPerfLoadLimitEnabled,
+  setPerfStreamLimitEnabled, setPerfFirstStyleEnabled,
+} from '../../tools/perfEngine';
+import { nativePerfOn, setNativePerfEnabled } from '../../tools/perfMode';
 import { refreshThinkFold, thinkFoldSupported, thinkTags } from '../../tools/thinkFold';
 import { CheckRow, NavRow } from '../common';
 import { openNativeFormatting } from '../../shell/drawers';
@@ -75,6 +80,7 @@ export function GeneralSettingsPage({
   };
 
   const [pu, setPu] = useState(readPuSnapshot);
+  const [nativeUsage, setNativeUsage] = useState(() => settings().recordNativeUsage === true);
   const [autoWorld, setAutoWorld] = useState(() => Boolean(settings().autoImportWorld));
   const [switchToast, setSwitchToast] = useState(() => Boolean(settings().toastOnCardSwitch));
   const [paraMode, setParaMode] = useState<ParaEditTrigger>(() => getParaEditTrigger());
@@ -174,9 +180,13 @@ export function GeneralSettingsPage({
       <div class="stn-page-cols">
         <div class="stn-page-group">
           <Section bookmark title="快捷入口设置" hint="管理星港布局、输入栏和酒馆原生入口">
+            {document.getElementById('astra-xingzai-panel') && (
+              <NavRow title="Astra 设置中心" sub="模型连接、后台任务和星仔授权"
+                onClick={() => window.dispatchEvent(new Event('astra:open-settings'))} />
+            )}
             <CheckRow
               label="三栏界面"
-              detail="开启星港三栏布局，关闭后切回酒馆原版界面。"
+              detail="关闭后还原酒馆顶栏、输入栏和楼层布局。可从魔法棒继续打开星港工具。"
               checked={shellOn.value}
               onChange={setShellEnabled}
             />
@@ -210,7 +220,7 @@ export function GeneralSettingsPage({
           <Section title="角色切换与自动应用" hint="管理打开角色卡时的世界书导入与专属配置提示">
             <CheckRow
               label="自动导入角色卡内置世界书"
-              detail="若角色卡自带世界书尚未导入，进卡时自动导入并绑定（不会覆盖已有的同名世界书）"
+              detail="在三栏内切换角色时自动导入并绑定卡内世界书（不会覆盖已有的同名世界书）"
               checked={autoWorld}
               onChange={(v) => {
                 settings().autoImportWorld = v;
@@ -230,21 +240,45 @@ export function GeneralSettingsPage({
             />
           </Section>
 
-          <Section title="性能防卡与阅读保护" hint="长对话流式防卡防烫、早期楼层折叠与删楼防跳保护">
+          <Section title="性能防卡与阅读保护" hint="三栏开启时按下列选项运行。原版界面可单独停用。">
             <CheckRow
-              label="百楼防卡防烫与首楼美化守护"
-              detail={hostWindow() ? '楼层窗口和流式帧率由宿主管理，星港保留首楼样式。' : '长对话自动休眠屏外楼层，手机流式限帧，保留首楼样式。'}
+              label="在原版酒馆界面中也启用性能优化"
+              detail="关闭三栏后继续运行已勾选的性能项目和删楼保护，不启用三栏布局或界面增强。"
+              checked={nativePerfOn.value}
+              onChange={setNativePerfEnabled}
+            />
+            <CheckRow
+              label="长聊天性能优化"
+              detail={hostWindow() ? '楼层加载数量和流式帧率由宿主管理。' : '管理长聊天渲染和省电选项，不覆盖酒馆保存的设置。'}
               checked={perfEngineOn.value}
               onChange={setPerfEngineEnabled}
             />
-            {perfEngineOn.value && !hostWindow() && (
+            {perfEngineOn.value && !hostWindow() && <>
               <CheckRow
-                label="长对话自动折叠早期楼层"
-                detail="手机保留最近 28 楼、电脑保留最近 64 楼；上滑点顶部横条或从「楼层剧情目录」跳楼时自动展开"
-                checked={perfFloorWindowOn.value}
-                onChange={setPerfFloorWindowEnabled}
+                label="限制首次加载楼层数"
+                detail="下次打开聊天时，手机最多显示 28 楼，电脑最多 64 楼。原生设置更低时沿用原值，设为全部时也按上限加载。上滑仍可查看历史。"
+                checked={perfLoadLimitOn.value}
+                onChange={setPerfLoadLimitEnabled}
               />
-            )}
+              <CheckRow
+                label="手机流式显示限帧"
+                detail="下次流式生成时每秒最多刷新 15 次，原生帧率更低时沿用原值。只影响文字显示。"
+                checked={perfStreamLimitOn.value}
+                onChange={setPerfStreamLimitEnabled}
+              />
+            </>}
+            {perfEngineOn.value && !virtualChat() && <CheckRow
+              label="长对话按需渲染屏外楼层"
+              detail="最近 8 楼保持活跃，较早的楼层在滚动靠近时渲染。"
+              checked={perfFloorWindowOn.value}
+              onChange={setPerfFloorWindowEnabled}
+            />}
+            {perfEngineOn.value && <CheckRow
+              label="首楼美化守护"
+              detail="长聊天未加载开场白时保留首楼样式。"
+              checked={perfFirstStyleOn.value}
+              onChange={setPerfFirstStyleEnabled}
+            />}
             {perfEngineOn.value && <PerformanceTools />}
             {virtualChat() ? <p>虚拟聊天已接管历史卡片布局和滚动定位。</p> : <CheckRow
               label="删楼防跳回顶部（锁定最新楼层）"
@@ -294,11 +328,21 @@ export function GeneralSettingsPage({
               </select>
             </label>
 
+            <CheckRow
+              label="原版界面也记录用量和提示词分析"
+              detail="关闭三栏后仍按轮次分析提示词，将用量写入聊天记录，并在本机保存分析结果。"
+              checked={nativeUsage}
+              onChange={v => {
+                settings().recordNativeUsage = v;
+                setNativeUsage(v);
+                saveSettings();
+              }}
+            />
             {thinkFoldSupported() && (
               <>
                 <CheckRow
                   label="收起回复开头的思考过程"
-                  detail="自动把思维链折叠成可展开卡片，且历史轮次不再重复发给 AI（不改写存档原文）"
+                  detail="在三栏内折叠思考过程，历史轮次不再重复发给 AI（不改写存档原文）"
                   checked={thinkOn}
                   onChange={handleThinkFold}
                 />
@@ -353,7 +397,7 @@ export function GeneralSettingsPage({
 
             <CheckRow
               label="发图与表情包自动压图防 413 及识图守护"
-              detail="粘贴截图或选图时自动瘦身防反代 413 报错、显示缩略图预览，并在多模态模型下自动帮开内联识图"
+              detail="粘贴截图或选图时自动瘦身防反代 413 报错、显示缩略图预览，并在内联识图关闭时提示"
               checked={chatVisionOn.value}
               onChange={setChatVisionEnabled}
             />

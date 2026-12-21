@@ -1,4 +1,5 @@
 import { SheetDock } from '../SheetDock';
+import { ActionFeedback, type ActionResult } from '../common';
 import { useCardLocal } from './CardLocalNav';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ctx, settings, toast, type Any } from '../../st/st';
@@ -38,7 +39,7 @@ function ModelPicker({ target, onClose, onUse, saving }: {
   const live = source === current.source ? current : getLiveApiState(source);
   const [models, setModels] = useState(() => apiModelHistory(live, true).ids);
   const [checked, setChecked] = useState(models.length > 0);
-  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const [status, setStatus] = useState<ActionResult | null>(null);
   const [busy, setBusy] = useState<'models' | 'test' | null>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -72,14 +73,14 @@ function ModelPicker({ target, onClose, onUse, saving }: {
           history.remember(result);
           setModels(result);
         } else if (models.length) {
-          setStatus({ text: '站点未返回模型，已保留上次列表。', error: false });
+          setStatus({ text: '站点未返回模型，已保留上次列表。', tone: 'info' });
         }
         setChecked(true);
       } else {
-        setStatus({ text: `连通成功 · ${model}`, error: false });
+        setStatus({ text: `连通成功 · ${model}`, tone: 'success' });
       }
     } catch (error) {
-      if (!controller.signal.aborted) setStatus({ text: (error as Error).message, error: true });
+      if (!controller.signal.aborted) setStatus({ text: (error as Error).message, tone: 'error' });
     } finally {
       pending.current = null;
       if (!controller.signal.aborted) setBusy(null);
@@ -94,6 +95,7 @@ function ModelPicker({ target, onClose, onUse, saving }: {
 
   return <ApiDialog title={`选择模型 · ${target.kind === 'global' ? active?.name || live.meta.label : target.name}`} onClose={onClose} busy={saving}
     footer={<>
+      {status && <ActionFeedback {...status} />}
       <button type="button" disabled={Boolean(busy) || saving} onClick={() => void probe('models')}>
         {busy === 'models' ? '拉取中…' : checked ? '重新拉取模型' : '拉取模型'}
       </button>
@@ -133,8 +135,6 @@ function ModelPicker({ target, onClose, onUse, saving }: {
       {!busy && !options.length && !status && <p class="stm-api-v5-empty">
         {models.length ? '没有匹配的站点模型，可使用输入的 ID。' : checked ? '站点未返回模型列表，可手动输入 ID。' : '点「拉取模型」查看当前站点提供的模型。'}
       </p>}
-      {status && <p class={`stm-api-v5-feedback ${status.error ? 'is-error' : 'is-success'}`}
-        role={status.error ? 'alert' : 'status'}>{status.text}</p>}
       {target.kind !== 'global' && target.model && <button type="button" class="link stm-api-v5-clear-binding"
         disabled={Boolean(busy) || saving} onClick={() => onUse(null)}>取消专用模型</button>}
     </div>

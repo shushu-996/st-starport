@@ -5,6 +5,7 @@ import { getChatAlias } from '../../tools/chatNotes';
 import { thumbnailUrl } from '../../tools/cards/cards';
 import { IllustMobileSheet } from '../IllustMobileSheet';
 import { MoreMenu } from '../Menu';
+import { ActionFeedback } from '../common';
 import './cardChatStats.css';
 
 const number = new Intl.NumberFormat('zh-CN');
@@ -93,11 +94,8 @@ function ChatDetails({ card, scan, onClose }: { card: RankedCard; scan: CardScan
         <small>添加于 {date.format(card.addedAt)}</small>
       </> : <b>添加日期未知</b>}</div>
     </div>
-    {!chats && !failed && <div class="stn-ct-stats-notice" role="status">正在读取对话列表…</div>}
-    {failed && <div class="stn-ct-stats-notice" role="status">
-      未能读取对话列表。
-      <button data-stn-intent="retry" type="button" class="sp-im-link" onClick={() => retry(n => n + 1)}>重试</button>
-    </div>}
+    {!chats && !failed && <ActionFeedback tone="loading" text="正在读取对话列表…" />}
+    {failed && <ActionFeedback tone="error" text="未能读取对话列表" onRetry={() => retry(n => n + 1)} />}
     <div class="stn-ct-chat-head"><b>对话{chats && ' · ' + chats.length}</b><span>{total === undefined ? '楼数' : '共 ' + number.format(total) + ' 楼'}</span></div>
     {chats?.length === 0 && <div class="stn-ct-stats-notice">暂无对话</div>}
     {chats?.map(({ id, floors, time }) => {

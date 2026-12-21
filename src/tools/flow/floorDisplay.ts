@@ -29,12 +29,24 @@ export function floorVisible(key: FloorField): boolean {
   return ctx().powerUserSettings?.[prop] ?? (document.getElementById(id) as HTMLInputElement | null)?.checked ?? fallback;
 }
 
-function applyNative(key: FloorField, enabled: boolean) {
+let active = () => true;
+const originalFlags = new Map<FloorField, boolean>();
+
+function releaseField(key: FloorField) {
+  const wasHidden = originalFlags.get(key);
+  if (wasHidden === undefined) return;
   const [id, prop, negative] = fields[key];
-  const pu = ctx().powerUserSettings;
-  if (pu) pu[prop] = enabled;
-  const input = document.getElementById(id) as HTMLInputElement | null;
-  if (input) input.checked = enabled;
+  const native = ctx().powerUserSettings?.[prop] ?? (document.getElementById(id) as HTMLInputElement | null)?.checked;
+  document.body.classList.toggle(negative, native == null ? wasHidden : !native);
+  originalFlags.delete(key);
+}
+
+// Only presentation belongs to the shell. Never persist a display override
+// into the host's settings or change the state of its checkbox.
+function applyDisplay(key: FloorField, enabled: boolean) {
+  if (!active()) return;
+  const negative = fields[key][2];
+  if (!originalFlags.has(key)) originalFlags.set(key, document.body.classList.contains(negative));
   document.body.classList.toggle(negative, !enabled);
 }
 
@@ -45,7 +57,7 @@ export function setFloorVisible(key: FloorField, enabled: boolean) {
   else if (own) s[own] = enabled;
   else {
     s.floorDisplay = { ...s.floorDisplay, [key]: enabled };
-    applyNative(key, enabled);
+    applyDisplay(key, enabled);
   }
   void flushSettingsNow();
 }
@@ -53,22 +65,23 @@ export function setFloorVisible(key: FloorField, enabled: boolean) {
 // ST applies the theme's own defaults during startup. Restore only switches
 // explicitly changed by the user, without firing input events or saving again.
 export function restoreFloorDisplay() {
-  if (paperStats.peek()) return;
-  const saved = settings().floorDisplay;
-  if (!saved) return;
+  const saved = active() && !paperStats.peek() ? settings().floorDisplay : undefined;
   for (const key of keys) {
-    const value = saved[key];
-    if (typeof value === 'boolean' && !ownKey(key)) applyNative(key, value);
+    const value = saved?.[key];
+    if (typeof value === 'boolean' && !ownKey(key)) applyDisplay(key, value);
+    else releaseField(key);
   }
 }
 
-export function installFloorDisplay(notify: () => void) {
+export function installFloorDisplay(notify: () => void, isActive = () => true) {
+  active = isActive;
   const c = ctx();
   // A host may finish applying its base theme after APP_READY. Observe only
   // changes to the four visibility flags, not ordinary body class changes.
   const mask = () => keys.map(key => Number(document.body.classList.contains(fields[key][2]))).join('');
   let lastMask = mask();
   new MutationObserver(() => {
+    if (!active()) return;
     const next = mask();
     if (next === lastMask) return;
     lastMask = next;
@@ -81,6 +94,7 @@ export function installFloorDisplay(notify: () => void) {
     queued = true;
     window.setTimeout(() => {
       queued = false;
+      if (!active()) return;
       restoreFloorDisplay();
       notify();
     }, 0);
@@ -91,7 +105,7 @@ export function installFloorDisplay(notify: () => void) {
   }
   // A direct user edit in the native panel supersedes an older stored choice.
   document.addEventListener('input', e => {
-    if (!(e.target instanceof HTMLInputElement) || !e.isTrusted) return;
+    if (!active() || !(e.target instanceof HTMLInputElement) || !e.isTrusted) return;
     const input = e.target;
     const key = keys.find(k => fields[k][0] === input.id);
     if (key && settings().floorDisplay?.[key] !== undefined) {
@@ -101,5 +115,5 @@ export function installFloorDisplay(notify: () => void) {
   }, true);
   if (window.jQuery) window.jQuery(document).on('change', '#themes', restore);
   else document.addEventListener('change', e => { if ((e.target as Element)?.id === 'themes') restore(); });
-  restoreFloorDisplay();
+  if (active()) restoreFloorDisplay();
 }

@@ -330,7 +330,7 @@ export async function previewNextPrompt(): Promise<boolean> {
   }
 }
 
-export function installFlowCapture(): void {
+export function installFlowCapture(active = () => true): void {
   const c = ctx();
   const es = c.eventSource;
   const et = c.eventTypes;
@@ -340,6 +340,7 @@ export function installFlowCapture(): void {
 
   es.on(et.GENERATION_STARTED, (type: string, params: Any, dryRun: boolean) => {
     if (dryRun) return;
+    if (!active()) { pendingWI = []; mainGen = null; quietGens = 0; mainPromptAt = 0; return; }
     if (params?.quiet_prompt || type === 'quiet') quietGens++;
     else { mainGen = type || 'normal'; quietGens = 0; mainPromptAt = 0; }
     pendingWI = [];
@@ -349,13 +350,15 @@ export function installFlowCapture(): void {
   es.on(et.GENERATION_STOPPED, () => { mainGen = null; quietGens = 0; });
 
   es.on(et.WORLD_INFO_ACTIVATED, (entries: Any[]) => {
-    pendingWI = Array.isArray(entries) ? [...entries] : [];
+    pendingWI = (previewing || active()) && Array.isArray(entries) ? [...entries] : [];
   });
 
   const onPromptReady = (data: Any) => {
-    if (!data || !Array.isArray(data.chat)) return;
+    if (!data || !Array.isArray(data.chat) || (!previewing && !active())) return;
     if (data.dryRun && !previewing) return;
     // Snapshot synchronously (later code may mutate), analyse after the request is on its way.
+    const source = ctx().chat;
+    const explicitPreview = previewing;
     const chatOut = data.chat.map((m: Any) => ({ role: m.role, content: m.content }));
     const structured = flattenCollection(loaded.openai?.promptManager?.messages);
     const wiRaw = pendingWI;
@@ -374,6 +377,7 @@ export function installFlowCapture(): void {
       else setTimeout(fn, 0);
     };
     later(() => {
+      if ((!explicitPreview && !active()) || ctx().chat !== source) return;
       const t0 = performance.now();
       try {
         const cap = buildCapture(chatOut, structured, wiRaw, gen, chatLen);

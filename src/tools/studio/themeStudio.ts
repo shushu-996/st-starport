@@ -310,7 +310,9 @@ const avatarSelector = '.mesAvatarWrapper .avatar img:not(.mes_text *)';
 const portraitFloor = '#chat > .mes:not(.smallSysMes,[type]:not([type=""]))';
 
 function watchChatPhotos(chat: HTMLElement): () => void {
+  let stopped = false;
   const photos = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries, observer) => {
+    if (stopped) return;
     for (const { target, isIntersecting } of entries) {
       if (!isIntersecting) continue;
       observer.unobserve(target);
@@ -374,10 +376,22 @@ function watchChatPhotos(chat: HTMLElement): () => void {
   chat.addEventListener('error', onError, true);
   for (const floor of chat.children) scan(floor);
   return () => {
+    stopped = true;
     floors.disconnect();
     chat.removeEventListener('load', loaded, true);
     chat.removeEventListener('error', onError, true);
     photos?.disconnect();
+    for (const floor of chat.querySelectorAll<HTMLElement>(':scope > .mes')) {
+      floor.style.removeProperty('--stm-mes-avatar');
+      const img = floor.querySelector<HTMLImageElement>(avatarSelector);
+      const thumb = img?.dataset.stmThumbSrc;
+      if (!img || !thumb) continue;
+      if (!img.srcset && img.getAttribute('src') === resolveHighResAvatarUrl(new URL(thumb, document.baseURI).href)) {
+        img.src = thumb;
+      }
+      delete img.dataset.stmThumbSrc;
+      delete img.dataset.stmHiFailed;
+    }
   };
 }
 
@@ -433,6 +447,11 @@ export function setNativeStAvatarStyle(styleCode: number): void {
 }
 
 export function applyMaterialLabToDom(): void {
+  if (!shellActive.peek()) {
+    const style = document.getElementById('stm-studio-material-lab-style');
+    if (style) style.textContent = '';
+    return;
+  }
   const cfg = normalizeMaterialLabConfig(studioMaterialLab.value);
   let isLightHost = false;
   try {
@@ -444,7 +463,7 @@ export function applyMaterialLabToDom(): void {
       isLightHost = lum < 0.44;
     }
   } catch { /* ignore */ }
-  ensureStyleTag('stm-studio-material-lab-style').textContent = shellActive.peek() ? buildMaterialLabCss(cfg, isLightHost) : '';
+  ensureStyleTag('stm-studio-material-lab-style').textContent = buildMaterialLabCss(cfg, isLightHost);
 }
 
 let autoRectangle = false;
@@ -502,7 +521,9 @@ function runExternalAvatarFrameScan(resetFirst = false): void {
     clearExternalAvatarFitClasses();
   }
 
-  const hints = detectExternalBigAvatarHints(readActiveExternalCss());
+  const css = readActiveExternalCss();
+  if (!css && !appliedCardTheme.peek()) return;
+  const hints = detectExternalBigAvatarHints(css);
 
   // 1) 若外部主题 CSS 依赖 body.big-avatars 而当前酒馆未切到「长方形」，每次换上该主题时自动帮切一次
   if (hints.needsBigAvatarsClass && lastAutoBigTheme !== curTheme) {
@@ -522,6 +543,7 @@ function runExternalAvatarFrameScan(resetFirst = false): void {
   const wrappers = chat.querySelectorAll<HTMLElement>(
     '.mes:not(.smallSysMes):not([type]:not([type=""])):not([hidden]) .mesAvatarWrapper',
   );
+  const changes: { node: HTMLElement; cls: string }[] = [];
   for (const wrap of wrappers) {
     if (wrap.dataset.stmExtTheme === curTheme && wrap.classList.contains('stm-ext-fill-wrapper')) continue;
     const av = wrap.querySelector<HTMLElement>(':scope > .avatar') ?? wrap.querySelector<HTMLElement>('.avatar');
@@ -549,19 +571,27 @@ function runExternalAvatarFrameScan(resetFirst = false): void {
     });
 
     if (action === 'fill-wrapper') {
-      wrap.classList.add('stm-ext-fill-wrapper');
-      wrap.dataset.stmExtTheme = curTheme;
+      changes.push({ node: wrap, cls: 'stm-ext-fill-wrapper' });
     } else if (action === 'fill-avatar') {
-      av.classList.add('stm-ext-fill-avatar');
-      av.dataset.stmExtTheme = curTheme;
+      changes.push({ node: av, cls: 'stm-ext-fill-avatar' });
     }
+  }
+  // Read all geometry before applying styles, never one layout per avatar.
+  for (const { node, cls } of changes) {
+    node.classList.add(cls);
+    node.dataset.stmExtTheme = curTheme;
   }
 }
 
 export function scheduleExternalAvatarFit(resetFirst = false): void {
-  if (resetFirst) clearExternalAvatarFitClasses();
   if (extFitTimer) window.clearTimeout(extFitTimer);
-  runExternalAvatarFrameScan(false);
+  extFitTimer = null;
+  const cfg = runtimeAvatar();
+  if (!shellActive.peek() || lookOn.peek() || !cfg.autoFitExternal || cfg.mode !== 'off') {
+    if (resetFirst || autoRectangle) runExternalAvatarFrameScan();
+    return;
+  }
+  if (resetFirst) clearExternalAvatarFitClasses();
   extFitTimer = window.setTimeout(() => {
     extFitTimer = null;
     runExternalAvatarFrameScan(false);
@@ -1452,7 +1482,7 @@ export async function installThemeStudioRuntime(): Promise<void> {
   const et = ctx().eventTypes;
   if (es && et) {
     for (const ev of ['CHAT_CHANGED', 'CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED']) {
-      if (et[ev]) es.on(et[ev], () => scheduleExternalAvatarFit(false));
+      if (et[ev]) es.on(et[ev], () => { if (shellActive.peek() && !lookOn.peek()) scheduleExternalAvatarFit(false); });
     }
     if (et.CHAT_CHANGED) {
       es.on(et.CHAT_CHANGED, () => { bgTick.value++; syncHighResChatAvatars(); });
@@ -1468,9 +1498,17 @@ export async function installThemeStudioRuntime(): Promise<void> {
     applyActiveThemeModsToDom();
   });
 
+  let themeTimer = 0;
   let prevTheme = '';
   let prevLook = lookOn.value;
-  setInterval(() => {
+  shellActive.subscribe(active => {
+    clearInterval(themeTimer);
+    if (!active) return;
+    prevTheme = !lookOn.peek() ? currentStTheme() : '';
+    prevLook = lookOn.peek();
+    themeTimer = window.setInterval(checkTheme, 1600);
+  });
+  function checkTheme() {
     const cur = !lookOn.value ? currentStTheme() : '';
     if (cur !== prevTheme || lookOn.value !== prevLook) {
       prevTheme = cur;
@@ -1481,5 +1519,5 @@ export async function installThemeStudioRuntime(): Promise<void> {
       applyMaterialLabToDom();
       applyBigAvatarToDom();
     }
-  }, 1600);
+  }
 }

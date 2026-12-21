@@ -13,6 +13,11 @@
 #send_form #stn-composer-entry { display: inline-flex; align-items: center; justify-content: center; flex: none; width: clamp(32px, 9vw, 40px); height: 38px; padding: 0; cursor: pointer; }
 #send_form:has(#stn-composer-entry.stn-collapse-replies) #qr--bar { display: none !important; }
 #stn-composer-bar:empty { display: none; }
+#send_form:has(> #stn-memory-progress) { flex-wrap:wrap; }
+#stn-memory-progress { flex:0 0 100%; width:100%; min-width:0; order:-2; display:flex; gap:8px; align-items:center; padding:4px 8px; box-sizing:border-box; }
+#stn-memory-progress .stn-task-progress { gap:2px 6px; }
+#stn-memory-progress progress { height:5px; }
+#stn-memory-progress button { flex:none; }
 
 .stn-ball-icon { width:32px; height:32px; object-fit:contain; border-radius:8px; flex:none; }
 .stn-composer-grid .stn-btn:has(.stn-ball-icon) { display:flex; flex-direction:column; align-items:center; gap:4px; padding-block:6px; }

@@ -5,6 +5,31 @@ export type StyleGroup = { name: string; ids: string[] };
 export const styleOrders = { original: '默认顺序', newest: '最近添加', oldest: '最早添加', recent: '最近使用', name: '名称顺序', favorite: '收藏优先' };
 export type StyleOrder = keyof typeof styleOrders;
 
+// 读取画风包的版本标签。画师串、标题和当前生图设置都不能说明原配方用了什么模型。
+const modelTag = /^NAI (V\d+(?:\.\d+)?)$/i;
+
+export function styleTopicTags(style: StylePreset) {
+  return (style.tags ?? []).filter(tag => !modelTag.test(tag.trim()));
+}
+
+export function styleModelVersion(style: StylePreset): string {
+  for (const tag of style.tags ?? []) {
+    const match = modelTag.exec(tag.trim());
+    if (match) return match[1].toUpperCase();
+  }
+  return '';
+}
+
+export function styleModelChoices(styles: StylePreset[]) {
+  const versions = new Set(styles.map(styleModelVersion));
+  const unknown = versions.delete('');
+  if (!versions.size) return [];
+  const choices: [string, string][] = [['', '全版本']];
+  for (const v of [...versions].sort((a,b) => b.localeCompare(a, 'en', { numeric: true }))) choices.push([v, v]);
+  if (unknown) choices.push(['-', '未标注']);
+  return choices;
+}
+
 export function sortStyles(items: StylePreset[], prefs: StyleShortcuts) {
   const order = prefs.order;
   if (!order || order === 'original') return items;

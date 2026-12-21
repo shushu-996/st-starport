@@ -12,6 +12,7 @@ export const options = signal<PerfOptions>({
   keep: 1, wake: false, save: false, guard: 0,
 });
 let enabled = false;
+let clearPendingSave: (() => void) | undefined;
 let refreshCards: (() => void) | undefined;
 let generating = false;
 let wake: WakeLockSentinel | undefined;
@@ -115,7 +116,10 @@ export function applyOptions(on: boolean) {
   document.documentElement.classList.toggle('stm-perf-gpu', on && o.gpu);
   document.documentElement.classList.toggle('stm-perf-drawers', on && o.drawers);
   configureGuard(on ? o.guard : 0, () => generating);
-  if (!on) resumeAnimations();
+  if (!on) {
+    resumeAnimations();
+    clearPendingSave?.();
+  }
   void updateWake();
 }
 export function changeOptions(patch: Partial<PerfOptions>) {
@@ -146,6 +150,7 @@ export function installControls(on: boolean, identity: () => string, sync: () =>
   refreshCards = watchCards;
   watchCards();
   let dirty: { key: string } | undefined;
+  clearPendingSave = () => { dirty = undefined; };
   let saving = false;
   for (const name of ['MESSAGE_EDITED','MESSAGE_SWIPED','MESSAGE_DELETED','MESSAGE_SENT','MESSAGE_RECEIVED','MESSAGE_UPDATED']) {
     listen(name, () => {

@@ -1,7 +1,8 @@
+import { shellActive } from '../ui/views';
 /**
  * 聊天输入栏「防 413 智能压图 + 多模态识图防呆守护 + 表情包快捷发图与缩略图预览」：
  * - 粘贴截图、从快捷回复弹窗选图或使用酒馆原生附件时，自动压缩大图；
- * - 多模态模型被旧预设关掉 `media_inlining` 时自动开启；纯文本模型（如 DeepSeek R1/V3）不盲目强开并温和提醒防 400；
+ * - 多模态模型未启用 `media_inlining` 时提醒；纯文本模型（如 DeepSeek R1/V3）不盲目强开并温和提醒防 400；
  * - 在 `#file_form` 实时展示小缩略图预览，支持不打字直接点发送键纯发表情包，零侵入 `#send_textarea` 高度。
  */
 import { signal } from '@preact/signals';
@@ -27,6 +28,7 @@ let busyCompressing = false;
 
 export function setChatVisionEnabled(on: boolean): void {
   chatVisionOn.value = on;
+  if (!on) resetAttachments();
   settings().chatVisionEnabled = on;
   saveSettings();
 }
@@ -92,11 +94,7 @@ function renderPreviewThumbs(files: File[]): void {
   }
 }
 
-/**
- * 智能检查并按模型能力开启酒馆 `media_inlining`（发送内联媒体）：
- * - 支持识图的模型：若被旧预设关闭，自动打开并保存；
- * - 明确纯文本模型（如 DeepSeek R1/V3）：不乱改开关，弹一次防 400 温馨提示。
- */
+/** 只提示模型能力，不改动用户的 API 或预设。 */
 function guardMediaInliningForCurrentModel(): void {
   const c = ctx();
   const oai = c?.chatCompletionSettings as Record<string, unknown> | undefined;
@@ -117,25 +115,27 @@ function guardMediaInliningForCurrentModel(): void {
     return;
   }
 
-  let changed = false;
-  if (oai.media_inlining !== true) {
-    oai.media_inlining = true;
-    changed = true;
+  if (support === 'supported' && oai.media_inlining === false && !inliningNotified) {
+    inliningNotified = true;
+    toast('info', '酒馆的内联媒体已关闭，如需模型识图，请在 API 设置中开启。');
   }
-  const checkbox = document.getElementById('openai_media_inlining') as HTMLInputElement | null;
-  if (checkbox && !checkbox.checked) {
-    checkbox.checked = true;
-    changed = true;
-    checkbox.dispatchEvent(new Event('input', { bubbles: true }));
-    checkbox.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-  if (changed) {
-    c.saveSettingsDebounced?.();
-    if (!inliningNotified) {
-      inliningNotified = true;
-      toast('info', '已自动开启「模型内联识图」，可直接发送图片或表情包给角色');
-    }
-  }
+}
+
+function isCancelled(epoch: number, input: HTMLInputElement | null, chat: string): boolean {
+  return epoch !== attachmentEpoch || !shellActive.peek() || !chatVisionOn.peek() ||
+    input !== document.getElementById('file_form_input') || attachmentChat() !== chat;
+}
+
+function attachmentChat(): string {
+  const c = ctx();
+  return JSON.stringify([c.groupId,c.characterId,c.getCurrentChatId?.() ?? c.chatId]);
+}
+
+let attachmentEpoch = 0;
+function resetAttachments() {
+  attachmentEpoch++;
+  busyCompressing = false;
+  clearPreviewThumbs();
 }
 
 function isSameFile(a: File, b: File): boolean {
@@ -174,7 +174,13 @@ function writeFilesToHostInput(files: File[]): void {
 }
 
 async function processAndAttachImages(incoming: File[], mode: 'append' | 'replace'): Promise<void> {
-  if (busyCompressing || !incoming.length) return;
+  if (!incoming.length || !shellActive.peek() || !chatVisionOn.peek()) return;
+  if (busyCompressing) { toast('info', '正在处理上一批图片，请稍候'); return; }
+  const epoch = ++attachmentEpoch;
+  const chat = attachmentChat();
+  const input = document.getElementById('file_form_input') as HTMLInputElement | null;
+  if (!input) return;
+  const initialFiles = Array.from(input.files ?? []);
   busyCompressing = true;
 
   try {
@@ -193,6 +199,7 @@ async function processAndAttachImages(incoming: File[], mode: 'append' | 'replac
         toast('info', '这张 GIF 动图体积较大（超 4MB），若反代站报 413 可改发静态表情包或截图');
       }
       const res = await compressChatImageFile(raw, { isMobile });
+      if (isCancelled(epoch, input, chat)) return;
       processedFiles.add(res.file);
       if (res.compressed && res.origBytes > res.newBytes) {
         savedTotal += res.origBytes - res.newBytes;
@@ -200,6 +207,8 @@ async function processAndAttachImages(incoming: File[], mode: 'append' | 'replac
       out.push(res.file);
     }
 
+    if (isCancelled(epoch, input, chat) || input.files?.length !== initialFiles.length ||
+        initialFiles.some((f, i) => input.files?.[i] !== f)) return;
     guardMediaInliningForCurrentModel();
 
     const fileInput = document.getElementById('file_form_input') as HTMLInputElement | null;
@@ -215,7 +224,7 @@ async function processAndAttachImages(incoming: File[], mode: 'append' | 'replac
       toast('info', `已自动无感压缩大图（省下 ${formatFileBytes(savedTotal)}，防反代 413 报错）`);
     }
   } finally {
-    busyCompressing = false;
+    if (epoch === attachmentEpoch) busyCompressing = false;
   }
 }
 
@@ -232,6 +241,10 @@ export function openImagePicker(): void {
     picker.multiple = true;
     picker.hidden = true;
     picker.addEventListener('change', () => {
+      if (picker.dataset.epoch !== String(attachmentEpoch) || picker.dataset.chat !== attachmentChat()) {
+        picker.value = '';
+        return;
+      }
       const picked = Array.from(picker.files!);
       picker.value = '';
       if (picked.length) void processAndAttachImages(picked, 'append');
@@ -239,6 +252,8 @@ export function openImagePicker(): void {
     document.body.appendChild(picker);
     hiddenPicker = picker;
   }
+  hiddenPicker.dataset.epoch = String(attachmentEpoch);
+  hiddenPicker.dataset.chat = attachmentChat();
   hiddenPicker.click();
 }
 
@@ -246,13 +261,16 @@ export function installChatVision(): void {
   const s = settings();
   chatVisionOn.value = s.chatVisionEnabled !== false;
 
-  ensureVisionCss();
+  shellActive.subscribe(on => {
+    if (on) ensureVisionCss();
+    else { resetAttachments(); document.getElementById(VISION_STYLE_ID)?.remove(); }
+  });
 
   // 1. 拦截输入框粘贴截图/表情包，先压图再挂入附件栏（防止酒馆原样上传数 MB 截图炸 413）
   document.addEventListener(
     'paste',
     (ev: ClipboardEvent) => {
-      if (!chatVisionOn.value) return;
+      if (!shellActive.peek() || !chatVisionOn.value) return;
       const target = ev.target as HTMLElement | null;
       if (!target || target.id !== 'send_textarea') return;
       const files = ev.clipboardData?.files ? Array.from(ev.clipboardData.files) : [];
@@ -272,9 +290,10 @@ export function installChatVision(): void {
   document.addEventListener(
     'change',
     (ev: Event) => {
-      if (!chatVisionOn.value || busyCompressing) return;
+      if (!shellActive.peek() || !chatVisionOn.value) return;
       const target = ev.target as HTMLInputElement | null;
       if (!target || target.id !== 'file_form_input') return;
+      if (busyCompressing) resetAttachments();
       const files = target.files ? Array.from(target.files) : [];
       if (!files.length) {
         clearPreviewThumbs();
@@ -295,14 +314,14 @@ export function installChatVision(): void {
   // 3. 发送完成或点 × 清空附件栏时，同步回收缩略图预览 URL
   document.addEventListener('reset', (ev: Event) => {
     if ((ev.target as HTMLElement | null)?.id === 'file_form') {
-      clearPreviewThumbs();
+      resetAttachments();
     }
   });
 
   const es = ctx().eventSource;
   const et = ctx().eventTypes;
   if (es && et) {
-    if (et.MESSAGE_SENT) es.on(et.MESSAGE_SENT, clearPreviewThumbs);
-    if (et.CHAT_CHANGED) es.on(et.CHAT_CHANGED, clearPreviewThumbs);
+    if (et.MESSAGE_SENT) es.on(et.MESSAGE_SENT, resetAttachments);
+    if (et.CHAT_CHANGED) es.on(et.CHAT_CHANGED, resetAttachments);
   }
 }

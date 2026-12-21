@@ -21,6 +21,8 @@
  */
 
 import type { StarMemArchive, StarMemVectorDoc } from './starmem';
+import { asksForHistory } from './starMemCare';
+import { graphNeighbours } from './starMemGraph';
 
 export interface StarMemConceptSlot {
   id: string;
@@ -1098,6 +1100,7 @@ export interface RunStarMemAlgoRecallOptions {
   /** 当前在场角色（默认取档案舞台在场名单）：单字与联想词命中在场角色自己的记忆时才放行 */
   presentNames?: readonly string[];
   topK?: number;
+  expandHistory?: boolean;
   minScore?: number;
 }
 
@@ -1151,8 +1154,9 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
   const hasCoreference =
     COREFERENCE_CUE_RE.test(currentInput) ||
     (PRONOUN_FOLLOWUP_RE.test(currentInput) && (uniqueCurTokenCount >= 2 || /[？?吗呢没]/.test(currentInput)));
-  const hasRetrospective = TEMPORAL_RETROSPECTIVE_RE.test(currentInput);
-  const hasDirectSignal = curEnts.length > 0 || curCons.size > 0 || hasCoreference;
+  const enumerate = opts.expandHistory !== false && asksForHistory(currentInput);
+  const hasRetrospective = enumerate || TEMPORAL_RETROSPECTIVE_RE.test(currentInput);
+  const hasDirectSignal = curEnts.length > 0 || curCons.size > 0 || hasCoreference || enumerate;
   const recentScale = hasDirectSignal ? 1.0 : 0.2;
   const isChitchat = !hasDirectSignal && uniqueCurTokenCount <= 2 && qSingles.length === 0;
 
@@ -1647,10 +1651,13 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
 
   // Stage 2 叙事弧线邻接内聚抬升：高置信种子前后 4 楼内共享非 Hub 实体或概念的因果相邻条目温和提权
   if (!isChitchat && stage1Seeds.length > 0) {
+    const seeds=new Set(stage1Seeds);
+    const neighbours=graphNeighbours(opts.archive,candidates.map(c=>c.idxDoc.doc.docKey),candidates.map(c=>seeds.has(c)?c.rawFinal:0));
     const topSeedScore = Math.max(0.01, stage1Seeds[0]!.rawFinal);
-    for (const c of candidates) {
+    for (const [idx,c] of candidates.entries()) {
       if (c.rawFinal <= 0.08) continue;
-      let arcBoost = 0;
+      let arcBoost = neighbours[idx]! * 0.12;
+      if(arcBoost>0) c.channels.push('事件关联');
       for (let s = 0; s < stage1Seeds.length; s++) {
         const seed = stage1Seeds[s]!;
         const dist = Math.abs(c.idxDoc.doc.floor - seed.idxDoc.doc.floor);
@@ -1692,7 +1699,8 @@ export function runStarMemHybridAlgoRecall(opts: RunStarMemAlgoRecallOptions): S
   const selected: Array<RawCandidate & { calibrated: number }> = [];
   for (const cand of passing) {
     if (selected.length >= topK) break;
-    if (selected.some((sel) => bigramJaccard(sel.idxDoc.bigrams, cand.idxDoc.bigrams) > 0.60)) {
+    if (selected.some((sel) => bigramJaccard(sel.idxDoc.bigrams, cand.idxDoc.bigrams) >
+      (enumerate && sel.idxDoc.doc.floor !== cand.idxDoc.doc.floor ? 0.9 : 0.6))) {
       scores.set(cand.idxDoc.doc.docKey, round4(cand.calibrated * 0.78));
       continue;
     }

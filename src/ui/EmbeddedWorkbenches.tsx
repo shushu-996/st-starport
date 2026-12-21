@@ -12,6 +12,7 @@ import { activeStandaloneCompanionExts, ecosystemTick, takeoverStandaloneCompani
 import { archiveVersion } from '../tools/cards/cards';
 import { scheduleRefreshEnv } from '../tools/env/env';
 import { openStarPortWorldbook } from './views';
+import { ActionFeedback } from './common';
 
 export function CompanionTakeoverBanner() {
   void ecosystemTick.value;
@@ -40,7 +41,8 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
   openWeaver?: (avatarId?: string) => void;
 } = {}) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [attempt, retry] = useState(0);
   const [detailPortal] = useState(() => renderDetail ? document.createElement('div') : null);
   const [selected, setSelected] = useState<WardrobeSelection | null>(null);
 
@@ -56,6 +58,7 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
   useEffect(() => {
     let alive = true;
     let unmountFn: (() => void) | undefined;
+    setStatus('loading');
     void import('../bundled/wardrobe').then(async (m) => {
       if (!alive || !hostRef.current) return;
       unmountFn = m.unmountInlineWardrobe;
@@ -67,23 +70,24 @@ export function EmbeddedWardrobeView({ initialAvatarId, renderDetail, openAvatar
         openWeaver,
       });
       if (alive) {
-        setLoading(false);
+        setStatus('ready');
         if (hostRef.current) onListMounted?.(hostRef.current);
       }
     }).catch((err) => {
       console.error('[StarNav] failed to mount inline wardrobe', err);
-      if (alive) setLoading(false);
+      if (alive) setStatus('failed');
     });
     return () => {
       alive = false;
       try { unmountFn?.(); } catch { /* ignore */ }
     };
-  }, [detailPortal, initialAvatarId, openAvatarRotation, openWeaver, openRequest, onListMounted]);
+  }, [detailPortal, initialAvatarId, openAvatarRotation, openWeaver, openRequest, onListMounted, attempt]);
 
   return (
     <div class="stm-embedded-host">
       <CompanionTakeoverBanner />
-      {loading && <div class="stn-empty">正在载入内置人设衣柜…</div>}
+      {status === 'loading' && <ActionFeedback tone="loading" text="正在载入人设衣柜…" />}
+      {status === 'failed' && <ActionFeedback tone="error" text="人设衣柜载入失败" onRetry={() => retry(n => n + 1)} />}
       <div ref={hostRef} class="stm-inline-wb-slot" />
       {detailPortal && selected && renderDetail && createPortal(renderDetail(selected), detailPortal)}
     </div>
@@ -112,7 +116,9 @@ export function EmbeddedStitcherView({
   const hostRef = useRef<HTMLDivElement>(null);
   const unmountRef = useRef<(() => void) | undefined>(undefined);
   const mountedOnceRef = useRef<boolean>(false);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [attempt, retry] = useState(0);
+  const title = domain === 'preset' ? '预设工作台' : '世界书工作台';
 
   useEffect(() => {
     const onMutated = () => {
@@ -137,7 +143,7 @@ export function EmbeddedStitcherView({
       ? (view === 'stitch' ? 'preset' : 'manage_preset')
       : (view === 'stitch' ? 'worldbook' : 'manage_wb');
     if (!mountedOnceRef.current) {
-      setLoading(true);
+      setStatus('loading');
     }
     void import('../bundled/stitcher').then(async (m) => {
       if (!alive || !hostRef.current) return;
@@ -145,27 +151,31 @@ export function EmbeddedStitcherView({
       const explicitTarget = targetRequest && targetRequest.seq > lastAppliedStitcherTargetSeq
         ? targetRequest.name
         : '';
-      if (targetRequest && explicitTarget) lastAppliedStitcherTargetSeq = targetRequest.seq;
       await m.mountInlineStitcher(hostRef.current, mode, explicitTarget, defaultTargetName ?? '');
       if (alive && explicitTarget && targetRequest?.entryId && hostRef.current?.isConnected) {
         m.editInlineSearchEntry(domain, explicitTarget, targetRequest.entryId);
       }
       if (alive) {
         mountedOnceRef.current = true;
-        setLoading(false);
+        if (targetRequest && explicitTarget) lastAppliedStitcherTargetSeq = targetRequest.seq;
+        setStatus('ready');
       }
     }).catch((err) => {
       console.error('[StarNav] failed to mount inline stitcher', err);
-      if (alive) setLoading(false);
+      if (alive) {
+        mountedOnceRef.current = false;
+        setStatus('failed');
+      }
     });
     return () => {
       alive = false;
     };
-  }, [domain, view, targetRequest, defaultTargetName]);
+  }, [domain, view, targetRequest, defaultTargetName, attempt]);
 
   return (
     <div class="stm-embedded-host">
-      {loading && <div class="stn-empty">正在载入内置{domain === 'preset' ? '预设' : '世界书'}工作台…</div>}
+      {status === 'loading' && <ActionFeedback tone="loading" text={`正在载入${title}…`} />}
+      {status === 'failed' && <ActionFeedback tone="error" text={title + '载入失败'} onRetry={() => retry(n => n + 1)} />}
       <div ref={hostRef} class="stm-inline-wb-slot" />
     </div>
   );

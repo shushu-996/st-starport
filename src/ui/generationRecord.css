@@ -38,5 +38,4 @@ dialog.sp-im-sheet.sp-gr {
   .sp-gr .sp-gr-head .sp-im-link { width:32px; }
   .sp-gr .sp-gr-head small { font-size:11px; }
 }
-@media (max-height:480px) { dialog.sp-im-sheet.sp-gr { max-height:94dvh; } }
 @media (min-width:700px) { dialog.sp-im-sheet.sp-gr { margin:auto; inset:0; border-radius:22px; } }

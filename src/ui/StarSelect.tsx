@@ -16,7 +16,7 @@ const owned = [
   '.st-ps-window', '#stm_ps_workbench_modal', '#stm_pw_wardrobe_modal',
   'select[class*="st-pw-"]', 'select[class*="st-ps-"]', 'select[data-change^="edit-draft-"]',
 ].join(',');
-const tavern = '#top-settings-holder .drawer-content,#character_popup,#select_chat_popup,#completion_prompt_manager_popup,#current_chat_tools_panel,#export_format_popup,#dialogue_popup,.popup:not(.transparent_dialogue_popup)';
+const tavern = '#top-settings-holder .drawer-content,#character_popup,#select_chat_popup,#completion_prompt_manager_popup,#current_chat_tools_panel,#export_format_popup,#dialogue_popup';
 
 function eligible(target: EventTarget | null): target is HTMLSelectElement {
   if (!(target instanceof HTMLSelectElement) || target.multiple || target.size > 1 ||
@@ -26,7 +26,7 @@ function eligible(target: EventTarget | null): target is HTMLSelectElement {
   // Arbitrary plugins may provide their own picker. Only opt in the native
   // translation controls, which use the standard change event.
   if (target.closest('.stm-plugin-slot')) {
-    return target.matches('.translation_settings [data-stm-plugin-path="target"] :is(#translation_auto_mode,#translation_provider,#translation_target_language,#deepl_api_endpoint):not(.luker-gpselect-native)');
+    return document.body.classList.contains('stn-shell') && target.matches('.translation_settings [data-stm-plugin-path="target"] :is(#translation_auto_mode,#translation_provider,#translation_target_language,#deepl_api_endpoint):not(.luker-gpselect-native)');
   }
   if (target.closest(owned)) return true;
   return document.documentElement.dataset.stnTemplate === 'paper' &&
@@ -251,22 +251,29 @@ export function installStarSelect() {
 
   let tap: {field: HTMLSelectElement; id: number; x: number; y: number} | undefined;
   window.addEventListener('touchstart',e=>{
-    tap=undefined;
+    cancelTap();
     const field=trigger(e.target);
     if(!field || e.touches.length!==1 || e.defaultPrevented)return;
     e.stopImmediatePropagation();
     const t=e.touches[0];
     tap={field,id:t.identifier,x:t.clientX,y:t.clientY};
+    window.addEventListener('touchend',endTap,{capture:true,passive:false,once:true});
+    window.addEventListener('touchcancel',cancelTap,{capture:true,once:true});
   },{capture:true,passive:true});
   window.addEventListener('touchmove',e=>{
     if(!tap)return;
     const t=e.touches[0];
-    if(!t || t.identifier!==tap.id || Math.hypot(t.clientX-tap.x,t.clientY-tap.y)>10)tap=undefined;
+    if(!t || t.identifier!==tap.id || Math.hypot(t.clientX-tap.x,t.clientY-tap.y)>10)cancelTap();
   },{capture:true,passive:true});
-  window.addEventListener('touchcancel',()=>{tap=undefined},true);
-  window.addEventListener('touchend',e=>{
-    const start=tap;
+  function cancelTap() {
+    if (!tap) return;
     tap=undefined;
+    window.removeEventListener('touchend',endTap,true);
+    window.removeEventListener('touchcancel',cancelTap,true);
+  }
+  function endTap(e: TouchEvent) {
+    const start=tap;
+    cancelTap();
     const field=trigger(e.target);
     if(!field)return;
     e.stopImmediatePropagation();
@@ -277,7 +284,7 @@ export function installStarSelect() {
     if(!t || t.identifier!==start.id || Math.hypot(t.clientX-start.x,t.clientY-start.y)>10)return;
     e.preventDefault();
     open(field);
-  },{capture:true,passive:false});
+  }
   window.addEventListener('click',e=>{
     if(e.button!==0 || e.defaultPrevented)return;
     const field=trigger(e.target);

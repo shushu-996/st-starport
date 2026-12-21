@@ -57,7 +57,7 @@ export function PersonaQuickPopover() {
   const [descOpen, setDescOpen] = useState(false);
   const [descEditing, setDescEditing] = useState(false);
   const [descDraft, setDescDraft] = useState('');
-  const [scopeMode, setScopeMode] = useState<'card' | 'switch' | 'chat'>('switch');
+  const [scopeMode, setScopeMode] = useState<'card' | 'switch' | 'chat'>('chat');
   const [busyId, setBusyId] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const groupWrapRef = useRef<HTMLDivElement>(null);
@@ -111,10 +111,23 @@ export function PersonaQuickPopover() {
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, [groupMenuOpen]);
 
-  const allIds = st.open ? personaIds() : [];
+  // Luker may keep a card-specific persona out of the global persona list.
+  // Keep its avatar identity even when two characters use the same name.
+  const dedicated = useMemo(() => {
+    const entries = new Map<string, {name?: string; title?: string; description?: string}>();
+    const raw = char?.data?.extensions?.luker?.dedicated_personas;
+    if (st.open && Array.isArray(raw)) for (const item of raw) {
+      const id = String(typeof item === 'string' ? item : item?.avatar ?? '').trim();
+      if (id) entries.set(id, typeof item === 'object' ? item : {});
+    }
+    return entries;
+  }, [st.open, char, partsPersonaTick.value, shellPersonaTick.value]);
+  const displayName = (id: string) => String(dedicated.get(id)?.name || personaName(id));
+  const allIds = useMemo(() => st.open ? [...new Set([...personaIds(), ...dedicated.keys()])] : [],
+    [st.open, dedicated, partsPersonaTick.value, shellPersonaTick.value, ecosystemTick.value]);
   const cardBoundSet = useMemo(() => {
     const s = new Set<string>();
-    if (char?.avatar) {
+    if (st.open && char?.avatar) {
       for (const id of boundPersonas(char.avatar)) s.add(id);
       const rawDed: { avatar?: string; name?: string }[] = char?.data?.extensions?.luker?.dedicated_personas ?? [];
       if (Array.isArray(rawDed)) {
@@ -123,7 +136,7 @@ export function PersonaQuickPopover() {
         }
       }
       const dedNames = new Set(readLukerDedicatedPersonas(char).map((d) => d.name));
-      if (dedNames.size > 0) {
+      if (!dedicated.size && dedNames.size > 0) {
         for (const id of allIds) {
           if (dedNames.has(personaName(id))) s.add(id);
         }
@@ -166,7 +179,7 @@ export function PersonaQuickPopover() {
         if (!meta?.groups.some((g) => g === gName || g.startsWith(`${gName}/`))) return false;
       }
       if (query) {
-        return matchSearch(query, personaName(id), personaTitle(id), ...(meta?.groups ?? []));
+        return matchSearch(query, displayName(id), personaTitle(id), ...(meta?.groups ?? []));
       }
       return true;
     });
@@ -204,22 +217,17 @@ export function PersonaQuickPopover() {
     try {
       if (scopeMode === 'chat' && c.getCurrentChatId?.()) {
         await lockChatPersona(id);
-        toast('success', `本存档已切换并锁定为「${personaName(id)}」`);
+        toast('success', `本存档已切换并锁定为「${displayName(id)}」`);
       } else if (scopeMode === 'card' && char?.avatar) {
         const before = boundPersonas(char.avatar).slice();
         const was = curId;
         bindPersona(id, char.avatar);
-        markManualChatPersonaChoice(id);
-        if (lockedId) {
-          await lockChatPersona(null, id);
-        } else {
-          await switchUserAvatarSafely(id);
-        }
-        toast('success', `已换为「${personaName(id)}」并绑给「${char.name}」。点此撤销。`, APP_NAME, {
+        if (!lockedId) { markManualChatPersonaChoice(id); await switchUserAvatarSafely(id); }
+        toast('success', `已把「${displayName(id)}」加入「${char.name}」的候选人设。点此撤销。`, APP_NAME, {
           timeOut: 7000,
           onclick: async () => {
-            unbindPersona(id, char.avatar);
-            for (const b of before) bindPersona(b, char.avatar);
+            if (!before.includes(id)) unbindPersona(id, char.avatar);
+            for (const b of before) if (!boundPersonas(char.avatar).includes(b)) bindPersona(b, char.avatar);
             if (was) {
               markManualChatPersonaChoice(was);
               await switchUserAvatarSafely(was);
@@ -229,8 +237,7 @@ export function PersonaQuickPopover() {
         });
       } else {
         markManualChatPersonaChoice(id);
-        if (lockedId) await lockChatPersona(null, id);
-        else await switchUserAvatarSafely(id);
+        await switchUserAvatarSafely(id);
       }
       bumpAll();
       closePersonaPopover();
@@ -259,7 +266,7 @@ export function PersonaQuickPopover() {
     }
   };
 
-  const curDescText = curId ? personaDesc(curId) : '';
+  const curDescText = curId ? String(dedicated.get(curId)?.description ?? personaDesc(curId)) : '';
   const selectedFolderName = groupFilter.startsWith('g:') ? groupFilter.slice(2) : '';
 
   const handleToggleDesc = () => {
@@ -313,7 +320,7 @@ export function PersonaQuickPopover() {
             {curId && <img class="stm-pquick-cur-av" src={personaThumb(curId)} alt="" />}
             <div class="stm-pquick-cur-meta">
               <div class="stm-pquick-cur-line">
-                <b>{curId ? personaName(curId) : '未选人设'}</b>
+                <b>{curId ? displayName(curId) : '未选人设'}</b>
                 <span class={`stm-pquick-badge ${isLocked ? 'warn' : ''}`}>{curBadge}</span>
               </div>
               {curId && (
@@ -357,7 +364,7 @@ export function PersonaQuickPopover() {
             <div data-stn-part="card" class="stm-pquick-desc-card">
               <div class="stm-pquick-desc-head">
                 <span class="stm-pquick-desc-label">当前人设设定</span>
-                {descEditing ? (
+                {dedicated.has(curId) ? <span>专属人设请在衣柜中编辑</span> : descEditing ? (
                   <div data-stn-part="tools" class="stm-pquick-desc-acts">
                     <button type="button" data-stn-action="text" class="stm-pquick-desc-cancel" onClick={() => setDescEditing(false)}>
                       取消
@@ -521,7 +528,7 @@ export function PersonaQuickPopover() {
           {filteredIds.map((id) => {
             const active = id === curId;
             const boundHere = cardBoundSet.has(id);
-            const subTitle = personaTitle(id);
+            const subTitle = String(dedicated.get(id)?.title || personaTitle(id));
             return (
               <button data-stn-part="option"
                 key={id}
@@ -534,7 +541,7 @@ export function PersonaQuickPopover() {
               >
                 <img class="stm-pquick-av" src={personaThumb(id)} alt="" loading="lazy" />
                 <span class="stm-pquick-name">
-                  <span>{personaName(id)}</span>
+                  <span>{displayName(id)}</span>
                   {subTitle && <small>{subTitle}</small>}
                 </span>
                 {boundHere && <span class="stm-pquick-tag">本卡</span>}

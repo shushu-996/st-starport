@@ -11,7 +11,7 @@ import { matchSearch } from '../core/text';
 import { ctx } from '../st/st';
 import { currentPresetName } from '../tools/cards/cards';
 import { activeConnection } from '../tools/model';
-import { openGlobal, openStarPortWardrobe, openStarPortWorldbook, type GlobalTab } from '../ui/views';
+import { shellActive, openGlobal, openStarPortWardrobe, openStarPortWorldbook, type GlobalTab } from '../ui/views';
 import { currentPersona } from '../st/personas';
 import { drawerByKey, openDrawers, sheetNoteElement, type DrawerKey } from './drawers';
 
@@ -199,6 +199,7 @@ function installExtensionsSearch(): void {
   const countEl = row.querySelector<HTMLElement>('.stm-ext-search-count')!;
 
   const applyFilter = () => {
+    if (!shellActive.peek() || !row.isConnected) return;
     const q = input.value.trim().toLowerCase();
     clearBtn.hidden = !q;
     const cols = block.querySelectorAll<HTMLElement>('#extensions_settings > *, #extensions_settings2 > *');
@@ -306,11 +307,20 @@ export function installDrawerPolish(): void {
     syncPresetDrawerHeader();
   };
 
-  setup();
-
   let prevExtOpen = false;
+  let timer = 0;
+  shellActive.subscribe(on => {
+    if (on) { setup(); return; }
+    clearTimeout(timer);
+    timer = 0;
+    prevExtOpen = false;
+    resetExtSearch = null;
+    document.querySelectorAll('#rm_extensions_block .stm-ext-search-row, #WorldInfo .stm-wi-tools-toggle, #WorldInfo .stm-wi-starport-btn').forEach(el => el.remove());
+    document.querySelectorAll('#rm_extensions_block [data-stm-ext-filtered]').forEach(el => el.removeAttribute('data-stm-ext-filtered'));
+    document.getElementById('world_popup')?.removeAttribute('data-stm-wi-tools');
+  });
   openDrawers.subscribe((open) => {
-    injectJumpButtons();
+    if (!shellActive.peek()) return;
     if (open.includes('api')) syncApiDrawerHeader();
     if (open.includes('preset')) syncPresetDrawerHeader();
     if (open.includes('worldinfo')) installWorldInfoToolbarPolish();
@@ -340,7 +350,10 @@ export function installDrawerPolish(): void {
     const ev = et[k];
     if (ev && c.eventSource?.on) {
       c.eventSource.on(ev, () => {
-        setTimeout(() => {
+        if (!shellActive.peek() || timer) return;
+        timer = window.setTimeout(() => {
+          timer = 0;
+          if (!shellActive.peek()) return;
           injectJumpButtons();
           if (openDrawers.value.includes('api')) syncApiDrawerHeader();
           if (openDrawers.value.includes('preset')) syncPresetDrawerHeader();

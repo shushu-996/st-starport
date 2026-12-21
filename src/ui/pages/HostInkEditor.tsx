@@ -68,7 +68,8 @@ export function installHostInkEditor() {
   const root=document.createElement('div');
   details.append(summary,root);
   details.addEventListener('toggle',()=>{
-    render(details.open ? <HostInkEditor pickers={{body,em,quote}} close={()=>{ details.open=false; }}/> : null,root);
+    render(details.isConnected && details.open ? <HostInkEditor pickers={{body,em,quote}} close={()=>{ details.open=false; }}/> : null,root);
   });
   block.before(details);
+  return () => { render(null, root); details.remove(); };
 }

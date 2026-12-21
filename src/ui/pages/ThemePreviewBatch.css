@@ -16,7 +16,7 @@ html.stn-look #stm-preview-batch {
   --pb-bg:var(--stnd-bg2); --pb-fg:var(--stnd-text1); --pb-muted:var(--stnd-text2); --pb-soft:var(--stnd-bg3);
 }
 #stm-preview-batch::backdrop { background:rgb(22 16 14 / 33%); backdrop-filter:blur(2.5px) }
-#stm-preview-batch :is(.pb-title,.pb-actions,.pb-status) { display:flex; align-items:center; gap:10px }
+#stm-preview-batch :is(.pb-title,.pb-actions) { display:flex; align-items:center; gap:10px }
 #stm-preview-batch .pb-title { font-size:18px }
 #stm-preview-batch svg {
   width:34px; height:34px; padding:7px; box-sizing:border-box; flex:none; border-radius:50%;
@@ -24,10 +24,7 @@ html.stn-look #stm-preview-batch {
   stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round;
 }
 #stm-preview-batch p { margin:10px 0 0; line-height:1.6; text-align:left; font-size:14px; color:var(--pb-muted) }
-#stm-preview-batch .pb-status { margin-top:18px; font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap }
-#stm-preview-batch progress { flex:1; width:0; height:8px; accent-color:var(--pb-accent); border-radius:8px; overflow:hidden }
-#stm-preview-batch progress::-webkit-progress-bar { background:var(--pb-soft) }
-#stm-preview-batch progress::-webkit-progress-value { background:var(--pb-accent) }
+#stm-preview-batch .stn-task-progress { margin-top:18px }
 #stm-preview-batch .pb-actions { margin-top:19px }
 #stm-preview-batch button {
   all:unset; cursor:pointer; flex:1; text-align:center; box-sizing:border-box; min-height:43px; padding:0 8px;

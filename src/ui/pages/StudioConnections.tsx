@@ -1,5 +1,6 @@
 import { hasAstraRelay } from '../../tools/studio/astraRelay';
 import { SearchField } from '../SearchField';
+import { ActionFeedback } from '../common';
 import { getIllustConfig } from '../../tools/illust/engine';
 import { useEffect, useState, useMemo } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
@@ -28,11 +29,10 @@ export function ApiChoices({groups, onClose, footer, children, busy, problem, ti
   const query = search.trim().toLowerCase();
   const results = groups.map(group => ({ ...group, items: group.items.filter(item =>
     [group.label, item.name, item.detail].join(' ').toLowerCase().includes(query)) })).filter(g => g.items.length);
-  return <ApiDialog title={title} onClose={onClose} busy={busy} footer={footer} studioSheet={Boolean(headerAction)} headerAction={headerAction}>
+  return <ApiDialog title={title} onClose={onClose} busy={busy} footer={footer} problem={problem} studioSheet={Boolean(headerAction)} headerAction={headerAction}>
     {children}
     <ApiSearch value={search} onChange={value => {setSearch(value); setExpanded({});}} placeholder="搜索连接名称、插件或模型…" />
     {controls}
-    {problem && <p role="alert" class="stm-api-v5-note">{problem}</p>}
     {results.map(group => {
       const collapsible = group.label === '其他插件已填' || group.label === '酒馆 API 配置';
       const open = !collapsible || (expanded[group.label] ?? Boolean(query));
@@ -133,12 +133,11 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
       setActiveGroup('');
     } : undefined}
     onSaved={async (saved, supplied) => { await pick(saved, supplied); }} />;
-  if (target) return <ApiDialog title="补填一次密钥" busy={busy} onClose={back}
+  if (target) return <ApiDialog title="补填一次密钥" busy={busy} onClose={back} problem={error}
     footer={<button type="button" class="primary" disabled={busy || !key.trim()}
       onClick={()=>void pick(target,key)}>应用到当前功能</button>}>
     <p>{target.name} · 仅供本次页面使用，不写入角色或连接库。</p>
-    <label class="stm-api-v5-field">API 密钥<input type="password" autoComplete="off" value={key} onInput={e=>setKey(e.currentTarget.value)} /></label>
-    {error && <p role="alert">{error}</p>}
+    <label class="stm-api-v5-field">API 密钥<input type="password" autoComplete="off" value={key} onInput={e=>{setKey(e.currentTarget.value);setError('');}} /></label>
   </ApiDialog>;
   const sources: Group[] = [
     {label:'已保存的接入点',items:special.map(option => ({...option,select:async()=>{
@@ -170,7 +169,10 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
     const external = activeGroup ? [] : sources.flatMap(g=>g.items.filter(item=>matches(g.label,item.name,item.detail)));
     return <IllustMobileSheet title="星港 · 副 API 与连接库" onClose={onClose} busy={busy}
       actions={<button data-stn-intent="create" type="button" class="sp-im-btn primary sm" disabled={busy} onClick={()=>setEditing({source:'custom'})}>+ 新建渠道</button>}
-      footer={<div class="sp-im-row" style={{justifyContent:'flex-end'}}><button type="button" class="sp-im-btn primary" disabled={busy} onClick={onClose}>返回星绘</button></div>}>
+      footer={<>
+        <ActionFeedback tone="error" text={error} />
+        <div class="sp-im-row" style={{justifyContent:'flex-end'}}><button type="button" class="sp-im-btn primary" disabled={busy} onClick={onClose}>返回星绘</button></div>
+      </>}>
       <div data-stn-part="card" class="sp-im-card" style={{gap:8}}>
         <div class="sp-im-between">
           <span class="sp-im-sub">选择连接库里的副 API 后，导演跟随它的地址、认证和模型，不切换主聊天。</span>
@@ -185,7 +187,6 @@ export function StudioPicker({onClose, kind, onPick, special = [], onImport}: {
           {['',...filters].map(group=><button key={group} type="button" data-stn-action="choice" class="sp-im-chip" aria-pressed={activeGroup===group}
             onClick={()=>setActiveGroup(group)}><span>{group || '全部'}</span></button>)}
         </div>
-        {error && <span role="alert" class="sp-im-sub" style={{color:'var(--im-danger)'}}>{error}</span>}
       </div>
       <div class="sp-im-api-list">
         {connections.map(({entry,url,group,address,channel})=>{

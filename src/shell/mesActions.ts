@@ -50,7 +50,8 @@ export const alwaysSmallAvatars = signal(false);
 // the native desktop editor or user-selected portrait modes.
 const desktopTurns = computed(() => shellOn.value && !compact.value && paperStats.value &&
   paperProfile.value.desktopTurns && !alwaysSmallAvatars.value && bigAvatarLayoutMode.value === 'off');
-const needMesLayout = computed(() => phoneOn.value || paperStats.value || alwaysSmallAvatars.value || bigAvatarLayoutMode.value !== 'off');
+const needMesLayout = computed(() => shellOn.value &&
+  (phoneOn.value || paperStats.value || alwaysSmallAvatars.value || bigAvatarLayoutMode.value !== 'off'));
 
 const ROW = 'stn-mes-actions';
 
@@ -125,11 +126,14 @@ function editInMenu(mes: Element, on: boolean): void {
   if (on && !inMenu) extra.prepend(edit);
   else if (!on && inMenu) buttons.append(edit);
   // 从「⋯」里点了编辑：把展开的按钮收起来（酒馆只在点到菜单外面时才收）
-  if (!(edit as HTMLElement).dataset.stnCollapse) {
-    (edit as HTMLElement).dataset.stnCollapse = '1';
-    edit.addEventListener('click', () => {
-      if (edit.parentElement?.classList.contains('extraMesButtons')) setTimeout(() => window.jQuery?.(document).trigger('click'), 0);
-    });
+  if (on) edit.addEventListener('click', collapseEditMenu);
+  else edit.removeEventListener('click', collapseEditMenu);
+}
+
+function collapseEditMenu(event: Event) {
+  const edit = event.currentTarget;
+  if (edit instanceof Element && edit.parentElement?.classList.contains('extraMesButtons')) {
+    setTimeout(() => { if (phoneOn.peek()) window.jQuery?.(document).trigger('click'); }, 0);
   }
 }
 
@@ -211,14 +215,14 @@ function layout(mes: Element, compactAvatar: boolean, messages?: any[]): void {
   const phone = phoneOn.value;
   // 酒馆 /hide 隐藏的历史剧情楼层只打 is_system="true" 且 type=""，不应被当成系统小字条剥夺大头排版
   const isSys = mes.classList.contains('smallSysMes') || Boolean(mes.getAttribute('type'));
-  const bigMode = isSys ? 'off' : bigAvatarLayoutMode.value;
+  const bigMode = isSys || !shellOn.peek() ? 'off' : bigAvatarLayoutMode.value;
   const last = mes.classList.contains('last_mes');
   // 关的时候先放回按钮，再放回头像（头像原来在左箭头前面）
   const illustrated = phone || (desktopTurns.value && !isSys);
   const footer = illustrated && !isSys && paperStats.peek() && paperProfile.peek().replyTools && mes.getAttribute('is_user') === 'false';
   editInMenu(mes, phone && !last && !footer);
   messageActions(mes, illustrated && last, footer);
-  metaLine(mes, phone || bigMode !== 'off' || (paperStats.peek() && !isSys));
+  metaLine(mes, shellOn.peek() && (phone || bigMode !== 'off' || (paperStats.peek() && !isSys)));
   if (messages && bigMode !== 'off' && mes.hasAttribute('mesid')) {
     const m = messages[Number(mes.getAttribute('mesid'))];
     const stamp = mes.querySelector('.timestamp')?.textContent ?? '';
@@ -304,11 +308,15 @@ function syncTurnSky(chat: HTMLElement | null) {
   updateSkyHeader();
 }
 
+let hadLayout = false;
 function layoutAll(): void {
+  const enabled = needMesLayout.peek();
+  if (!enabled && !hadLayout) return;
+  hadLayout = enabled;
   const t0 = performance.now();
-  const mode = bigAvatarLayoutMode.value;
+  const mode = enabled ? bigAvatarLayoutMode.value : 'off';
   const messages = portraitDates.value && mode !== 'off' ? ctx().chat : undefined;
-  const small = alwaysSmallAvatars.value;
+  const small = enabled && alwaysSmallAvatars.value;
   const chat = document.getElementById('chat');
   if (chat) {
     if (small || mode !== 'off') chat.dataset.stnPortrait = mode === 'off' ? 'small' : mode;
@@ -365,7 +373,11 @@ export function installMesActions(): void {
   const chat = document.getElementById('chat');
   if (!chat) { setTimeout(installMesActions, 1000); return; }
   installed = true;
-  installAvatarZoom();
+  let zoom: AbortController | undefined;
+  shellOn.subscribe(on => {
+    zoom?.abort();
+    if (on) { zoom = new AbortController(); installAvatarZoom(zoom.signal); }
+  });
   mesLayoutOn.value = settings().phoneMesLayout !== false;
   setTimeout(themeTip, 3000);
   window.jQuery?.(document).on('change', '#themes', () => setTimeout(themeTip, 800));
@@ -379,20 +391,22 @@ export function installMesActions(): void {
   // 开、关（三栏、手机布局、沉浸阅读、换美化、大头模式）：整段排一遍或放回去
   // A breakpoint change also switches the editor, even for the same paper.
   computed(() => {
+    if (!needMesLayout.value) return 'native';
     const mode = phoneOn.value ? 'compact' : desktopTurns.value ? 'illustrated' : 'desk';
-    if (!paperStats.value) return mode === 'compact' ? mode : 'native';
-    const p = paperProfile.value;
-    return [mode,p.replyFooter,p.replyTools,p.turnSky].join(':');
+    const p = paperStats.value ? paperProfile.value : undefined;
+    return [mode,p?.replyFooter,p?.replyTools,p?.turnSky,bigAvatarLayoutMode.value,
+      alwaysSmallAvatars.value,portraitDates.value].join(':');
   }).subscribe(layoutAll);
-  bigAvatarLayoutMode.subscribe(layoutAll);
-  alwaysSmallAvatars.subscribe(layoutAll);
-  portraitDates.subscribe(layoutAll);
   // 新消息、删消息、换聊天：酒馆会往 #chat 里加、删消息，「最后一条」也跟着变。
   // 只看消息本身的增删（星航状态栏那一行、别的插件放的东西不算），没在排的时候不看
   const isMes = (n: Node) => n instanceof Element && n.classList.contains('mes');
-  new MutationObserver((list) => {
+  const messages = new MutationObserver((list) => {
     if (needMesLayout.value && list.some((r) => [...r.addedNodes].some(isMes) || [...r.removedNodes].some(isMes))) layoutSoon();
-  }).observe(chat, { childList: true });
+  });
+  needMesLayout.subscribe(on => {
+    if (on) messages.observe(chat, { childList: true });
+    else messages.disconnect();
+  });
   // 编辑框出现或消失时加 / 拿掉操作栏。酒馆有时要先存完上一条才打开下一条，也有快捷键和别的插件会开关编辑，
   // 所以看编辑框本身，不看点击。只看消息正文（.mes_text）下面直接的增删，聊天输出时的大量变化很快就跳过。
   // 只在排的时候看：电脑上、别的美化下，输出时不用为每一下变化跑这段
@@ -407,6 +421,7 @@ export function installMesActions(): void {
   // 点自己的聊天头像只打开星港衣柜，不切换正在用的人设。
   document.addEventListener('click', (e) => {
     const target = e.target as Element | null;
+    if (!shellOn.peek()) return;
     const avatar = target?.closest?.('#chat .mes[is_user="true"] .avatar');
     if (!avatar || target?.closest('.mes_text')) return;
     const mesId = avatar.closest('.mes')?.getAttribute('mesid');
@@ -415,7 +430,7 @@ export function installMesActions(): void {
     e.stopImmediatePropagation();
     openStarPortWardrobe(wardrobePersonaForMessage(ctx().chat?.[index]));
   }, true);
-    // 只看点在聊天里的（编辑、保存、取消都在消息上）；点别处不用每次都把所有消息检查一遍
+  // 只看点在聊天里的（编辑、保存、取消都在消息上）；点别处不用每次都把所有消息检查一遍
   document.addEventListener('click', (e) => { if (phoneOn.value && (e.target as Element | null)?.closest?.('#chat')) syncSoon(); }, true);
   // 编辑框跟着内容长高（不支持 field-sizing 的浏览器，比如旧的 iOS Safari；酒馆只在打开时量一次）
   if (!CSS.supports('field-sizing', 'content')) {

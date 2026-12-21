@@ -592,9 +592,17 @@ export function bookOwners(avatar: string): Map<string, string> {
     const w = ch.data?.extensions?.world;
     if (w && !out.has(w)) out.set(w, ch.name);
   }
-  for (const e of loaded.worldInfo?.world_info?.charLore ?? []) {
-    if (e.name === charaFileName(avatar)) continue;
-    const ch = chars.find((c) => charaFileName(c.avatar) === e.name);
+  const lore = loaded.worldInfo?.world_info?.charLore ?? [];
+  if (!lore.length) return out;
+  const current = charaFileName(avatar);
+  const byFile = new Map<string, Any>();
+  for (const ch of chars) {
+    const file = charaFileName(ch.avatar);
+    if (!byFile.has(file)) byFile.set(file, ch);
+  }
+  for (const e of lore) {
+    if (e.name === current) continue;
+    const ch = byFile.get(e.name);
     if (!ch) continue;
     for (const b of e.extraBooks ?? []) if (!out.has(b)) out.set(b, ch.name);
   }

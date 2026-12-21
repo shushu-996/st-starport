@@ -93,6 +93,15 @@ export type CharacterFormMode =
   | 'kemonomimi'
   | 'full_animal';
 
+export interface SceneCharacterContinuity {
+  /** 当前画面姿态，供下一张连续画面继承 */
+  pose?: string;
+  /** 与其他在场角色的相对位置与朝向，供下一张连续画面继承 */
+  relativePosition?: string;
+  /** 只对当前画面有效的临时动作，不写入角色长期档案 */
+  temporaryAction?: string;
+}
+
 export interface SceneCharacterAppearance {
   negativeTags?: string;
   center?: { x: number; y: number };
@@ -102,9 +111,11 @@ export interface SceneCharacterAppearance {
   nl?: string;
   /** 当幕形态状态（常态 / 换装改发型 / 年龄变化 / Q版 / 半兽耳尾人外 / 完全兽化纯动物） */
   form?: CharacterFormMode;
+  /** 连续画面状态，固定外观与服装仍由角色库和穿搭时间线负责 */
+  continuity?: SceneCharacterContinuity;
 }
 
-export interface ResolvedSceneCharacter extends Pick<SceneCharacterAppearance, 'negativeTags' | 'center'> {
+export interface ResolvedSceneCharacter extends Pick<SceneCharacterAppearance, 'negativeTags' | 'center' | 'continuity'> {
   entry: RosterCharacterEntry;
   dynamicTags: string;
   nl?: string;
@@ -1184,6 +1195,13 @@ export function normalizePresentCharacters(raw: unknown): SceneCharacterAppearan
       const dyn = cleanSingleLine(obj.dynamicTags ?? obj.dynamic ?? obj.tags ?? obj.tag ?? obj.attire);
       const nl = cleanSingleLine(obj.nl ?? obj.nlSummary);
       const form = normalizeCharacterFormMode(obj.form ?? obj.formMode ?? obj.morphState);
+      const rawContinuity = obj.continuity;
+      const continuity = rawContinuity && typeof rawContinuity === 'object'
+        ? rawContinuity as Record<string, unknown>
+        : undefined;
+      const pose = cleanSingleLine(continuity?.pose);
+      const relativePosition = cleanSingleLine(continuity?.relativePosition ?? continuity?.relative ?? continuity?.position);
+      const temporaryAction = cleanSingleLine(continuity?.temporaryAction ?? continuity?.action);
       const entryObj: SceneCharacterAppearance = { name };
       if (dyn) entryObj.dynamicTags = dyn;
       if (typeof obj.negativeTags === 'string' && obj.negativeTags.trim()) entryObj.negativeTags = cleanSingleLine(obj.negativeTags);
@@ -1193,6 +1211,13 @@ export function normalizePresentCharacters(raw: unknown): SceneCharacterAppearan
       }
       if (nl) entryObj.nl = nl;
       if (form) entryObj.form = form;
+      if (pose || relativePosition || temporaryAction) {
+        entryObj.continuity = {
+          ...(pose ? { pose } : {}),
+          ...(relativePosition ? { relativePosition } : {}),
+          ...(temporaryAction ? { temporaryAction } : {}),
+        };
+      }
       out.push(entryObj);
     }
   }
@@ -1275,6 +1300,7 @@ export function resolveSceneCharacters(opts: {
       ...(pc.center ? { center: pc.center } : {}),
       ...(cleanNl ? { nl: cleanNl } : {}),
       ...(pc.form ? { form: pc.form } : {}),
+      ...(pc.continuity ? { continuity: pc.continuity } : {}),
     });
   }
 

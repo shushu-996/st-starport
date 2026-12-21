@@ -47,10 +47,8 @@ body.stn-resizing :is(#sheld, #top-bar, #top-settings-holder) { transition: none
 
 /* 柏宝阁（Android WebView）与移动端 iOS WebKit 输入兼容护栏：
    防止第三方主题或父层容器写入 -webkit-user-select: none 继承进输入框导致「键盘弹得出但打不了字」 */
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="color"]),
-textarea,
-[contenteditable="true"],
-[contenteditable=""] {
+:where(#stn-root, #stn-shell-root, #stm_settings, .stn-scope, .stm-modal-card, .st-ps-window, .st-pw-wardrobe-dialog, .sp-im-sheet, .mem-window)
+:is(input:not([type="checkbox"],[type="radio"],[type="range"],[type="button"],[type="submit"],[type="reset"],[type="file"],[type="color"]), textarea, [contenteditable="true"], [contenteditable=""]) {
   user-select: text !important;
   -webkit-user-select: text !important;
 }
@@ -131,7 +129,8 @@ body.clawd-mobile-layout .stn-panel {
 
 /* Keep the dock mounted while a native drawer or the database editor owns the foreground. */
 @media (max-width: 1000px) {
-  body.stn-open-modal .stn-dock {
+  body.stn-open-modal .stn-dock,
+  body.stn-docked:not(.stn-shell):has(#top-settings-holder .drawer-content.openDrawer) .stn-dock {
     visibility: hidden;
     pointer-events: none;
   }
@@ -1409,6 +1408,62 @@ input.stn-cb.stn-cb[type='checkbox']:focus-visible { outline: 2px solid var(--st
   background: color-mix(in srgb, currentColor 16%, transparent);
   color: var(--stnd-text1, var(--t1));
 }
+.stn-action-feedback {
+  --feedback-color: var(--stnd-accent-ink, var(--stnd-accent, currentColor));
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 6px;
+  padding-block: 4px;
+  font-size: var(--page-caption, 13px);
+  line-height: 1.5;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.stn-action-feedback[data-tone="error"] { --feedback-color: var(--stn-danger-ink, var(--bad, #e5484d)); }
+.stn-action-feedback[data-tone="success"] { --feedback-color: var(--ok, #2da478); }
+.stn-action-feedback > i {
+  flex: none;
+  line-height: inherit;
+  color: color-mix(in srgb, var(--feedback-color) 74%, currentColor);
+}
+.stn-action-feedback > .stn-spin { margin-block-start: .2em; }
+.stn-action-feedback > span { min-width: 0; }
+.stm-text-btn[data-stn-intent="retry"] { min-inline-size: max-content; min-height: 32px; white-space: nowrap; }
+.stn-action-feedback > button[data-stn-intent="retry"] { flex: none; margin-inline-start: auto; align-self: center; }
+@media (prefers-reduced-motion: reduce) {
+  .stn-action-feedback > .stn-spin { animation: none; }
+}
+.stn-task-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 10px;
+  min-width: 0;
+  flex: 1 1 10rem;
+  font-size: var(--page-caption, 13px);
+  line-height: 1.5;
+  text-align: start;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.stn-task-progress > progress {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  height: 12px;
+  accent-color: var(--stnd-accent, var(--accent, currentColor));
+}
+.stn-dialog-actions > .stn-action-feedback {
+  flex: 0 0 100%;
+  margin: 0;
+  max-height: min(20dvh, 7.5em);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .stn-scope .stn-dialog-actions {
   --stn-command-min-height: max(40px, 2em);
   display: flex;
@@ -1672,15 +1727,15 @@ input.stn-cb.stn-cb[type='checkbox']:focus-visible { outline: 2px solid var(--st
 :is(#stm_settings, #stn_settings) .stn-set-tip a { color: var(--stnd-accent, #0a84ff); text-decoration: none; }
 /* 酒馆助手开了「流式渲染」时，消息会复制一份到 .TH-streaming 里显示，原来的 .mes_text 藏起来。
    酒馆只给 .mes_text 写了行距、段距、对话和斜体的颜色，复制出来的那份全没了：对话不上色，字距一跳。照着酒馆自己的规则补上 */
-:where(.TH-streaming) { padding: 5px 0; font-weight: 500; line-height: calc(var(--mainFontSize) + .5rem); max-width: 100%; overflow-wrap: anywhere; }
-:where(.TH-streaming) p { margin: 0 0 10px; }
-:where(.TH-streaming) p:last-child { margin-bottom: 0; }
-:where(.TH-streaming) q { color: var(--SmartThemeQuoteColor); }
-:where(.TH-streaming) :is(i, em) { color: var(--SmartThemeEmColor); }
-:where(.TH-streaming) u { color: var(--SmartThemeUnderlineColor); }
-:where(.TH-streaming) q :is(i, em),
-:where(.TH-streaming) font[color] :is(em, i, u, q) { color: inherit; }
-:where(.TH-streaming) blockquote { border-left: 3px solid var(--SmartThemeQuoteColor); padding-left: 10px; background-color: var(--black30a); margin: 0; }
+:where(body.stn-shell .TH-streaming) { padding: 5px 0; font-weight: 500; line-height: calc(var(--mainFontSize) + .5rem); max-width: 100%; overflow-wrap: anywhere; }
+:where(body.stn-shell .TH-streaming) p { margin: 0 0 10px; }
+:where(body.stn-shell .TH-streaming) p:last-child { margin-bottom: 0; }
+:where(body.stn-shell .TH-streaming) q { color: var(--SmartThemeQuoteColor); }
+:where(body.stn-shell .TH-streaming) :is(i, em) { color: var(--SmartThemeEmColor); }
+:where(body.stn-shell .TH-streaming) u { color: var(--SmartThemeUnderlineColor); }
+:where(body.stn-shell .TH-streaming) q :is(i, em),
+:where(body.stn-shell .TH-streaming) font[color] :is(em, i, u, q) { color: inherit; }
+:where(body.stn-shell .TH-streaming) blockquote { border-left: 3px solid var(--SmartThemeQuoteColor); padding-left: 10px; margin: 0; }
 /* 工具箱收起的思考过程（tools/thinkFold.ts）。样式照酒馆自己的思考框：灰底小标题 + 左边一条竖线的正文。
    酒馆会给消息里的 class 加 custom- 前缀 */
 :is(.mes_text, .TH-streaming) details.custom-stn-think { margin: 0 0 0.6em; }
@@ -1786,7 +1841,7 @@ input.stn-cb.stn-cb[type='checkbox']:focus-visible { outline: 2px solid var(--st
 .stn-series-suggest { display: flex; flex-direction: column; gap: var(--stnd-s-2); }
 
 /* 删除一律用垃圾桶，不用骷髅（酒馆的删除角色、删除人设、删除存档按钮用 fa-skull）。只换这几个按钮的图标，卡片消息里画的骷髅不动 */
-:is(#delete_button, #persona_delete_button, .PastChat_cross).fa-skull::before { content: "\f2ed" !important; }
+body.stn-shell :is(#delete_button, #persona_delete_button, .PastChat_cross).fa-skull::before { content: "\f2ed" !important; }
 
 /* ============================================================ 角色档案：链接 ===
    整行是一个链接（点了打开），像列表里的一行；右边「⋯」里才有复制、删除。 */
@@ -2186,8 +2241,8 @@ html.stn-look #chat .mes button.stn-mes-usage:focus-visible { outline: 1px solid
 .stn-gen { display: flex; align-items: center; gap: 8px; margin: 2px 0; font-size: 13px; line-height: 1.5; color: var(--stnd-text2, color-mix(in srgb, var(--SmartThemeBodyColor) 66%, transparent)); font-variant-numeric: tabular-nums; }
 #chat > .stn-gen { padding-top: 6px; padding-bottom: 6px; box-sizing: border-box; }
 .stn-gen-bird { display: inline-block; flex: none; color: var(--stnd-accent, #7c8cff); font-size: 15px; }
-#chat .stn-gen > .stn-recall-link { flex: none; display: none; border: 0; background: transparent; padding: 0; color: var(--stnd-accent-ink, currentColor); font: inherit; cursor: pointer; }
-#chat .stn-gen:is([data-s="done"], [data-s="stopped"]) > .stn-recall-link { display: inline-block; }
+#chat .stn-gen > .stn-recall-link { flex: none; border: 0; background: transparent; padding: 0; color: var(--stnd-accent-ink, currentColor); font: inherit; cursor: pointer; }
+#chat .stn-gen > .stn-recall-link::before { content: '·'; margin-inline-end: 8px; color: var(--stnd-text2, currentColor); }
 /* 小鸟不动；字上有一道浅色的光从左扫到右（像 Claude 的「思考中」）。只是这一小行在重画，不影响正文 */
 .stn-gen > span {
   background: linear-gradient(90deg, currentColor 0%, currentColor 38%, var(--stnd-text1, var(--SmartThemeBodyColor, #fff)) 50%, currentColor 62%, currentColor 100%) 0 0 / 250% 100%;
@@ -7240,7 +7295,7 @@ html.stn-look .stm-sel-pill-act > :is(.stm-sel-pill-star, .stm-sel-pill-pal, .st
   z-index: 2147483642 !important;
 }
 
-#toast-container {
+body:is(.stn-sheet-open, .stn-docked, .stn-shell) #toast-container {
   z-index: 2147483647 !important;
 }
 
@@ -13661,14 +13716,6 @@ html.stn-look .stn-theme-undo-bar {
   border-color: var(--api-border);
   background: var(--api-panel);
 }
-.stm-api-v5-feedback {
-  margin: 6px 0 0;
-  color: var(--api-muted);
-  font-size: .93em;
-  overflow-wrap: anywhere;
-}
-.stm-api-v5-feedback.is-success { color: var(--api-green); }
-.stm-api-v5-feedback.is-error { color: var(--api-red); }
 .stm-api-v5-library-head { flex-wrap: wrap; }
 .stm-api-v5-library-head > span { flex: 1 0 auto; }
 .stm-api-v5-filters { margin: 9px 0 3px; }

@@ -2,7 +2,7 @@ import { useRef, useState } from 'preact/hooks';
 import { moveRotationImages, rotationInterval, shuffleRotationImages, type AvatarRotation, type AvatarRotationTarget, type RotationPlacement } from '../../core/avatarRotation';
 import { avatarRotation, avatarRotationTick, copyCurrentRotationImage, updateAvatarRotation, uploadRotationImage } from '../../st/avatarRotation';
 import { confirmText } from '../../st/st';
-import { CheckRow, Empty } from '../common';
+import { ActionFeedback, CheckRow, Empty, TaskProgress } from '../common';
 import { EmbeddedWardrobeView } from '../EmbeddedWorkbenches';
 import { Section } from './parts';
 import './avatarRotation.css';
@@ -28,6 +28,7 @@ export function AvatarRotationWorkspace({ target, name, title, avatarUrl }: {
   const [confirming, setConfirming] = useState(false);
   const confirmingRef = useRef(false);
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number }>();
   const [status, setStatus] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const dragged = useRef('');
@@ -46,7 +47,7 @@ export function AvatarRotationWorkspace({ target, name, title, avatarUrl }: {
     let failed = 0;
     let lastError = '';
     for (const [index, file] of files.entries()) {
-      setStatus(`正在上传 ${index + 1} / ${files.length}`);
+      setProgress({ done: index, total: files.length });
       try {
         const image = await uploadRotationImage(file);
         update({ images: [...avatarRotation(target).images, image] });
@@ -55,6 +56,7 @@ export function AvatarRotationWorkspace({ target, name, title, avatarUrl }: {
         lastError = error instanceof Error ? error.message : '上传失败。';
       }
     }
+    setProgress(undefined);
     setUploading(false);
     setStatus(failed ? `已添加 ${files.length - failed} 张，${failed} 张上传失败。${lastError}` : `已添加 ${files.length} 张`);
   }
@@ -166,7 +168,9 @@ export function AvatarRotationWorkspace({ target, name, title, avatarUrl }: {
           void upload(files);
         }} />
       </>}>
-        {status && <small role="status" class="stn-muted">{status}</small>}
+        {progress ? <TaskProgress label="上传头像" {...progress} /> : uploading
+          ? <ActionFeedback tone="loading" text={status} />
+          : status && <small role="status" class="stn-muted">{status}</small>}
         {!images.length && <Empty>添加想轮换的头像，可以一次选多张。</Empty>}
         {managing && !!images.length && <div class="stn-avatar-bulk-bar" role="group" aria-label="批量管理">
           <div class="stn-avatar-bulk-summary">

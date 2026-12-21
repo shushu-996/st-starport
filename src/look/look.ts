@@ -534,7 +534,7 @@ export function syncShellTheme(enabled:boolean) {
       picker.dispatchEvent(new Event('change',{bubbles:true}));
     } finally { switching=false;themeTick.value++; }
   };
-  if(legacyPaperName(name)){
+  if(enabled && legacyPaperName(name)){
     void canSelectPaper(name,()=>selection===themeSelection&&picker.isConnected).then(ok=>{if(ok)apply()});
   }else apply();
 }
@@ -682,7 +682,7 @@ export function watchStThemeSwitch(): void {
   // Intercept the native user picker before its handler commits an old sheet.
   document.addEventListener('change',event=>{
     const picker=event.target;
-    if(switching||!(picker instanceof HTMLSelectElement)||picker.id!=='themes'||approved.has(picker))return;
+    if(!shellActive.peek()||switching||!(picker instanceof HTMLSelectElement)||picker.id!=='themes'||approved.has(picker))return;
     const option=picker.selectedOptions[0];
     const name=option?.dataset.themeName||picker.value;
     if(!option||option.dataset.themeSource==='builtin'||!legacyPaperName(name))return;
@@ -690,7 +690,7 @@ export function watchStThemeSwitch(): void {
     const active=currentStTheme(),selection=++themeSelection;
     const previous=Array.from(picker.options).find(o=>(o.dataset.themeName||o.value)===active);
     picker.selectedIndex=previous?.index??-1;
-    void canSelectPaper(name,()=>selection===themeSelection&&picker.isConnected&&option.isConnected&&currentStTheme()===active).then(ok=>{
+    void canSelectPaper(name,()=>shellActive.peek()&&selection===themeSelection&&picker.isConnected&&option.isConnected&&currentStTheme()===active).then(ok=>{
       if(!ok)return;
       picker.selectedIndex=option.index;
       approved.add(picker);

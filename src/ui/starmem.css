@@ -2551,11 +2551,6 @@ dialog.mem-mini .mem-sentence{min-height:3.4em}
 .stm-mem-root .mem-jump-pages button:disabled {opacity:.45;cursor:default}
 .stm-mem-root .mem-jump-swipe {text-align:center}
 .stm-mem-root .mem-jump-note {padding:3px 0}
-@media(max-height:540px) {
-  .stm-mem-root dialog.mem-window.mem-jump-sheet[open] {max-height:82dvh;gap:5px}
-  .stm-mem-root .mem-jump-sheet .mem-jump-swipe {display:none}
-}
-
 .stm-mem-root .mem-model-picker {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .stm-mem-root .mem-model-picker .mem-heading .mem-symbol {width:14px;height:14px;margin-left:3px}
 .stm-mem-root .mem-model-list {overflow-y:auto;overscroll-behavior:contain;max-height:52dvh}
